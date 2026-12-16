@@ -783,7 +783,7 @@ private fun OpalLimitRuleSheet(
     var editingTitle by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
-    val hasChanges = packages != (initialLimit?.targetPackages ?: emptySet()) ||
+    val hasChanges = packages != (initialLimit?.targetPackages ?: emptySet<String>()) ||
         name != (initialLimit?.name ?: if (isOpenMode) "Stop By" else "Time Limit") ||
         timeLimitMin != (initialLimit?.dailyTimeLimitMinutes ?: if (isOpenMode) 0 else 45) ||
         openLimit != (initialLimit?.dailyOpenLimit ?: if (isOpenMode) 10 else 0) ||
