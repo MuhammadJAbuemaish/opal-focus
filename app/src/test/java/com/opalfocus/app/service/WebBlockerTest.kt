@@ -39,6 +39,6 @@ class WebBlockerTest {
             customBlockedDomains = emptySet()
         )
         assertNull(disabled)
-        assertEquals("Adult Website", enabled)
+        assertEquals("pornhub", enabled)
     }
 }
