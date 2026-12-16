@@ -606,7 +606,10 @@ fun AppPickerDialog(
         matching.sortedByDescending { it.packageName in selected }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(dismissOnClickOutside = false)
+    ) {
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = OpalColors.Surface,

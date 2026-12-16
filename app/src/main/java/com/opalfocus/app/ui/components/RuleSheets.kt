@@ -37,8 +37,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -307,11 +309,23 @@ fun OpalEditRuleSheet(
     var editingTitle by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     var pickingStartTime by remember { mutableStateOf<Boolean?>(null) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val hasChanges = name != initialRule.name ||
+        startMinOfDay != initialRule.startMinuteOfDay ||
+        endMinOfDay != initialRule.endMinuteOfDay ||
+        days != initialRule.daysOfWeek ||
+        packages != initialRule.targetPackages ||
+        hardMode != (initialRule.difficulty == DifficultyLevel.DEEP_FOCUS)
+
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden }
+    )
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { /* Deliberate: tapping outside empty space must NOT close rule editor */ },
         sheetState = sheetState,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         containerColor = Color(0xFF121413),
         dragHandle = null
     ) {
@@ -339,10 +353,12 @@ fun OpalEditRuleSheet(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .clickable(onClick = onDismiss)
+                        .clickable {
+                            if (hasChanges) showDiscardDialog = true else onDismiss()
+                        }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Close, contentDescription = s.cancel, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
                     }
                 }
 
@@ -756,6 +772,40 @@ fun OpalEditRuleSheet(
             dismissButton = {
                 TextButton(onClick = { pickingStartTime = null }) {
                     Text(s.cancel, color = OpalColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            containerColor = OpalColors.Surface,
+            title = {
+                Text(
+                    text = if (s.isArabic) "تجاهل التعديلات؟" else "Discard changes?",
+                    color = OpalColors.TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (s.isArabic) "لقد قمت بتعديلات لم يتم حفظها بعد." else "You have unsaved rule changes.",
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardDialog = false
+                    onDismiss()
+                }) {
+                    Text(if (s.isArabic) "تجاهل والخروج" else "Discard", color = OpalColors.Crimson, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text(if (s.isArabic) "متابعة التعديل" else "Keep editing", color = OpalColors.MintSage)
                 }
             }
         )

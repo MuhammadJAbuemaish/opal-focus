@@ -42,7 +42,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -554,10 +556,16 @@ private fun OpalSessionRuleSheet(
     var editingTitle by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     var showDurationPicker by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val hasChanges = packages.isNotEmpty() || name != "Focus Rule" || durationMinutes != 20 || hardMode
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { /* Only explicit Close/X button closes the sheet */ },
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { it != SheetValue.Hidden }
+        ),
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         containerColor = Color(0xFF121413)
     ) {
         Column(
@@ -574,10 +582,12 @@ private fun OpalSessionRuleSheet(
                 Surface(
                     shape = CircleShape,
                     color = Color(0xFF232624),
-                    modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onDismiss)
+                    modifier = Modifier.size(36.dp).clip(CircleShape).clickable {
+                        if (hasChanges) showDiscardDialog = true else onDismiss()
+                    }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Close, contentDescription = s.cancel, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
                     }
                 }
                 Text(name, color = OpalColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -730,6 +740,25 @@ private fun OpalSessionRuleSheet(
             }
         )
     }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            containerColor = OpalColors.Surface,
+            title = { Text(if (s.isArabic) "تجاهل التعديلات؟" else "Discard changes?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(if (s.isArabic) "لديك إعدادات غير محفوظة." else "You have unsaved rule changes.", color = OpalColors.TextSecondary, fontSize = 13.sp) },
+            confirmButton = {
+                TextButton(onClick = { showDiscardDialog = false; onDismiss() }) {
+                    Text(if (s.isArabic) "تجاهل والخروج" else "Discard", color = OpalColors.Crimson, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text(if (s.isArabic) "متابعة" else "Keep editing", color = OpalColors.MintSage)
+                }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -755,10 +784,17 @@ private fun OpalLimitRuleSheet(
     var isEnabled by remember { mutableStateOf(initialLimit?.isEnabled ?: true) }
     var editingTitle by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val hasChanges = packages != (initialLimit?.targetPackages ?: emptySet()) ||
+        name != (initialLimit?.name ?: if (isOpenMode) "Stop By" else "Time Limit")
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { /* Only explicit Close/X button closes the sheet */ },
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { it != SheetValue.Hidden }
+        ),
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         containerColor = Color(0xFF121413)
     ) {
         Column(
@@ -776,10 +812,12 @@ private fun OpalLimitRuleSheet(
                 Surface(
                     shape = CircleShape,
                     color = Color(0xFF232624),
-                    modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onDismiss)
+                    modifier = Modifier.size(36.dp).clip(CircleShape).clickable {
+                        if (hasChanges) showDiscardDialog = true else onDismiss()
+                    }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Close, contentDescription = s.cancel, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
                     }
                 }
                 Text(name, color = OpalColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -1073,6 +1111,25 @@ private fun OpalLimitRuleSheet(
             onConfirm = {
                 packages = it
                 showPicker = false
+            }
+        )
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            containerColor = OpalColors.Surface,
+            title = { Text(if (s.isArabic) "تجاهل التعديلات؟" else "Discard changes?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(if (s.isArabic) "لديك إعدادات غير محفوظة." else "You have unsaved rule changes.", color = OpalColors.TextSecondary, fontSize = 13.sp) },
+            confirmButton = {
+                TextButton(onClick = { showDiscardDialog = false; onDismiss() }) {
+                    Text(if (s.isArabic) "تجاهل والخروج" else "Discard", color = OpalColors.Crimson, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text(if (s.isArabic) "متابعة" else "Keep editing", color = OpalColors.MintSage)
+                }
             }
         )
     }
