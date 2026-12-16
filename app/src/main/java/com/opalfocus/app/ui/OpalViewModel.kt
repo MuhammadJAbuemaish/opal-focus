@@ -60,6 +60,7 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshPermissionsAndUsage() {
         _permissionStatus.value = PermissionHelper.getStatus(app)
         viewModelScope.launch(Dispatchers.IO) {
+            repo.checkAndExpireSessionIfNeeded()
             repo.usageHelper.invalidateCache()
             _todayScreenTimeMinutes.value = repo.usageHelper.getTodayTotalScreenTimeMinutes()
             _topUsedApps.value = repo.usageHelper.getTodayTopApps(15)

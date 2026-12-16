@@ -30,10 +30,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
@@ -53,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.opalfocus.app.domain.engine.MilestoneEngine
 import com.opalfocus.app.domain.engine.RuleEvaluator
 import com.opalfocus.app.ui.OpalViewModel
 import com.opalfocus.app.ui.components.InstalledAppIcon
@@ -77,7 +81,11 @@ fun HomeScreen(
     val schedules by viewModel.schedules.collectAsState()
     val todayStats by viewModel.todayStats.collectAsState()
     val streak by viewModel.currentStreak.collectAsState()
+    val totalFocusMinutes by viewModel.totalFocusMinutes.collectAsState()
     val permissions by viewModel.permissionStatus.collectAsState()
+    val milestoneSnapshot = remember(streak, totalFocusMinutes, todayStats.focusMinutes) {
+        MilestoneEngine.evaluate(streak, totalFocusMinutes, todayStats.focusMinutes)
+    }
     val appGroups by viewModel.appGroups.collectAsState()
     val topApps by viewModel.topUsedApps.collectAsState()
     val screenTimeMinutes by viewModel.todayScreenTimeMinutes.collectAsState()
@@ -155,7 +163,7 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = streak.coerceAtLeast(1).toString(),
+                                text = milestoneSnapshot.effectiveStreak.toString(),
                                 color = OpalColors.TextPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
@@ -208,12 +216,16 @@ fun HomeScreen(
                     }
                 }
 
-                // Centerpiece: Opal Stone Pedestal + Glowing Gem
+                // Centerpiece: Opal Stone Pedestal + Growing Crystal Gem
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    OpalGemHeroWithPedestal(size = 168.dp)
+                    OpalGemHeroWithPedestal(
+                        size = 168.dp,
+                        useMilestoneCrystal = true,
+                        gemStage = milestoneSnapshot.collectedCount
+                    )
                 }
 
                 // 3-Column Hero Summary Strip (Score | Screen time | Culprits)
@@ -443,6 +455,47 @@ fun HomeScreen(
                             }
                         }
                         Spacer(Modifier.height(16.dp))
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                    repeat(3) { idx ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF1A1D1C)),
+                                            contentAlignment = Alignment.BottomCenter
+                                        ) {
+                                            if (idx == 1) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .padding(bottom = 6.dp)
+                                                        .size(20.dp)
+                                                        .clip(CircleShape)
+                                                        .background(OpalColors.TextSecondary),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(13.dp))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = if (s.isArabic) "لا توجد تطبيقات محظورة" else "No apps are blocked",
+                                    color = OpalColors.TextSecondary,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
                     }
 
                     Box(
@@ -461,7 +514,7 @@ fun HomeScreen(
                 }
             }
 
-            // Floating "Unblock apps / Focus status" Pill when active
+            // Floating Pill: "Start to focus" when idle, or blocked-apps status when active (matches Opal 6:49 PM)
             if (activeRulesCount > 0 && blockedPackages.isNotEmpty()) {
                 Surface(
                     shape = CircleShape,
@@ -470,7 +523,7 @@ fun HomeScreen(
                     shadowElevation = 12.dp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 86.dp)
+                        .padding(bottom = 92.dp)
                         .clickable(onClick = onOpenTimer)
                 ) {
                     Row(
@@ -516,6 +569,33 @@ fun HomeScreen(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                }
+            } else {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xEE18211C),
+                    border = BorderStroke(1.dp, OpalColors.MintSage.copy(alpha = 0.25f)),
+                    shadowElevation = 12.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 92.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenTimer)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = if (s.isArabic) "ابدأ التركيز" else "Start to focus",
+                            color = OpalColors.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = OpalColors.TextSecondary, modifier = Modifier.size(16.dp))
                     }
                 }
             }

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
@@ -187,7 +188,9 @@ fun MyAppsScreen(
         id = "group_always_allowed",
         name = s.alwaysAllowedTitle,
         iconKey = "allowed",
-        packages = setOf("com.whatsapp", "com.android.dialer")
+        packages = setOf("com.whatsapp", "com.google.android.dialer", "com.android.dialer")
+            .filter { pkg -> installedApps.any { it.packageName == pkg } }
+            .toSet()
     )
 
     OpalAuroraBackground {
@@ -219,11 +222,32 @@ fun MyAppsScreen(
                 }
 
                 if (blockedPackages.isEmpty()) {
-                    Text(
-                        text = if (s.isArabic) "لا توجد تطبيقات محظورة حالياً" else "No apps are blocked",
-                        color = OpalColors.TextMuted,
-                        fontSize = 13.sp
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            repeat(4) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF101312))
+                                )
+                            }
+                        }
+                        Text(
+                            text = if (s.isArabic) "لا توجد تطبيقات محظورة حالياً" else "No apps are blocked currently",
+                            color = OpalColors.TextMuted,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 } else {
                     Row(
                         modifier = Modifier
@@ -297,33 +321,29 @@ fun MyAppsScreen(
                 }
 
                 val ruleCards = schedules.take(2)
-                val gridItems: List<ScheduleRule?> = ruleCards + listOf(null) // Work Time, Weekend, + Add Rule
-                val pairRows = gridItems.chunked(2)
-                pairRows.forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        rowItems.forEach { item ->
-                            if (item != null) {
-                                OpalRuleBoxCard(
-                                    rule = item,
-                                    now = now,
-                                    onClick = { inspectingRule = item },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            } else {
-                                OpalAddRuleBoxCard(
-                                    isArabic = s.isArabic,
-                                    onClick = onOpenAllRules,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                        if (rowItems.size == 1) {
-                            Spacer(Modifier.weight(1f))
-                        }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ruleCards.forEach { item ->
+                        OpalRuleBoxCard(
+                            rule = item,
+                            now = now,
+                            onClick = { inspectingRule = item },
+                            modifier = Modifier
+                                .width(166.dp)
+                                .height(166.dp)
+                        )
                     }
+                    OpalAddRuleBoxCard(
+                        isArabic = s.isArabic,
+                        onClick = onOpenAllRules,
+                        modifier = Modifier
+                            .width(166.dp)
+                            .height(166.dp)
+                    )
                 }
             }
 
@@ -537,15 +557,37 @@ private fun CategoryGroupDetailSheet(
                 )
             }
 
-            Text(
-                text = if (isAlwaysAllowed) {
-                    if (isArabic) "التطبيقات المضافة هنا تبقى مسموحة دائماً حتى أثناء الجلسات والقواعد." else "Apps here stay allowed during active sessions & rules."
-                } else {
-                    if (isArabic) "التطبيقات المحددة هنا تُختار تلقائياً عند إنشاء الجلسات أو القواعد." else "Selected distracting apps ready for your Timer & Focus Rules."
-                },
-                color = OpalColors.TextSecondary,
-                fontSize = 12.sp
-            )
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFF141817),
+                border = BorderStroke(1.dp, OpalColors.CardBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = null,
+                        tint = OpalColors.TextMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (isAlwaysAllowed) {
+                            if (isArabic) "التطبيقات هنا تبقى مسموحة دائماً حتى أثناء الجلسات والقواعد."
+                            else "Apps here stay allowed during active Focus sessions & rules."
+                        } else {
+                            if (isArabic) "سيضيف Focus Flow التطبيقات والمواقع المشتتة حسب استخدامك."
+                            else "Focus Flow will add distracting apps & websites based on your usage."
+                        },
+                        color = OpalColors.TextSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+            }
 
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -1393,32 +1435,26 @@ private fun OpalAddRuleBoxCard(
         shape = RoundedCornerShape(22.dp),
         color = Color(0xFF141716),
         border = BorderStroke(1.dp, Color(0x2AFFFFFF)),
-        modifier = modifier
-            .height(142.dp)
-            .clickable(onClick = onClick)
+        modifier = modifier.clickable(onClick = onClick)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.Start
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF232725)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.height(10.dp))
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = null,
+                tint = OpalColors.TextSecondary,
+                modifier = Modifier.size(26.dp)
+            )
             Text(
-                text = if (isArabic) "+ إضافة قاعدة" else "Add Rule",
-                color = OpalColors.TextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
+                text = if (isArabic) "إضافة قاعدة" else "Add Rule",
+                color = OpalColors.TextSecondary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1
             )
         }

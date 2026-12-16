@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -118,6 +119,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.opalfocus.app.R
+import com.opalfocus.app.domain.engine.MilestoneCategory
 import com.opalfocus.app.domain.engine.PinSecurity
 import com.opalfocus.app.domain.model.AppGroup
 import com.opalfocus.app.domain.model.AppLanguage
@@ -159,7 +161,13 @@ fun OpalAuroraBackground(
                 center = Offset(size.width * 0.82f, size.height * 0.68f)
             )
         }
-        content()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+        ) {
+            content()
+        }
     }
 }
 
@@ -498,18 +506,60 @@ fun LanguagePillSwitcher(
 fun OpalGemHeroWithPedestal(
     modifier: Modifier = Modifier,
     size: Dp = 156.dp,
-    accentColor: Color = OpalColors.ElectricBlue
+    accentColor: Color = OpalColors.ElectricBlue,
+    useMilestoneCrystal: Boolean = false,
+    gemStage: Int = 1
 ) {
     val transition = rememberInfiniteTransition(label = "gem_pulse")
     val pulse by transition.animateFloat(
-        initialValue = 0.90f,
-        targetValue = 1.08f,
+        initialValue = 0.92f,
+        targetValue = 1.07f,
         animationSpec = infiniteRepeatable(
             animation = tween(2600),
             repeatMode = RepeatMode.Reverse
         ),
         label = "gem_scale"
     )
+
+    if (useMilestoneCrystal) {
+        val growthScale = (0.88f + gemStage.coerceIn(0, 6) * 0.025f).coerceAtMost(1.03f)
+        val resId = if (gemStage > 0) R.drawable.milestone_unlocked_opal else R.drawable.milestone_locked_1
+        Box(
+            modifier = modifier.size(size),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val r = (this.size.width * 0.50f) * pulse
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF67E8F9).copy(alpha = if (gemStage > 0) 0.28f else 0.12f),
+                            OpalColors.MintSage.copy(alpha = if (gemStage > 0) 0.20f else 0.08f),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = r
+                    ),
+                    radius = r,
+                    center = center
+                )
+            }
+            Image(
+                painter = painterResource(id = resId),
+                contentDescription = "Focus Crystal",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val breathe = 0.97f + (pulse - 0.92f) * 0.22f
+                        scaleX = growthScale * breathe
+                        scaleY = growthScale * breathe
+                    }
+                    .clip(CircleShape)
+            )
+        }
+        return
+    }
 
     val orbSize = size * 0.78f
     Box(
@@ -587,6 +637,63 @@ fun OpalGemHeroWithPedestal(
                     .scale(1.16f)
             )
         }
+    }
+}
+
+@Composable
+fun OpalMilestoneStoneArtwork(
+    unlocked: Boolean,
+    category: MilestoneCategory,
+    variantIndex: Int,
+    size: Dp = 80.dp,
+    highlighted: Boolean = false
+) {
+    val resId = when {
+        unlocked && category == MilestoneCategory.DAY_STREAK -> R.drawable.milestone_unlocked_amber
+        unlocked -> R.drawable.milestone_unlocked_opal
+        variantIndex % 3 == 1 -> R.drawable.milestone_locked_2
+        variantIndex % 3 == 2 -> R.drawable.milestone_locked_3
+        else -> R.drawable.milestone_locked_1
+    }
+
+    val auraScale by rememberInfiniteTransition(label = "stoneAura").animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(tween(2400), RepeatMode.Reverse),
+        label = "stoneAuraScale"
+    )
+
+    Box(
+        modifier = Modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        if (unlocked || highlighted) {
+            val auraCol = when {
+                unlocked && category == MilestoneCategory.DAY_STREAK -> OpalColors.Amber.copy(alpha = 0.24f)
+                unlocked -> Color(0xFF67E8F9).copy(alpha = 0.24f)
+                else -> OpalColors.MintSage.copy(alpha = 0.11f)
+            }
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(auraCol, Color.Transparent),
+                        center = center,
+                        radius = (this.size.width * 0.48f) * auraScale
+                    ),
+                    radius = (this.size.width * 0.48f) * auraScale,
+                    center = center
+                )
+            }
+        }
+        Image(
+            painter = painterResource(id = resId),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(14.dp))
+                .alpha(if (unlocked) 1f else if (highlighted) 0.96f else 0.88f)
+        )
     }
 }
 
@@ -775,6 +882,14 @@ fun OpalSafeBottomSheet(
     fillHeightFraction: Float? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val enterAnim = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enterAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
+        )
+    }
+
     Dialog(
         onDismissRequest = onBackPressed,
         properties = DialogProperties(
@@ -783,10 +898,11 @@ fun OpalSafeBottomSheet(
             dismissOnBackPress = true
         )
     ) {
+        val progress = enterAnim.value
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.62f))
+                .background(Color.Black.copy(alpha = 0.65f * progress))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -795,7 +911,7 @@ fun OpalSafeBottomSheet(
             contentAlignment = Alignment.BottomCenter
         ) {
             Surface(
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
                 color = Color(0xFF0E100F),
                 shadowElevation = 24.dp,
                 modifier = Modifier
@@ -803,6 +919,13 @@ fun OpalSafeBottomSheet(
                     .let {
                         if (fillHeightFraction != null) it.fillMaxHeight(fillHeightFraction)
                         else it.heightIn(max = 760.dp)
+                    }
+                    .graphicsLayer {
+                        translationY = (1f - progress) * 320f
+                        alpha = 0.35f + 0.65f * progress
+                        val s = 0.96f + 0.04f * progress
+                        scaleX = s
+                        scaleY = s
                     }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

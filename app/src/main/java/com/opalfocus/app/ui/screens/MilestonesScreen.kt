@@ -1,5 +1,7 @@
 package com.opalfocus.app.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -55,21 +57,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.opalfocus.app.domain.engine.MilestoneCategory
+import com.opalfocus.app.domain.engine.MilestoneEngine
+import com.opalfocus.app.domain.engine.MilestoneProgress
 import com.opalfocus.app.domain.model.DailyStats
 import com.opalfocus.app.ui.OpalViewModel
 import com.opalfocus.app.ui.components.InstalledAppIcon
 import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalCard
-import com.opalfocus.app.ui.components.OpalGemHeroWithPedestal
+import com.opalfocus.app.ui.components.OpalMilestoneStoneArtwork
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
-
-private data class MilestoneStone(
-    val title: String,
-    val progressText: String,
-    val ratio: Float,
-    val unlocked: Boolean
-)
 
 /**
  * Exact match to Opal's "Milestones" & Analytics screen (opened from top-right Pentagon icon):
@@ -97,79 +95,23 @@ fun MilestonesScreen(
     var draftProfileName by remember(userName) { mutableStateOf(userName) }
     var showAllMilestonesSheet by remember { mutableStateOf(false) }
 
-    // Genuine sequential milestones: Section 1 (5 Focus Streak gems) + Section 2 (5 Focus Hours gems)
-    val cumulativeFocusMin = maxOf(totalFocusMinutes, todayStats.focusMinutes)
-    val focusHours = cumulativeFocusMin / 60f
-    val focusHoursText = String.format(java.util.Locale.US, "%.1f", focusHours)
-    val hasStartedFocus = cumulativeFocusMin > 0 || streak > 0 || totalGems > 0
-
-    val stones = listOf(
-        MilestoneStone(
-            title = "First",
-            progressText = if (streak >= 1 || cumulativeFocusMin > 0) "1/1 day" else "0/1 day",
-            ratio = if (streak >= 1 || cumulativeFocusMin > 0) 1f else 0f,
-            unlocked = streak >= 1 || cumulativeFocusMin > 0
-        ),
-        MilestoneStone(
-            title = "Invested",
-            progressText = if (hasStartedFocus) "${streak.coerceAtMost(3)}/3 days" else "0/3 days",
-            ratio = if (streak >= 1) (streak / 3f).coerceIn(0f, 1f) else 0f,
-            unlocked = streak >= 3
-        ),
-        MilestoneStone(
-            title = "Steadfast",
-            progressText = if (streak >= 3) "${streak.coerceAtMost(7)}/7 days" else "0/7 days",
-            ratio = if (streak >= 3) (streak / 7f).coerceIn(0f, 1f) else 0f,
-            unlocked = streak >= 7
-        ),
-        MilestoneStone(
-            title = "Driven",
-            progressText = if (streak >= 7) "${streak.coerceAtMost(14)}/14 days" else "0/14 days",
-            ratio = if (streak >= 7) (streak / 14f).coerceIn(0f, 1f) else 0f,
-            unlocked = streak >= 14
-        ),
-        MilestoneStone(
-            title = "Persevering",
-            progressText = if (streak >= 14) "${streak.coerceAtMost(30)}/30 days" else "0/30 days",
-            ratio = if (streak >= 14) (streak / 30f).coerceIn(0f, 1f) else 0f,
-            unlocked = streak >= 30
+    // Authentic Opal Core Milestones: 13 Day Streak stones + 12 Focus Hours stones = 25 total (verified by MilestoneEngineTest)
+    val snapshot = remember(streak, totalFocusMinutes, todayStats.focusMinutes) {
+        MilestoneEngine.evaluate(
+            streak = streak,
+            cumulativeFocusMinutes = totalFocusMinutes,
+            todayFocusMinutes = todayStats.focusMinutes
         )
-    )
-
-    val focusHourStones = listOf(
-        MilestoneStone(
-            title = "Focused",
-            progressText = if (cumulativeFocusMin > 0) "$focusHoursText/1h" else "0/1h",
-            ratio = (cumulativeFocusMin / 60f).coerceIn(0f, 1f),
-            unlocked = cumulativeFocusMin >= 60
-        ),
-        MilestoneStone(
-            title = "Dedicated",
-            progressText = if (cumulativeFocusMin > 0) "$focusHoursText/10h" else "0/10h",
-            ratio = (cumulativeFocusMin / 600f).coerceIn(0f, 1f),
-            unlocked = cumulativeFocusMin >= 600
-        ),
-        MilestoneStone(
-            title = "Resolute",
-            progressText = if (cumulativeFocusMin > 0) "$focusHoursText/25h" else "0/25h",
-            ratio = (cumulativeFocusMin / 1500f).coerceIn(0f, 1f),
-            unlocked = cumulativeFocusMin >= 1500
-        ),
-        MilestoneStone(
-            title = "Flow Master",
-            progressText = if (cumulativeFocusMin > 0) "$focusHoursText/50h" else "0/50h",
-            ratio = (cumulativeFocusMin / 3000f).coerceIn(0f, 1f),
-            unlocked = cumulativeFocusMin >= 3000
-        ),
-        MilestoneStone(
-            title = "Zenith",
-            progressText = if (cumulativeFocusMin > 0) "$focusHoursText/100h" else "0/100h",
-            ratio = (cumulativeFocusMin / 6000f).coerceIn(0f, 1f),
-            unlocked = cumulativeFocusMin >= 6000
-        )
-    )
-    val allStones = stones + focusHourStones
-    val collectedCount = allStones.count { it.unlocked }
+    }
+    val effectiveStreak = snapshot.effectiveStreak
+    val cumulativeFocusMin = snapshot.effectiveFocusMinutes
+    val cumulativeHoursInt = snapshot.effectiveHoursInt
+    val streakStones = snapshot.streakStones
+    val focusHourStones = snapshot.focusHourStones
+    val stones = snapshot.summaryStrip
+    val allStones = snapshot.allStones
+    val collectedCount = snapshot.collectedCount
+    val focusHoursText = String.format(java.util.Locale.US, "%.1f", cumulativeFocusMin / 60f)
 
     OpalAuroraBackground {
         Column(
@@ -362,7 +304,7 @@ fun MilestonesScreen(
                             Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = OpalColors.Amber, modifier = Modifier.size(22.dp))
                             Column {
                                 Text(
-                                    text = "$streak",
+                                    text = "$effectiveStreak",
                                     color = OpalColors.Amber,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.ExtraBold
@@ -438,9 +380,14 @@ fun MilestonesScreen(
             ) {
                 stones.forEachIndexed { idx, stone ->
                     val isNextTarget = idx == firstLockedIndex
+                    val smoothRatio by animateFloatAsState(
+                        targetValue = stone.ratio,
+                        animationSpec = tween(durationMillis = 550),
+                        label = "stripRatio_$idx"
+                    )
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = if (stone.unlocked) Color(0xFF151C20) else Color(0xFF121415),
+                        color = if (stone.unlocked) Color(0xFF151C20) else Color(0xFF0A0C0B),
                         border = BorderStroke(
                             1.dp,
                             when {
@@ -449,27 +396,29 @@ fun MilestonesScreen(
                                 else -> OpalColors.CardBorder
                             }
                         ),
-                        modifier = Modifier.width(104.dp)
+                        modifier = Modifier.width(108.dp)
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .background(
                                     Brush.verticalGradient(
-                                        if (stone.unlocked) listOf(Color(0xFF1A262D), Color(0xFF101316))
-                                        else OpalColors.CardSurfaceGradient
+                                        if (stone.unlocked) listOf(Color(0xFF161E24), Color(0xFF07090B))
+                                        else listOf(Color(0xFF111312), Color(0xFF040505))
                                     )
                                 )
-                                .padding(horizontal = 10.dp, vertical = 14.dp)
+                                .padding(horizontal = 8.dp, vertical = 12.dp)
                         ) {
-                            if (stone.unlocked) {
-                                OpalGemHeroWithPedestal(size = 76.dp)
-                            } else {
-                                FacetedObsidianStone(size = 76.dp, highlighted = isNextTarget)
-                            }
-                            Spacer(Modifier.height(8.dp))
+                            OpalMilestoneStoneArtwork(
+                                unlocked = stone.unlocked,
+                                category = stone.definition.category,
+                                variantIndex = stone.definition.variantIndex,
+                                size = 78.dp,
+                                highlighted = isNextTarget
+                            )
+                            Spacer(Modifier.height(6.dp))
                             LinearProgressIndicator(
-                                progress = { stone.ratio },
+                                progress = { smoothRatio },
                                 color = when {
                                     stone.unlocked -> Color(0xFF67E8F9)
                                     isNextTarget -> OpalColors.CyanEmerald
@@ -477,8 +426,8 @@ fun MilestonesScreen(
                                 },
                                 trackColor = Color(0xFF20252A),
                                 modifier = Modifier
-                                    .width(62.dp)
-                                    .height(4.dp)
+                                    .width(64.dp)
+                                    .height(3.5.dp)
                                     .clip(CircleShape)
                             )
                             Spacer(Modifier.height(8.dp))
@@ -574,116 +523,162 @@ fun MilestonesScreen(
     if (showAllMilestonesSheet) {
         com.opalfocus.app.ui.components.OpalSafeBottomSheet(
             onBackPressed = { showAllMilestonesSheet = false },
-            fillHeightFraction = 0.90f
+            fillHeightFraction = 0.94f
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0xFF232624),
-                        modifier = Modifier.size(36.dp).clip(CircleShape).clickable { showAllMilestonesSheet = false }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Close, contentDescription = s.back, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF232624),
+                            modifier = Modifier.size(38.dp).clip(CircleShape).clickable { showAllMilestonesSheet = false }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.back, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                            }
                         }
+                        Text(s.milestonesTitle, color = OpalColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(s.milestonesTitle, color = OpalColors.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = if (s.isArabic) "المكتسب: $collectedCount / ${allStones.size}" else "Collected: $collectedCount / ${allStones.size}",
-                            color = OpalColors.MintSage,
+                            text = if (s.isArabic) "$collectedCount/${allStones.size} تم جمعها" else "$collectedCount/${allStones.size} collected",
+                            color = OpalColors.TextSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                        Spacer(Modifier.height(4.dp))
+                        LinearProgressIndicator(
+                            progress = { (collectedCount.toFloat() / allStones.size.coerceAtLeast(1)).coerceIn(0.03f, 1f) },
+                            color = OpalColors.TextPrimary,
+                            trackColor = Color(0xFF232627),
+                            modifier = Modifier
+                                .width(104.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                        )
                     }
-                    Spacer(Modifier.size(36.dp))
                 }
 
-                // Section 1: Focus Streak Milestones
-                MilestoneSectionGrid(
-                    title = if (s.isArabic) "محطات الاستمرار" else "Focus Streak",
-                    stones = stones
-                )
+                // Section 1: Day Streak Milestones (matching Opal 6:40 PM screenshot)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(58.dp)) {
+                        Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = OpalColors.Amber, modifier = Modifier.size(34.dp))
+                        Text("$effectiveStreak", color = OpalColors.Amber, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (s.isArabic) "أيام الاستمرار" else "Day Streak",
+                            color = OpalColors.Amber,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (s.isArabic) "أيام متتالية من التركيز مع Focus Flow" else "Days in a row you focused with Focus Flow",
+                            color = OpalColors.TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+                MilestoneSectionGrid3Col(stones = streakStones)
 
-                // Section 2: Focus Hours Milestones (Invites & Special Gems omitted per request)
-                MilestoneSectionGrid(
-                    title = if (s.isArabic) "ساعات التركيز" else "Focus Hours",
-                    stones = focusHourStones
-                )
-                Spacer(Modifier.height(10.dp))
+                // Section 2: Focus Hours Milestones (matching Opal 6:40 PM screenshot)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(58.dp)) {
+                        Icon(Icons.Default.HourglassTop, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(34.dp))
+                        Text("$cumulativeHoursInt", color = OpalColors.MintSage, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (s.isArabic) "ساعات التركيز" else "Focus Hours",
+                            color = OpalColors.MintSage,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (s.isArabic) "إجمالي وقت التركيز مع Focus Flow" else "Total time spent focusing with Focus Flow",
+                            color = OpalColors.TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+                MilestoneSectionGrid3Col(stones = focusHourStones)
+                Spacer(Modifier.height(14.dp))
             }
         }
     }
 }
 
 @Composable
-private fun MilestoneSectionGrid(
-    title: String,
-    stones: List<MilestoneStone>
+private fun MilestoneSectionGrid3Col(
+    stones: List<MilestoneProgress>
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = title,
-            color = OpalColors.TextPrimary,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
-        stones.chunked(2).forEach { rowItems ->
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        stones.chunked(3).forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 rowItems.forEach { stone ->
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (stone.unlocked) Color(0xFF151C20) else Color(0xFF121415),
-                        border = BorderStroke(
-                            1.dp,
-                            if (stone.unlocked) Color(0x5567E8F9) else OpalColors.CardBorder
-                        ),
+                    val animatedRatio by animateFloatAsState(
+                        targetValue = stone.ratio,
+                        animationSpec = tween(durationMillis = 550),
+                        label = "gridStoneRatio_${stone.definition.id}"
+                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp)
-                        ) {
-                            if (stone.unlocked) {
-                                OpalGemHeroWithPedestal(size = 70.dp)
-                            } else {
-                                FacetedObsidianStone(size = 70.dp, highlighted = stone.ratio > 0f)
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { stone.ratio },
-                                color = if (stone.unlocked) Color(0xFF67E8F9) else OpalColors.CyanEmerald,
-                                trackColor = Color(0xFF20252A),
-                                modifier = Modifier
-                                    .fillMaxWidth(0.75f)
-                                    .height(4.dp)
-                                    .clip(CircleShape)
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = stone.title,
-                                color = if (stone.unlocked) OpalColors.TextPrimary else OpalColors.TextSecondary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(stone.progressText, color = OpalColors.TextMuted, fontSize = 11.sp)
-                        }
+                        OpalMilestoneStoneArtwork(
+                            unlocked = stone.unlocked,
+                            category = stone.definition.category,
+                            variantIndex = stone.definition.variantIndex,
+                            size = 86.dp,
+                            highlighted = stone.ratio > 0f && !stone.unlocked
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        LinearProgressIndicator(
+                            progress = { animatedRatio },
+                            color = when {
+                                stone.unlocked && stone.definition.category == MilestoneCategory.DAY_STREAK -> OpalColors.Amber
+                                stone.unlocked -> Color(0xFF67E8F9)
+                                else -> OpalColors.TextPrimary
+                            },
+                            trackColor = Color(0xFF1F2224),
+                            modifier = Modifier
+                                .fillMaxWidth(0.72f)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stone.title,
+                            color = if (stone.unlocked || stone.ratio > 0f) OpalColors.TextPrimary else OpalColors.TextSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(stone.progressText, color = OpalColors.TextMuted, fontSize = 11.sp, maxLines = 1)
                     }
                 }
-                if (rowItems.size == 1) {
+                repeat(3 - rowItems.size) {
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -757,47 +752,6 @@ private fun OpalSmoothAreaChart(stats: List<DailyStats>) {
                 cap = StrokeCap.Round,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
             )
-        )
-    }
-}
-
-@Composable
-private fun FacetedObsidianStone(size: androidx.compose.ui.unit.Dp, highlighted: Boolean = false) {
-    Canvas(modifier = Modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val outerRock = Path().apply {
-            moveTo(w * 0.50f, h * 0.08f)
-            lineTo(w * 0.84f, h * 0.28f)
-            lineTo(w * 0.88f, h * 0.68f)
-            lineTo(w * 0.52f, h * 0.92f)
-            lineTo(w * 0.14f, h * 0.72f)
-            lineTo(w * 0.16f, h * 0.30f)
-            close()
-        }
-        drawPath(
-            path = outerRock,
-            brush = Brush.verticalGradient(
-                if (highlighted) listOf(Color(0xFF475752), Color(0xFF1E2825), Color(0xFF0E1311))
-                else listOf(Color(0xFF3A3E3C), Color(0xFF1A1D1C), Color(0xFF0E100F))
-            )
-        )
-        drawPath(
-            path = outerRock,
-            color = if (highlighted) OpalColors.CyanEmerald.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.12f),
-            style = Stroke(width = if (highlighted) 1.8.dp.toPx() else 1.2.dp.toPx(), cap = StrokeCap.Round)
-        )
-        drawLine(
-            color = Color.White.copy(alpha = 0.09f),
-            start = Offset(w * 0.50f, h * 0.08f),
-            end = Offset(w * 0.44f, h * 0.55f),
-            strokeWidth = 1.dp.toPx()
-        )
-        drawLine(
-            color = Color.White.copy(alpha = 0.07f),
-            start = Offset(w * 0.44f, h * 0.55f),
-            end = Offset(w * 0.88f, h * 0.68f),
-            strokeWidth = 1.dp.toPx()
         )
     }
 }

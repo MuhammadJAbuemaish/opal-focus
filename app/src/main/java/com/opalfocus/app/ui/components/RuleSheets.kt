@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -934,14 +938,14 @@ fun OpalEditRuleSheet(
             containerColor = OpalColors.Surface,
             title = {
                 Text(
-                    text = if (s.isArabic) "تجاهل التعديلات؟" else "Discard changes?",
+                    text = if (s.isArabic) "مغادرة هذه الخطوة؟" else "Leave this flow?",
                     color = OpalColors.TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Text(
-                    text = if (s.isArabic) "لقد قمت بتعديلات لم يتم حفظها بعد." else "You have unsaved rule changes.",
+                    text = if (s.isArabic) "سيتم فقدان التعديلات غير المحفوظة." else "Your progress will be lost.",
                     color = OpalColors.TextSecondary,
                     fontSize = 13.sp
                 )
@@ -951,12 +955,12 @@ fun OpalEditRuleSheet(
                     showDiscardDialog = false
                     onDismiss()
                 }) {
-                    Text(if (s.isArabic) "تجاهل والخروج" else "Discard", color = OpalColors.Crimson, fontWeight = FontWeight.Bold)
+                    Text(if (s.isArabic) "مغادرة" else "Leave", color = OpalColors.Crimson, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDiscardDialog = false }) {
-                    Text(if (s.isArabic) "متابعة التعديل" else "Keep editing", color = OpalColors.MintSage)
+                    Text(if (s.isArabic) "إلغاء" else "Cancel", color = OpalColors.MintSage)
                 }
             }
         )
@@ -990,78 +994,105 @@ private fun OpalSetPauseDurationSheet(
     onPauseSelected: (Int) -> Unit,
     onDeleteRule: () -> Unit
 ) {
-    // -1 = Indefinitely, 0 = For today, 1..90 = N days (exact Opal order)
+    // -1 = Indefinitely, 0 = For today, 1..90 = N days (vertical snap-wheel matching Opal screenshot)
     val options = remember { listOf(-1, 0) + (1..90).toList() }
-    var selectedCode by remember { mutableIntStateOf(0) }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = 1)
+    val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+    val selectedCode by remember {
+        androidx.compose.runtime.derivedStateOf {
+            options[listState.firstVisibleItemIndex.coerceIn(0, options.lastIndex)]
+        }
+    }
 
     OpalSafeBottomSheet(onBackPressed = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                 Surface(
                     shape = CircleShape,
                     color = Color(0xFF232624),
                     modifier = Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onDismiss)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Close, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
                     }
                 }
-                Text(
-                    text = if (isArabic) "تحديد مدة الإيقاف" else "Set pause duration",
-                    color = OpalColors.TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.size(34.dp))
             }
+
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF1F242D)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Pause, contentDescription = null, tint = OpalColors.Crimson, modifier = Modifier.size(26.dp))
+            }
+
+            Text(
+                text = if (isArabic) "تحديد مدة الإيقاف" else "Set pause duration",
+                color = OpalColors.TextPrimary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = if (isArabic) {
+                    "اختر مدة إيقاف هذه القاعدة مؤقتاً. ستعود للعمل تلقائياً بعدها."
+                } else {
+                    "Choose how long you want this rule paused. It will turn back on automatically."
+                },
+                color = OpalColors.TextSecondary,
+                fontSize = 13.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
 
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = Color(0xFF141716),
+                color = Color(0xFF111314),
                 border = BorderStroke(1.dp, OpalColors.CardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 260.dp)
+                    .height(168.dp)
             ) {
-                LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                    items(options, key = { it }) { code ->
-                        val isSel = code == selectedCode
-                        val label = when (code) {
-                            -1 -> if (isArabic) "لأجل غير مسمى" else "Indefinitely"
-                            0 -> if (isArabic) "لليوم فقط" else "For today"
-                            1 -> if (isArabic) "يوم واحد" else "1 day"
-                            else -> if (isArabic) "$code يوم" else "$code days"
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (isSel) Color(0xFF1F2724) else Color.Transparent)
-                                .clickable { selectedCode = code }
-                                .padding(horizontal = 18.dp, vertical = 13.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (isSel) OpalColors.MintSage else OpalColors.TextPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
-                            )
-                            if (isSel) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(OpalColors.MintSage)
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.45f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF232625))
+                    )
+                    LazyColumn(
+                        state = listState,
+                        flingBehavior = flingBehavior,
+                        contentPadding = PaddingValues(vertical = 62.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        itemsIndexed(options) { _, code ->
+                            val isSel = code == selectedCode
+                            val label = when (code) {
+                                -1 -> if (isArabic) "لأجل غير مسمى" else "Indefinitely"
+                                0 -> if (isArabic) "لليوم فقط" else "For today"
+                                1 -> if (isArabic) "يوم واحد" else "1 day"
+                                else -> if (isArabic) "$code يوم" else "$code days"
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSel) OpalColors.TextPrimary else OpalColors.TextMuted,
+                                    fontSize = if (isSel) 17.sp else 15.sp,
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
                                 )
                             }
                         }
@@ -1078,15 +1109,10 @@ private fun OpalSetPauseDurationSheet(
                 Text(if (isArabic) "إيقاف القاعدة" else "Pause", fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
 
-            TextButton(
-                onClick = onDeleteRule,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            ) {
-                Icon(Icons.Default.Delete, contentDescription = null, tint = OpalColors.TextSecondary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (isArabic) "حذف القاعدة" else "Delete rule", color = OpalColors.TextSecondary, fontSize = 14.sp)
+            TextButton(onClick = onDeleteRule) {
+                Text(if (isArabic) "حذف القاعدة" else "Delete rule", color = OpalColors.Crimson, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
