@@ -325,6 +325,60 @@ fun ProtectionScreen(
                     }
                 }
             }
+
+            // About & Creator Attribution Card
+            OpalCard {
+                Text(
+                    text = if (s.isArabic) "عن تطبيق OpalFocus" else "About OpalFocus",
+                    color = OpalColors.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (s.isArabic) {
+                        "اتعمل عشان يعينك على اغتنام وقتك وتقليل المشتتات."
+                    } else {
+                        "Built to help you make the most of your time and reduce distractions."
+                    },
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = if (s.isArabic) {
+                        "تطوير: محمد جلال • باستخدام Antigravity"
+                    } else {
+                        "By Muhammad Jalal • Built with Antigravity"
+                    },
+                    color = OpalColors.MintSage,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(10.dp))
+                OpalOutlinedCapsuleButton(
+                    onClick = {
+                        runCatching {
+                            val mailIntent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
+                                data = android.net.Uri.parse("mailto:muhammadjabuemaish@gmail.com")
+                                putExtra(android.content.Intent.EXTRA_SUBJECT, "OpalFocus Feedback")
+                            }
+                            context.startActivity(mailIntent)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (s.isArabic) {
+                            "للتواصل والشكاوى: muhammadjabuemaish@gmail.com"
+                        } else {
+                            "Contact & Support: muhammadjabuemaish@gmail.com"
+                        },
+                        color = OpalColors.TextPrimary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
         }
     }
 

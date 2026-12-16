@@ -200,6 +200,14 @@ private fun BlockedScreenContent(
                 Spacer(Modifier.height(16.dp))
             }
 
+            Text(
+                text = "Opal",
+                color = OpalColors.TextPrimary,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(10.dp))
+
             PillBadge(
                 text = if (isSettingsGuard) "PROTECTION GUARD" else ruleName.uppercase(),
                 color = accentColor
@@ -207,15 +215,15 @@ private fun BlockedScreenContent(
             Spacer(Modifier.height(14.dp))
 
             Text(
-                text = "$appName is blocked",
+                text = if (isSettingsGuard) "$appName Protected by Opal" else "$appName Was Blocked by Opal",
                 color = OpalColors.TextPrimary,
-                fontSize = 26.sp,
+                fontSize = 25.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = reasonSubtitle,
+                text = "To unblock this app, open Opal -> My apps.\nYou don't need more time, just fewer distractions.",
                 color = OpalColors.TextSecondary,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
@@ -258,10 +266,20 @@ private fun BlockedScreenContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Back to Focus",
+                    text = if (isSettingsGuard) "Close Settings" else "Close $appName",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
+            }
+            val actContext = androidx.compose.ui.platform.LocalContext.current
+            TextButton(onClick = {
+                val launch = actContext.packageManager.getLaunchIntentForPackage(actContext.packageName)
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    actContext.startActivity(launch)
+                }
+            }) {
+                Text("Open Opal", color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
 
             if (difficulty == DifficultyLevel.DEEP_FOCUS || isSettingsGuard) {

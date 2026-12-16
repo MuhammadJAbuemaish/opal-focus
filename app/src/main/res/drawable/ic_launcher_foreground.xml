@@ -4,20 +4,27 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Glowing Obsidian Gem Polygon -->
+    <!-- Subtle outer iridescent halo ring -->
     <path
-        android:fillColor="#29E6B5"
-        android:pathData="M54,24 L76,40 L68,78 L40,78 L32,40 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M54,28 C66,28 77,36 79,48 C81,62 72,77 56,79 C40,81 28,68 29,52 C30,36 42,28 54,28 Z"
+        android:strokeAlpha="0.22"
+        android:strokeColor="#9DF0C8"
+        android:strokeWidth="12" />
+    <!-- Signature Opal Organic Rounded Pentagon Ring -->
     <path
-        android:fillColor="#0F9E84"
-        android:pathData="M54,24 L76,40 L54,54 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M54,28 C66,28 77,36 79,48 C81,62 72,77 56,79 C40,81 28,68 29,52 C30,36 42,28 54,28 Z"
+        android:strokeColor="#F3FAF7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.5" />
+    <!-- Subtle top-left pearlescent highlight glint inside the ring -->
     <path
-        android:fillColor="#7FFFD4"
-        android:pathData="M54,24 L32,40 L54,54 Z" />
-    <path
-        android:fillColor="#0A6E63"
-        android:pathData="M54,54 L76,40 L68,78 Z" />
-    <path
-        android:fillColor="#16B89A"
-        android:pathData="M54,54 L32,40 L40,78 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M35,38 C40,32 47,29 55,29"
+        android:strokeAlpha="0.85"
+        android:strokeColor="#B8F5DA"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
 </vector>

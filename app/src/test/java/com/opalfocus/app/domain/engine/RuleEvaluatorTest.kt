@@ -379,4 +379,60 @@ class RuleEvaluatorTest {
         )
         assertEquals(BlockDecision.Allowed, pausedSat)
     }
+
+    @Test
+    fun `active overnight schedule computes today morning as next transition`() {
+        val sleepRule = ScheduleRule(
+            id = "sleep",
+            name = "Bedtime",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startMinuteOfDay = 23 * 60,
+            endMinuteOfDay = 7 * 60,
+            daysOfWeek = setOf(1), // Monday night -> Tuesday 07:00 AM
+            isEnabled = true
+        )
+        val tuesday2am = timeAt(2, 0, Calendar.TUESDAY)
+        val next = RuleEvaluator.computeNextScheduleTransitionMillis(tuesday2am, listOf(sleepRule))
+        assertEquals(timeAt(7, 0, Calendar.TUESDAY), next)
+    }
+
+    @Test
+    fun `progressive session and time limit presets cover Opal bounds`() {
+        assertEquals(5, RuleEvaluator.SESSION_DURATIONS_MINUTES.first())
+        assertEquals(14 * 1440, RuleEvaluator.SESSION_DURATIONS_MINUTES.last())
+        assertEquals(5, RuleEvaluator.TIME_LIMIT_MINUTES.first())
+        assertEquals(23 * 60 + 55, RuleEvaluator.TIME_LIMIT_MINUTES.last())
+        assertTrue(35 in RuleEvaluator.SESSION_DURATIONS_MINUTES)
+        assertEquals("14 days", RuleEvaluator.formatDurationLabel(14 * 1440, isArabic = false))
+    }
+
+    @Test
+    fun `schedule countdown pill computes active remaining progress and snoozed state`() {
+        val work = ScheduleRule(
+            id = "sched_work",
+            name = "Work Time",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 17 * 60,
+            daysOfWeek = setOf(1, 2, 3, 4, 5),
+            isEnabled = true
+        )
+        val elevenAm = timeAt(11, 0, Calendar.WEDNESDAY)
+        val (activeLabel, activeRatio) = RuleEvaluator.computeSchedulePillProgress(elevenAm, work)
+        assertEquals("6h 0m left", activeLabel)
+        assertTrue(activeRatio in 0.7f..0.8f)
+
+        val paused = work.copy(isEnabled = false)
+        val (pausedLabel, pausedRatio) = RuleEvaluator.computeSchedulePillProgress(elevenAm, paused)
+        assertEquals("Paused", pausedLabel)
+        assertEquals(0f, pausedRatio)
+
+        val snoozed = work.copy(snoozedUntilMillis = elevenAm + 5 * 60_000L)
+        val (snoozedLabel, _) = RuleEvaluator.computeSchedulePillProgress(elevenAm, snoozed)
+        assertEquals("Unblocked 5m", snoozedLabel)
+    }
 }

@@ -136,6 +136,64 @@ fun MilestonesScreen(
                 }
             }
 
+            // Opal Profile Identity & Summary Stats
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = if (s.isArabic) "محمد جلال" else "Muhammad Jalal",
+                    color = OpalColors.TextPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (s.isArabic) {
+                        "طُوّر بـ Antigravity • لاغتنام وقتك وتقليل المشتتات"
+                    } else {
+                        "Built with Antigravity • Reclaim your time"
+                    },
+                    color = OpalColors.MintSage.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "${focusHours}",
+                            color = OpalColors.MintSage,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (s.isArabic) "ساعات التركيز" else "FOCUS HOURS",
+                            color = OpalColors.TextMuted,
+                            fontSize = 11.sp,
+                            letterSpacing = 0.8.sp
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "${effectiveStreak}",
+                            color = OpalColors.Amber,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Text(
+                            text = if (s.isArabic) "أيام الاستمرار" else "DAY STREAK",
+                            color = OpalColors.TextMuted,
+                            fontSize = 11.sp,
+                            letterSpacing = 0.8.sp
+                        )
+                    }
+                }
+            }
+
             // Horizontal Milestones Gem Strip
             Row(
                 modifier = Modifier
@@ -151,20 +209,8 @@ fun MilestonesScreen(
                         if (stone.unlocked) {
                             OpalGemHeroWithPedestal(size = 78.dp)
                         } else {
-                            // Unclaimed obsidian stone rock
-                            Box(
-                                modifier = Modifier
-                                    .size(78.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(Color(0xFF3E4240), Color(0xFF171918))
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("🪨", fontSize = 30.sp)
-                            }
+                            // Unclaimed faceted obsidian stone rock drawn on Canvas
+                            FacetedObsidianStone(size = 78.dp)
                         }
                         Spacer(Modifier.height(6.dp))
                         LinearProgressIndicator(
@@ -302,6 +348,44 @@ private fun OpalSmoothAreaChart(stats: List<DailyStats>) {
                 cap = StrokeCap.Round,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
             )
+        )
+    }
+}
+
+@Composable
+private fun FacetedObsidianStone(size: androidx.compose.ui.unit.Dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val outerRock = Path().apply {
+            moveTo(w * 0.50f, h * 0.08f)
+            lineTo(w * 0.84f, h * 0.28f)
+            lineTo(w * 0.88f, h * 0.68f)
+            lineTo(w * 0.52f, h * 0.92f)
+            lineTo(w * 0.14f, h * 0.72f)
+            lineTo(w * 0.16f, h * 0.30f)
+            close()
+        }
+        drawPath(
+            path = outerRock,
+            brush = Brush.verticalGradient(listOf(Color(0xFF3A3E3C), Color(0xFF1A1D1C), Color(0xFF0E100F)))
+        )
+        drawPath(
+            path = outerRock,
+            color = Color.White.copy(alpha = 0.12f),
+            style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.09f),
+            start = Offset(w * 0.50f, h * 0.08f),
+            end = Offset(w * 0.44f, h * 0.55f),
+            strokeWidth = 1.dp.toPx()
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.07f),
+            start = Offset(w * 0.44f, h * 0.55f),
+            end = Offset(w * 0.88f, h * 0.68f),
+            strokeWidth = 1.dp.toPx()
         )
     }
 }

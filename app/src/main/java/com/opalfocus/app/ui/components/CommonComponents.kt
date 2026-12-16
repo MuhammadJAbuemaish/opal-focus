@@ -1,15 +1,25 @@
 package com.opalfocus.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -17,9 +27,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,7 +40,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,13 +67,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -67,13 +87,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.opalfocus.app.domain.model.AppGroup
 import com.opalfocus.app.domain.model.AppLanguage
 import com.opalfocus.app.domain.model.DifficultyLevel
@@ -776,4 +804,463 @@ fun PinVerifyDialog(
             }
         }
     )
+}
+
+/**
+ * Opal's partially-filled countdown progress pill ("6h 9m left", "Starts in 2h", "Paused").
+ * The left-to-right translucent mint fill animates smoothly to reflect remaining/elapsed ratio.
+ */
+@Composable
+fun OpalProgressCountdownPill(
+    text: String,
+    progress: Float,
+    isActive: Boolean,
+    accentColor: Color = OpalColors.MintSage,
+    modifier: Modifier = Modifier
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    val animatedFill by animateFloatAsState(
+        targetValue = if (isActive) clamped.coerceAtLeast(0.08f) else 0f,
+        animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
+        label = "countdownPillFill"
+    )
+    val containerColor = if (isActive) Color(0xFF141E19) else Color(0xFF1A1C1B)
+    val borderColor = if (isActive) accentColor.copy(alpha = 0.45f) else OpalColors.CardBorder
+
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(1.dp, borderColor, CircleShape)
+            .height(34.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (animatedFill > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxWidth(animatedFill)
+                    .fillMaxHeight()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                accentColor.copy(alpha = 0.30f),
+                                accentColor.copy(alpha = 0.16f)
+                            )
+                        )
+                    )
+            )
+        }
+        Text(
+            text = text,
+            color = if (isActive) accentColor else OpalColors.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
+    }
+}
+
+/**
+ * Opal's signature long-press friction button ("Hold to commit" / "Hold to leave" -> "Keep holding...").
+ * Sweeps an animated fill across the capsule with haptic pulses; resets cleanly if released early.
+ * Consumes zero background CPU/battery when idle.
+ */
+@Composable
+fun OpalHoldToConfirmButton(
+    idleText: String,
+    holdingText: String,
+    onConfirmed: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = OpalColors.MintSage,
+    baseColor: Color = Color(0xFF1F2220),
+    textColor: Color = OpalColors.TextPrimary,
+    holdDurationMs: Int = 1400,
+    enabled: Boolean = true
+) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val progress = remember { Animatable(0f) }
+    var isHolding by remember { mutableStateOf(false) }
+
+    val scale by animateFloatAsState(
+        targetValue = if (isHolding) 0.975f else 1f,
+        animationSpec = tween(140),
+        label = "holdButtonScale"
+    )
+    val borderCol by animateColorAsState(
+        targetValue = if (isHolding) accentColor else OpalColors.CardBorder,
+        animationSpec = tween(180),
+        label = "holdButtonBorder"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .scale(scale)
+            .clip(CircleShape)
+            .background(baseColor)
+            .border(1.2.dp, borderCol, CircleShape)
+            .alpha(if (enabled) 1f else 0.45f)
+            .pointerInput(enabled, holdDurationMs) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onPress = {
+                        isHolding = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val holdJob = scope.launch {
+                            val steps = 6
+                            val stepDuration = (holdDurationMs / steps).coerceAtLeast(100)
+                            for (i in 1..steps) {
+                                progress.animateTo(
+                                    targetValue = i / steps.toFloat(),
+                                    animationSpec = tween(durationMillis = stepDuration, easing = LinearEasing)
+                                )
+                                if (i < steps) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                            isHolding = false
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            progress.snapTo(0f)
+                            onConfirmed()
+                        }
+                        tryAwaitRelease()
+                        if (holdJob.isActive) {
+                            holdJob.cancel()
+                            isHolding = false
+                            scope.launch {
+                                progress.animateTo(0f, animationSpec = tween(220))
+                            }
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (progress.value > 0f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxWidth(progress.value.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                accentColor.copy(alpha = 0.45f),
+                                accentColor.copy(alpha = 0.75f)
+                            )
+                        )
+                    )
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 20.dp)
+        ) {
+            AnimatedContent(
+                targetState = isHolding,
+                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                label = "holdLabelFade"
+            ) { holding ->
+                Text(
+                    text = if (holding) holdingText else idleText,
+                    color = if (holding && progress.value > 0.55f) Color.Black else textColor,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Opal's 2-phase Unblock workflow when Hard Mode is disabled:
+ * Phase 1: Mindful 8-second Breathing Exercise ("Breathe in..." -> "Breathe out...") with animated pulsing orb.
+ * Phase 2: Animated duration selector ("Unblock Distractions for 1 min .. 15 min") with Never mind / Unblock.
+ */
+@Composable
+fun OpalBreathingUnblockDialog(
+    ruleName: String,
+    isArabic: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmMinutes: (Int) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    var phase by remember { mutableIntStateOf(0) } // 0 = breathing pause, 1 = pick 1..15 min
+    var breathingIn by remember { mutableStateOf(true) }
+    var selectedMinutes by remember { mutableIntStateOf(5) }
+    val orbScale = remember { Animatable(0.55f) }
+    val waitBar = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        // 4s Breathe in -> 4s Breathe Out with live wait countdown, then Continue button
+        val progressJob = launch {
+            waitBar.animateTo(1f, animationSpec = tween(durationMillis = 7600, easing = LinearEasing))
+        }
+        breathingIn = true
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        orbScale.animateTo(1.0f, animationSpec = tween(durationMillis = 3800, easing = FastOutSlowInEasing))
+        breathingIn = false
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        orbScale.animateTo(0.62f, animationSpec = tween(durationMillis = 3800, easing = FastOutSlowInEasing))
+        progressJob.join()
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val bgColors = if (breathingIn && waitBar.value < 0.55f) {
+            listOf(Color(0xFF563218), Color(0xFF311E13), Color(0xFF0A0D0E))
+        } else {
+            listOf(Color(0xFF081416), Color(0xFF0E2924), Color(0xFF050809))
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(bgColors))
+                .padding(horizontal = 24.dp, vertical = 32.dp)
+        ) {
+            AnimatedContent(
+                targetState = phase,
+                transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(220)) },
+                modifier = Modifier.fillMaxSize(),
+                label = "breathingUnblockPhase"
+            ) { currentPhase ->
+                if (currentPhase == 0) {
+                    val waitDone = waitBar.value >= 0.99f
+                    val secsLeft = ((1f - waitBar.value) * 8f).toInt().coerceAtLeast(1)
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = ruleName,
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(top = 12.dp)
+                        )
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            // Glowing Eclipse/Aurora breathing halo ring (matches Opal screenshot)
+                            Box(
+                                modifier = Modifier.size(210.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(180.dp)
+                                        .scale(orbScale.value)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.radialGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = 0.25f),
+                                                    OpalColors.MintSage.copy(alpha = 0.28f),
+                                                    Color.Transparent
+                                                )
+                                            )
+                                        )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(128.dp)
+                                        .scale(orbScale.value)
+                                        .clip(CircleShape)
+                                        .border(
+                                            width = 7.dp,
+                                            brush = Brush.linearGradient(listOf(Color.White, Color(0xFFFFF4D6), Color.White)),
+                                            shape = CircleShape
+                                        )
+                                )
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            Text(
+                                text = if (breathingIn) {
+                                    if (isArabic) "تَنفَّس (شهيق)..." else "Breathe in..."
+                                } else {
+                                    if (isArabic) "أخرِج النفس (زفير)" else "Breathe Out"
+                                },
+                                color = Color.White,
+                                fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            if (!waitDone) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterStart)
+                                            .fillMaxWidth(waitBar.value)
+                                            .fillMaxHeight()
+                                            .background(Color.White.copy(alpha = 0.28f))
+                                    )
+                                    Text(
+                                        text = if (isArabic) "انتظر ${secsLeft} ث..." else "Wait for ${secsLeft}s",
+                                        color = Color.White,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            } else {
+                                OpalCapsuleButton(
+                                    onClick = { phase = 1 },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "متابعة" else "Continue",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            TextButton(onClick = onDismiss) {
+                                Text(
+                                    text = if (isArabic) "تراجع" else "Nevermind",
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val minuteOptions = (1..15).toList()
+                    val rowState = rememberLazyListState(initialFirstVisibleItemIndex = (selectedMinutes - 2).coerceAtLeast(0))
+
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Spacer(Modifier.height(24.dp))
+                            Text(
+                                text = if (isArabic) "فك حظر المشتتات لمدة" else "Unblock Distractions for",
+                                color = OpalColors.TextPrimary,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = if (isArabic) "اختر المدة من 1 إلى 15 دقيقة" else "Choose how long you want a short break (1 – 15 min)",
+                                color = OpalColors.TextSecondary,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            AnimatedContent(
+                                targetState = selectedMinutes,
+                                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                                label = "selectedUnblockMinute"
+                            ) { mins ->
+                                Text(
+                                    text = if (isArabic) {
+                                        "$mins ${if (mins == 1) "دقيقة" else "دقائق"}"
+                                    } else {
+                                        "$mins ${if (mins == 1) "minute" else "minutes"}"
+                                    },
+                                    color = OpalColors.MintSage,
+                                    fontSize = 40.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+
+                            Spacer(Modifier.height(24.dp))
+
+                            LazyRow(
+                                state = rowState,
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                itemsIndexed(minuteOptions) { _, minVal ->
+                                    val isSelected = minVal == selectedMinutes
+                                    val itemScale by animateFloatAsState(
+                                        targetValue = if (isSelected) 1.08f else 0.94f,
+                                        animationSpec = tween(220),
+                                        label = "minuteChipScale"
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isSelected) OpalColors.MintSage else Color(0xFF181B1A),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isSelected) OpalColors.MintSage else OpalColors.CardBorder
+                                        ),
+                                        modifier = Modifier
+                                            .scale(itemScale)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                selectedMinutes = minVal
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) "$minVal د" else "$minVal min",
+                                            color = if (isSelected) Color.Black else OpalColors.TextPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OpalCapsuleButton(
+                                onClick = onDismiss,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (isArabic) "تراجع" else "Never mind",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            OpalOutlinedCapsuleButton(
+                                onClick = { onConfirmMinutes(selectedMinutes) },
+                                borderColor = OpalColors.MintSage.copy(alpha = 0.55f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (isArabic) "متابعة (فك لمدة $selectedMinutes د)" else "Continue ($selectedMinutes min)",
+                                    color = OpalColors.MintSage,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

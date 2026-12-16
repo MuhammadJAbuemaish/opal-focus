@@ -59,7 +59,10 @@ class OpalDatabaseHelper(private val appContext: Context) :
                 daily_time_limit INTEGER NOT NULL,
                 daily_open_limit INTEGER NOT NULL,
                 difficulty TEXT NOT NULL,
-                is_enabled INTEGER NOT NULL
+                is_enabled INTEGER NOT NULL,
+                per_open_limit INTEGER NOT NULL DEFAULT 5,
+                days_of_week TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7',
+                snoozed_until INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -91,7 +94,13 @@ class OpalDatabaseHelper(private val appContext: Context) :
         seedDefaults(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE app_limits ADD COLUMN per_open_limit INTEGER NOT NULL DEFAULT 5") }
+            runCatching { db.execSQL("ALTER TABLE app_limits ADD COLUMN days_of_week TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7'") }
+            runCatching { db.execSQL("ALTER TABLE app_limits ADD COLUMN snoozed_until INTEGER NOT NULL DEFAULT 0") }
+        }
+    }
 
     private fun filterInstalled(packages: Set<String>): Set<String> {
         val pm = appContext.packageManager
@@ -269,6 +278,10 @@ class OpalDatabaseHelper(private val appContext: Context) :
         val list = mutableListOf<AppLimitRule>()
         readableDatabase.rawQuery("SELECT * FROM app_limits", null).use { cursor ->
             while (cursor.moveToNext()) {
+                val perOpenIdx = cursor.getColumnIndex("per_open_limit")
+                val daysIdx = cursor.getColumnIndex("days_of_week")
+                val snoozeIdx = cursor.getColumnIndex("snoozed_until")
+                val daysParsed = if (daysIdx >= 0) decodeIntSet(cursor.getString(daysIdx)) else emptySet()
                 list.add(
                     AppLimitRule(
                         id = cursor.getString(cursor.getColumnIndexOrThrow("id")),
@@ -277,7 +290,10 @@ class OpalDatabaseHelper(private val appContext: Context) :
                         dailyTimeLimitMinutes = cursor.getInt(cursor.getColumnIndexOrThrow("daily_time_limit")),
                         dailyOpenLimit = cursor.getInt(cursor.getColumnIndexOrThrow("daily_open_limit")),
                         difficulty = DifficultyLevel.valueOf(cursor.getString(cursor.getColumnIndexOrThrow("difficulty"))),
-                        isEnabled = cursor.getInt(cursor.getColumnIndexOrThrow("is_enabled")) == 1
+                        isEnabled = cursor.getInt(cursor.getColumnIndexOrThrow("is_enabled")) == 1,
+                        perOpenLimitMinutes = if (perOpenIdx >= 0) cursor.getInt(perOpenIdx) else 5,
+                        daysOfWeek = daysParsed.ifEmpty { setOf(1, 2, 3, 4, 5, 6, 7) },
+                        snoozedUntilMillis = if (snoozeIdx >= 0) cursor.getLong(snoozeIdx) else 0L
                     )
                 )
             }
@@ -294,6 +310,9 @@ class OpalDatabaseHelper(private val appContext: Context) :
             put("daily_open_limit", limit.dailyOpenLimit)
             put("difficulty", limit.difficulty.name)
             put("is_enabled", if (limit.isEnabled) 1 else 0)
+            put("per_open_limit", limit.perOpenLimitMinutes)
+            put("days_of_week", limit.daysOfWeek.sorted().joinToString(","))
+            put("snoozed_until", limit.snoozedUntilMillis)
         }
         writableDatabase.insertWithOnConflict("app_limits", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -390,6 +409,6 @@ class OpalDatabaseHelper(private val appContext: Context) :
 
     companion object {
         private const val DB_NAME = "opal_focus.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
     }
 }

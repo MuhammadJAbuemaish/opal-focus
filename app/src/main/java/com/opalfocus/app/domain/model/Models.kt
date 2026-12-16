@@ -58,7 +58,12 @@ data class AppLimitRule(
     /** 0 means unlimited opens; >0 enforces max app launches per day */
     val dailyOpenLimit: Int,
     val difficulty: DifficultyLevel,
-    val isEnabled: Boolean = true
+    val isEnabled: Boolean = true,
+    /** Opal Open Limit: "For up to X min per open" (0 = no per-open cap) */
+    val perOpenLimitMinutes: Int = 5,
+    /** ISO day-of-week: 1 = Monday .. 7 = Sunday */
+    val daysOfWeek: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7),
+    val snoozedUntilMillis: Long = 0L
 )
 
 data class AppGroup(
@@ -103,7 +108,11 @@ data class ProtectionConfig(
     val pinCode: String? = null,
     val showTimerNotification: Boolean = true,
     /** Temporary 5-minute safe maintenance window allowing settings access when no strict lock is active */
-    val maintenanceUnlockUntilMillis: Long = 0L
+    val maintenanceUnlockUntilMillis: Long = 0L,
+    /** Opal "Never allowed" hidden section (biometric-protected) */
+    val blockAdultWebsites: Boolean = false,
+    val neverAllowedPackages: Set<String> = emptySet(),
+    val blockedDomains: Set<String> = emptySet()
 )
 
 enum class GemTier(

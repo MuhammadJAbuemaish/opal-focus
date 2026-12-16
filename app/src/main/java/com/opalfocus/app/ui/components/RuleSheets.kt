@@ -44,7 +44,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -83,26 +86,16 @@ fun OpalRuleDetailSheet(
     rule: ScheduleRule,
     onDismiss: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
-    onSnoozeOrUnblock: () -> Unit,
+    onSnoozeMinutes: (Int) -> Unit,
     onEditClick: () -> Unit
 ) {
     val s = LocalStrings.current
     val now = System.currentTimeMillis()
     val isActiveNow = rule.isEnabled && RuleEvaluator.hasAnyActiveRule(now, null, listOf(rule))
-    val nextBoundary = RuleEvaluator.computeNextScheduleTransitionMillis(now, listOf(rule))
     val isHardMode = rule.difficulty == DifficultyLevel.DEEP_FOCUS
+    var showBreathingUnblock by remember { mutableStateOf(false) }
 
-    val statusPill = when {
-        isActiveNow && nextBoundary != null -> {
-            val mins = ((nextBoundary - now) / 60_000L).coerceAtLeast(1L)
-            if (mins >= 60) "${mins / 60}h ${mins % 60}m left" else "${mins}m left"
-        }
-        rule.isEnabled && nextBoundary != null -> {
-            val hrs = ((nextBoundary - now) / 3_600_000L).coerceAtLeast(1L)
-            if (hrs >= 24) "Starts in ${hrs / 24}d" else "Starts in ${hrs}h"
-        }
-        else -> if (s.isArabic) "متوقف مؤقتاً" else "Paused"
-    }
+    val (statusPill, pillProgress) = RuleEvaluator.computeSchedulePillProgress(now, rule)
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -170,19 +163,12 @@ fun OpalRuleDetailSheet(
             }
 
             Spacer(Modifier.height(12.dp))
-            Surface(
-                shape = CircleShape,
-                color = if (isActiveNow) OpalColors.MintPillBg else OpalColors.SurfaceElevated,
-                border = BorderStroke(1.dp, OpalColors.CardBorder)
-            ) {
-                Text(
-                    text = statusPill,
-                    color = if (isActiveNow) OpalColors.MintSage else OpalColors.TextSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
-            }
+            OpalProgressCountdownPill(
+                text = if (!rule.isEnabled && s.isArabic) "متوقف مؤقتاً" else statusPill,
+                progress = pillProgress,
+                isActive = isActiveNow,
+                modifier = Modifier.fillMaxWidth(0.55f)
+            )
 
             Spacer(Modifier.height(22.dp))
             DetailRow(
@@ -227,7 +213,7 @@ fun OpalRuleDetailSheet(
             Spacer(Modifier.height(18.dp))
             if (isActiveNow) {
                 OpalCapsuleButton(
-                    onClick = onSnoozeOrUnblock,
+                    onClick = { if (!isHardMode) showBreathingUnblock = true },
                     enabled = !isHardMode,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -273,6 +259,18 @@ fun OpalRuleDetailSheet(
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    if (showBreathingUnblock) {
+        OpalBreathingUnblockDialog(
+            ruleName = rule.name,
+            isArabic = s.isArabic,
+            onDismiss = { showBreathingUnblock = false },
+            onConfirmMinutes = { mins ->
+                showBreathingUnblock = false
+                onSnoozeMinutes(mins)
+            }
+        )
     }
 }
 
@@ -574,6 +572,7 @@ fun OpalEditRuleSheet(
                         }
                     )
                     .clickable(enabled = packages.isNotEmpty() && startMinOfDay != endMinOfDay) {
+                        // Saving a rule in Opal activates it immediately unless Pause rule is tapped
                         onSave(
                             initialRule.copy(
                                 name = name.ifBlank { "Custom Rule" },
@@ -583,7 +582,8 @@ fun OpalEditRuleSheet(
                                 startMinuteOfDay = startMinOfDay,
                                 endMinuteOfDay = endMinOfDay,
                                 daysOfWeek = days,
-                                isEnabled = isEnabled
+                                isEnabled = true,
+                                snoozedUntilMillis = 0L
                             )
                         )
                     },
@@ -598,48 +598,69 @@ fun OpalEditRuleSheet(
             }
 
             if (!isNewRule && onPauseOrDelete != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    TextButton(onClick = {
-                        isEnabled = !isEnabled
-                        onSave(
-                            initialRule.copy(
-                                name = name.ifBlank { "Custom Rule" },
-                                blockMode = blockMode,
-                                targetPackages = packages,
-                                difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
-                                startMinuteOfDay = startMinOfDay,
-                                endMinuteOfDay = endMinOfDay,
-                                daysOfWeek = days,
-                                isEnabled = isEnabled
+                if (isEnabled) {
+                    OpalHoldToConfirmButton(
+                        idleText = if (s.isArabic) "اضغط مطولاً لإيقاف القاعدة" else "Hold to pause rule",
+                        holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
+                        accentColor = OpalColors.Crimson,
+                        baseColor = Color(0xFF1F1416),
+                        textColor = OpalColors.Crimson,
+                        holdDurationMs = 1100,
+                        onConfirmed = {
+                            isEnabled = false
+                            onSave(
+                                initialRule.copy(
+                                    name = name.ifBlank { "Custom Rule" },
+                                    blockMode = blockMode,
+                                    targetPackages = packages,
+                                    difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
+                                    startMinuteOfDay = startMinOfDay,
+                                    endMinuteOfDay = endMinOfDay,
+                                    daysOfWeek = days,
+                                    isEnabled = false
+                                )
                             )
-                        )
-                    }) {
-                        Icon(
-                            imageVector = if (isEnabled) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            tint = OpalColors.Crimson,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (isEnabled) {
-                                if (s.isArabic) "إيقاف القاعدة" else "Pause rule"
-                            } else {
-                                if (s.isArabic) "تشغيل القاعدة" else "Resume rule"
-                            },
-                            color = OpalColors.Crimson,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    TextButton(onClick = onPauseOrDelete) {
+                        }
+                    )
+                    TextButton(
+                        onClick = onPauseOrDelete,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
                         Icon(Icons.Default.Delete, contentDescription = null, tint = OpalColors.TextMuted, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (s.isArabic) "حذف" else "Delete", color = OpalColors.TextMuted, fontSize = 14.sp)
+                        Text(if (s.isArabic) "حذف القاعدة" else "Delete rule", color = OpalColors.TextMuted, fontSize = 14.sp)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        TextButton(onClick = {
+                            isEnabled = true
+                            onSave(
+                                initialRule.copy(
+                                    name = name.ifBlank { "Custom Rule" },
+                                    blockMode = blockMode,
+                                    targetPackages = packages,
+                                    difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
+                                    startMinuteOfDay = startMinOfDay,
+                                    endMinuteOfDay = endMinOfDay,
+                                    daysOfWeek = days,
+                                    isEnabled = true,
+                                    snoozedUntilMillis = 0L
+                                )
+                            )
+                        }) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (s.isArabic) "تشغيل القاعدة" else "Resume rule", color = OpalColors.MintSage, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        TextButton(onClick = onPauseOrDelete) {
+                            Icon(Icons.Default.Delete, contentDescription = null, tint = OpalColors.TextMuted, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (s.isArabic) "حذف" else "Delete", color = OpalColors.TextMuted, fontSize = 14.sp)
+                        }
                     }
                 }
             }
@@ -657,7 +678,7 @@ fun OpalEditRuleSheet(
             },
             confirmButton = {
                 OpalCapsuleButton(onClick = { editingTitle = false }, modifier = Modifier.height(40.dp)) {
-                    Text(s.save, fontWeight = FontWeight.Bold)
+                    Text(if (s.isArabic) "موافق" else "OK", fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -679,34 +700,62 @@ fun OpalEditRuleSheet(
 
     pickingStartTime?.let { isStart ->
         val currentMins = if (isStart) startMinOfDay else endMinOfDay
-        var hour by remember(isStart) { mutableIntStateOf(currentMins / 60) }
-        var min by remember(isStart) { mutableIntStateOf(currentMins % 60) }
+        val pickerState = rememberTimePickerState(
+            initialHour = (currentMins / 60) % 24,
+            initialMinute = currentMins % 60,
+            is24Hour = false
+        )
         AlertDialog(
             onDismissRequest = { pickingStartTime = null },
             containerColor = OpalColors.Surface,
-            title = { Text(formatAmPm(hour * 60 + min), color = OpalColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    text = if (isStart) {
+                        if (s.isArabic) "وقت البداية" else "Start time"
+                    } else {
+                        if (s.isArabic) "وقت النهاية" else "End time"
+                    },
+                    color = OpalColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { hour = (hour + 23) % 24 }, modifier = Modifier.weight(1f)) { Text("-1h") }
-                        OutlinedButton(onClick = { hour = (hour + 1) % 24 }, modifier = Modifier.weight(1f)) { Text("+1h") }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { min = (min + 45) % 60 }, modifier = Modifier.weight(1f)) { Text("-15m") }
-                        OutlinedButton(onClick = { min = (min + 15) % 60 }, modifier = Modifier.weight(1f)) { Text("+15m") }
-                    }
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TimePicker(
+                        state = pickerState,
+                        colors = TimePickerDefaults.colors(
+                            clockDialColor = OpalColors.SurfaceElevated,
+                            selectorColor = OpalColors.MintSage,
+                            clockDialSelectedContentColor = Color.Black,
+                            clockDialUnselectedContentColor = OpalColors.TextPrimary,
+                            periodSelectorSelectedContainerColor = OpalColors.MintPillBg,
+                            periodSelectorSelectedContentColor = OpalColors.MintSage,
+                            periodSelectorUnselectedContainerColor = OpalColors.SurfaceElevated,
+                            periodSelectorUnselectedContentColor = OpalColors.TextSecondary,
+                            timeSelectorSelectedContainerColor = OpalColors.MintPillBg,
+                            timeSelectorSelectedContentColor = OpalColors.MintSage,
+                            timeSelectorUnselectedContainerColor = OpalColors.SurfaceElevated,
+                            timeSelectorUnselectedContentColor = OpalColors.TextPrimary
+                        )
+                    )
                 }
             },
             confirmButton = {
                 OpalCapsuleButton(
                     onClick = {
-                        val chosen = hour * 60 + min
+                        val chosen = pickerState.hour * 60 + pickerState.minute
                         if (isStart) startMinOfDay = chosen else endMinOfDay = chosen
                         pickingStartTime = null
                     },
-                    modifier = Modifier.height(40.dp)
+                    modifier = Modifier.height(42.dp)
                 ) {
-                    Text(s.save, fontWeight = FontWeight.Bold)
+                    Text(if (s.isArabic) "موافق" else "OK", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingStartTime = null }) {
+                    Text(s.cancel, color = OpalColors.TextSecondary)
                 }
             }
         )

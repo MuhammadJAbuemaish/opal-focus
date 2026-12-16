@@ -15,7 +15,43 @@ import kotlin.math.min
  */
 object RuleEvaluator {
 
-    const val MAX_SESSION_MINUTES = 1440 // 24 hours safety cap
+    const val MAX_SESSION_MINUTES = 14 * 1440 // Up to 14 days for Digital Detox presets
+
+    /** Opal's exact progressive session durations: 5m steps -> 15m steps -> hours -> days (up to 14d). */
+    val SESSION_DURATIONS_MINUTES: List<Int> = buildList {
+        for (m in 5..55 step 5) add(m)
+        for (m in 60..225 step 15) add(m)
+        for (h in listOf(4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22)) add(h * 60)
+        for (d in 1..12) add(d * 1440)
+        add(14 * 1440)
+    }
+
+    /** Opal's exact Time Limit progression ("Time Allowed"): 5m up to 23h 55m (1435 min). */
+    val TIME_LIMIT_MINUTES: List<Int> = buildList {
+        for (m in 5..55 step 5) add(m)
+        for (m in 60..225 step 15) add(m)
+        for (h in 4..23) add(h * 60)
+        add(23 * 60 + 55)
+    }
+
+    fun formatDurationLabel(minutes: Int, isArabic: Boolean = false): String {
+        if (minutes >= 1440) {
+            val days = minutes / 1440
+            val remH = (minutes % 1440) / 60
+            return when {
+                remH > 0 -> if (isArabic) "${days}ي ${remH}س" else "${days}d ${remH}h"
+                isArabic -> if (days == 1) "يوم" else "$days أيام"
+                else -> if (days == 1) "1 day" else "$days days"
+            }
+        }
+        val h = minutes / 60
+        val m = minutes % 60
+        return when {
+            h > 0 && m > 0 -> if (isArabic) "${h}س ${m}د" else "${h}h ${m}m"
+            h > 0 -> if (isArabic) "${h}س" else if (h == 1) "1 hr" else "$h hrs"
+            else -> if (isArabic) "${m}د" else "${m}m"
+        }
+    }
 
     /**
      * Critical OS, emergency, launcher, permission-dialog, and installer packages that
@@ -126,9 +162,11 @@ object RuleEvaluator {
             }
         }
 
-        // 3. Daily App Limits (Time & Open Count)
+        // 3. Daily App Limits (Time & Open Count, respecting daysOfWeek & snooze)
         for (limit in appLimits) {
             if (!limit.isEnabled) continue
+            if (nowMillis < limit.snoozedUntilMillis) continue
+            if (isoDay !in limit.daysOfWeek) continue
             if (packageName !in limit.targetPackages) continue
 
             val usedMinutes = usageMinutesProvider(packageName)
@@ -228,7 +266,25 @@ object RuleEvaluator {
         if (enabled.isEmpty()) return null
 
         val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val currentIsoDay = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
+        val prevIsoDay = if (currentIsoDay == 1) 7 else currentIsoDay - 1
+        val currentMinuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
         var earliest: Long? = null
+
+        // Check active window ends first (handles active overnight schedules from yesterday!)
+        for (schedule in enabled) {
+            if (nowMillis < schedule.snoozedUntilMillis) {
+                if (schedule.snoozedUntilMillis > nowMillis &&
+                    (earliest == null || schedule.snoozedUntilMillis < earliest!!)
+                ) {
+                    earliest = schedule.snoozedUntilMillis
+                }
+            }
+            val activeEnd = activeScheduleEndMillis(schedule, cal, currentIsoDay, prevIsoDay, currentMinuteOfDay)
+            if (activeEnd != null && activeEnd > nowMillis && (earliest == null || activeEnd < earliest!!)) {
+                earliest = activeEnd
+            }
+        }
 
         for (dayOffset in 0..7) {
             val dayCal = (cal.clone() as Calendar).apply {
@@ -260,6 +316,47 @@ object RuleEvaluator {
             }
         }
         return earliest
+    }
+
+    /**
+     * Returns (statusText, fillRatio 0f..1f) for Opal's partially-filled countdown pill.
+     */
+    fun computeSchedulePillProgress(
+        nowMillis: Long,
+        schedule: ScheduleRule
+    ): Pair<String, Float> {
+        if (!schedule.isEnabled || schedule.startMinuteOfDay == schedule.endMinuteOfDay) {
+            return "Paused" to 0f
+        }
+        if (nowMillis < schedule.snoozedUntilMillis) {
+            val snoozeMins = ((schedule.snoozedUntilMillis - nowMillis) / 60_000L).coerceAtLeast(1L)
+            return "Unblocked ${snoozeMins}m" to 0f
+        }
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val isoDay = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
+        val prevIsoDay = if (isoDay == 1) 7 else isoDay - 1
+        val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+
+        val activeEnd = activeScheduleEndMillis(schedule, cal, isoDay, prevIsoDay, minuteOfDay)
+        if (activeEnd != null && nowMillis >= schedule.snoozedUntilMillis) {
+            val totalDurationMinutes = if (schedule.endMinuteOfDay > schedule.startMinuteOfDay) {
+                schedule.endMinuteOfDay - schedule.startMinuteOfDay
+            } else {
+                (1440 - schedule.startMinuteOfDay) + schedule.endMinuteOfDay
+            }.coerceAtLeast(1)
+            val remainingMins = ((activeEnd - nowMillis) / 60_000L).coerceAtLeast(1L)
+            val remainingRatio = (remainingMins.toFloat() / totalDurationMinutes.toFloat()).coerceIn(0.08f, 1f)
+            val label = if (remainingMins >= 60) "${remainingMins / 60}h ${remainingMins % 60}m left" else "${remainingMins}m left"
+            return label to remainingRatio
+        }
+
+        val nextBoundary = computeNextScheduleTransitionMillis(nowMillis, listOf(schedule))
+        if (nextBoundary != null) {
+            val hrs = ((nextBoundary - nowMillis) / 3_600_000L).coerceAtLeast(1L)
+            val label = if (hrs >= 24) "Starts in ${hrs / 24}d" else "Starts in ${hrs}h"
+            return label to 0f
+        }
+        return "Paused" to 0f
     }
 
     /**

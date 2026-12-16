@@ -2,7 +2,21 @@ package com.opalfocus.app.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,19 +29,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,7 +57,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,8 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opalfocus.app.service.PermissionHelper
 import com.opalfocus.app.ui.OpalViewModel
-import com.opalfocus.app.ui.components.AppIconCluster
 import com.opalfocus.app.ui.components.AppPickerDialog
+import com.opalfocus.app.ui.components.InstalledAppIcon
 import com.opalfocus.app.ui.components.LanguagePillSwitcher
 import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalCapsuleButton
@@ -55,6 +83,7 @@ import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.PillBadge
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -66,13 +95,30 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
     val permissions by viewModel.permissionStatus.collectAsState()
     val appGroups by viewModel.appGroups.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
+    val topUsedApps by viewModel.topUsedApps.collectAsState()
 
-    var step by remember { mutableIntStateOf(0) }
+    var step by remember { mutableIntStateOf(0) } // 0: Reveal Story, 1: Questions+Years, 2: Permissions, 3: Biggest Distractions
+    var storyStage by remember { mutableIntStateOf(0) } // 0..4 tap-to-reveal
+    var selectedGoal by remember { mutableStateOf("Focus better") }
     var habitHours by remember { mutableIntStateOf(5) }
-    var selectedPackages by remember(appGroups) {
-        mutableStateOf(appGroups.firstOrNull()?.packages ?: emptySet())
+    var selectedScreenGuess by remember { mutableStateOf("I don't know") }
+    var reviewing by remember { mutableStateOf(false) }
+
+    var selectedPackages by remember(appGroups, topUsedApps) {
+        mutableStateOf(
+            if (topUsedApps.isNotEmpty()) {
+                topUsedApps.take(4).map { it.packageName }.toSet()
+            } else {
+                appGroups.firstOrNull()?.packages ?: emptySet()
+            }
+        )
     }
     var showAppPicker by remember { mutableStateOf(false) }
+
+    // Refresh permissions + UsageStats automatically whenever user returns to Permissions/Distractions steps
+    LaunchedEffect(step) {
+        viewModel.refreshPermissionsAndUsage()
+    }
 
     val deviceAdminLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -107,7 +153,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                 Spacer(Modifier.height(10.dp))
                 LinearProgressIndicator(
                     progress = { (step + 1) / 4f },
-                    color = OpalColors.PrimaryWhite,
+                    color = OpalColors.MintSage,
                     trackColor = OpalColors.SurfaceElevated,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -119,171 +165,268 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(vertical = 18.dp),
+                    .padding(vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 when (step) {
                     0 -> {
-                        OpalGemVisual(size = 114.dp)
-                        Spacer(Modifier.height(20.dp))
-                        PillBadge(
-                            text = if (s.isArabic) "PRO مفتوح مجاناً" else "PRO UNLOCKED",
-                            color = OpalColors.Amethyst
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            text = s.onboardWelcomeTitle,
-                            color = OpalColors.TextPrimary,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            text = s.onboardWelcomeSub,
-                            color = OpalColors.TextSecondary,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(22.dp))
-                        OpalCard {
-                            Text(
-                                text = s.onboardLanguageLabel,
-                                color = OpalColors.TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
+                        val storyHeadlines = if (s.isArabic) {
+                            listOf(
+                                "الأوبال لا يُظهر بريقه\nإلا لمن يتمهل لينظر.",
+                                "انظر عن قرب.",
+                                "أقرب...",
+                                "تركيزك أيضاً مثل هذا الجوهر.",
+                                "تُعتِمه الضوضاء والتطبيقات\nوكل ما يشتت انتباهك."
                             )
-                            Spacer(Modifier.height(10.dp))
-                            LanguagePillSwitcher(
-                                current = language,
-                                onSelect = { viewModel.setLanguage(it) }
+                        } else {
+                            listOf(
+                                "An Opal only reveals its\nfire to those who slow\ndown enough to look.",
+                                "Look closer.",
+                                "Closer...",
+                                "Your focus is like this\ntoo.",
+                                "Dimmed by noise, apps,\nand everything else\npulling at you."
                             )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (storyStage < storyHeadlines.lastIndex) {
+                                        storyStage++
+                                    } else {
+                                        step = 1
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                AnimatedContent(
+                                    targetState = storyStage,
+                                    transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(220)) },
+                                    label = "storyHeadline"
+                                ) { idx ->
+                                    Text(
+                                        text = storyHeadlines[idx],
+                                        color = OpalColors.TextPrimary,
+                                        fontSize = 25.sp,
+                                        lineHeight = 33.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                Spacer(Modifier.height(28.dp))
+                                if (storyStage < 3) {
+                                    // Unrevealed dark mineral stone cracking open on tap
+                                    val gemScale by animateFloatAsState(
+                                        targetValue = 1f + storyStage * 0.08f,
+                                        animationSpec = tween(420),
+                                        label = "stoneRevealScale"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(170.dp)
+                                            .scale(gemScale),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (storyStage >= 1) {
+                                            OpalGemVisual(size = (70 + storyStage * 25).dp)
+                                        }
+                                        CrackedMineralShell(crackProgress = storyStage / 3f)
+                                    }
+                                } else {
+                                    OpalGemVisual(size = 152.dp)
+                                }
+                                Spacer(Modifier.height(26.dp))
+                                Text(
+                                    text = if (s.isArabic) "اضغط للمتابعة" else "TAP TO CONTINUE",
+                                    color = OpalColors.TextMuted,
+                                    fontSize = 12.sp,
+                                    letterSpacing = 2.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
 
                     1 -> {
+                        val goalOptions = if (s.isArabic) {
+                            listOf("تركيز أفضل", "نوم أعمق", "حضور ذهني", "صحة نفسية", "أخرى")
+                        } else {
+                            listOf("Focus better", "Sleep better", "Be more present", "Improve mental health", "Other")
+                        }
+                        val timeGuesses = listOf(
+                            "< 1 hour" to 1,
+                            "1–3 hours" to 2,
+                            "3–4 hours" to 4,
+                            "4–5 hours" to 5,
+                            "5–7 hours" to 6,
+                            "7+ hours" to 8,
+                            "I don't know" to 5
+                        )
+                        val animatedYears by animateIntAsState(
+                            targetValue = ((habitHours * 0.55f * 50f) / 24f).roundToInt().coerceAtLeast(1),
+                            animationSpec = tween(durationMillis = 550),
+                            label = "yearsReclaimedTicker"
+                        )
+                        val reviewProgress = remember { Animatable(0f) }
+                        LaunchedEffect(reviewing) {
+                            if (reviewing) {
+                                reviewProgress.snapTo(0f)
+                                reviewProgress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+                                delay(200)
+                                reviewing = false
+                                step = 2
+                            }
+                        }
+
+                        OpalGemVisual(size = 74.dp)
+                        Spacer(Modifier.height(14.dp))
                         Text(
-                            text = s.onboardHabitTitle,
+                            text = if (s.isArabic) "ما الأكثر أهمية بالنسبة لك؟" else "What matters most to you?",
                             color = OpalColors.TextPrimary,
-                            fontSize = 24.sp,
+                            fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            goalOptions.forEach { goal ->
+                                val selected = selectedGoal == goal
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { selectedGoal = goal },
+                                    label = { Text(goal, fontSize = 13.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = OpalColors.MintPillBg,
+                                        selectedLabelColor = OpalColors.MintSage
+                                    )
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(18.dp))
                         Text(
-                            text = s.onboardHabitSub,
-                            color = OpalColors.TextSecondary,
-                            fontSize = 14.sp,
+                            text = if (s.isArabic) "ما متوسط استخدامك اليومي للهاتف؟" else "What's your average screen time per day? Best guess is okay.",
+                            color = OpalColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(Modifier.height(24.dp))
-                        OpalCard {
-                            Text(
-                                text = s.onboardHoursPerDay(habitHours),
-                                color = OpalColors.TextPrimary,
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Slider(
-                                value = habitHours.toFloat(),
-                                onValueChange = { habitHours = it.roundToInt().coerceIn(1, 14) },
-                                valueRange = 1f..14f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = OpalColors.PrimaryWhite,
-                                    activeTrackColor = OpalColors.PrimaryWhite
+                        Spacer(Modifier.height(10.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            timeGuesses.forEach { (label, hrs) ->
+                                val selected = selectedScreenGuess == label
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        selectedScreenGuess = label
+                                        habitHours = hrs
+                                    },
+                                    label = {
+                                        Text(
+                                            text = if (label == "I don't know" && s.isArabic) "لا أعلم" else label,
+                                            fontSize = 13.sp
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = OpalColors.PrimaryWhite,
+                                        selectedLabelColor = Color.Black
+                                    )
                                 )
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            val approxYears = ((habitHours * 0.5f * 50f) / 24f).roundToInt().coerceAtLeast(1)
-                            Text(
-                                text = s.onboardYearsSaved(approxYears),
-                                color = OpalColors.CyanEmerald,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        OpalCard {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (s.isArabic) "الوقت الممكن استرجاعه:" else "Estimated years reclaimed:",
+                                    color = OpalColors.TextSecondary,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = if (s.isArabic) "$animatedYears سنوات" else "$animatedYears years",
+                                    color = OpalColors.MintSage,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                            if (reviewing) {
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = if (s.isArabic) "جاري تحليل إجاباتك..." else "Reviewing your responses...",
+                                    color = OpalColors.TextPrimary,
+                                    fontSize = 13.sp
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(CircleShape)
+                                        .background(OpalColors.SurfaceElevated)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(reviewProgress.value)
+                                            .height(5.dp)
+                                            .background(Brush.horizontalGradient(listOf(OpalColors.MintSage, OpalColors.CyanEmerald)))
+                                    )
+                                }
+                            }
                         }
                     }
 
                     2 -> {
-                        Text(
-                            text = s.onboardAppsTitle,
-                            color = OpalColors.TextPrimary,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = s.onboardAppsSub,
-                            color = OpalColors.TextSecondary,
-                            fontSize = 14.sp,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(18.dp))
-                        OpalCard {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                appGroups.forEach { group ->
-                                    val allIn = group.packages.isNotEmpty() && group.packages.all { it in selectedPackages }
-                                    FilterChip(
-                                        selected = allIn,
-                                        onClick = {
-                                            selectedPackages = if (allIn) {
-                                                selectedPackages - group.packages
-                                            } else {
-                                                selectedPackages + group.packages
-                                            }
-                                        },
-                                        label = { Text("${group.name} (${group.packages.size})") },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = OpalColors.PrimaryWhite,
-                                            selectedLabelColor = Color.Black
-                                        )
-                                    )
-                                }
-                            }
-                            if (selectedPackages.isNotEmpty()) {
-                                Spacer(Modifier.height(12.dp))
-                                AppIconCluster(packages = selectedPackages, maxVisible = 7)
-                            }
-                            Spacer(Modifier.height(14.dp))
-                            OpalOutlinedCapsuleButton(
-                                onClick = { showAppPicker = true },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(s.selectAppsToBlock(selectedPackages.size))
-                            }
-                        }
-                    }
-
-                    else -> {
-                        Text(
-                            text = s.onboardPermsTitle,
-                            color = OpalColors.TextPrimary,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = s.onboardPermsSub,
-                            color = OpalColors.TextSecondary,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center
-                        )
+                        OpalGemVisual(size = 76.dp)
                         Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = if (s.isArabic) {
+                                "لتغيير عاداتك وتحليل وقتك، أحتاج لتفعيل الصلاحيات:"
+                            } else {
+                                "But to change your habits, I'm going to need your permission."
+                            },
+                            color = OpalColors.TextPrimary,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(16.dp))
 
+                        // Opal's 2 Primary Onboarding Switches: Display over other apps + Screen time
                         OpalCard {
-                            OnboardPermRow(s.permUsageTitle, permissions.usageStatsGranted) {
-                                PermissionHelper.openUsageAccessSettings(context)
-                            }
-                            OnboardPermRow(s.permOverlayTitle, permissions.overlayGranted) {
-                                PermissionHelper.openOverlaySettings(context)
-                            }
+                            OpalPermToggleCard(
+                                icon = Icons.Default.Layers,
+                                title = if (s.isArabic) "الظهور فوق التطبيقات" else "Display over other apps",
+                                subtitle = if (s.isArabic) "ليساعدك أوبال على التوقف بلطف قبل فتح التطبيقات المشتتة." else "So Opal can gently help you pause before opening distracting apps.",
+                                granted = permissions.overlayGranted,
+                                onToggle = { PermissionHelper.openOverlaySettings(context) }
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            OpalPermToggleCard(
+                                icon = Icons.Default.HourglassTop,
+                                title = if (s.isArabic) "وقت الشاشة (Usage Access)" else "Screen time",
+                                subtitle = if (s.isArabic) "يتيح عرض أكثر التطبيقات تشتيتاً ووقت الشاشة اليومي." else "Lets Opal show your biggest distractions, daily screen time, and progress.",
+                                granted = permissions.usageStatsGranted,
+                                onToggle = { PermissionHelper.openUsageAccessSettings(context) }
+                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        OpalCard {
                             OnboardPermRow(s.permAccessibilityTitle, permissions.accessibilityEnabled) {
                                 PermissionHelper.openAccessibilitySettings(context)
                             }
@@ -294,26 +437,94 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                                 PermissionHelper.requestIgnoreBatteryOptimizations(context)
                             }
                         }
+                    }
 
-                        Spacer(Modifier.height(10.dp))
-                        if (!permissions.accessibilityEnabled) {
-                            OpalCard(
-                                borderColor = OpalColors.Amber.copy(alpha = 0.5f),
-                                containerColor = Color(0xFF17130A)
-                            ) {
+                    else -> {
+                        Text(
+                            text = if (s.isArabic) {
+                                "تبدو هذه التطبيقات أكثر ما يشتت تركيزك"
+                            } else {
+                                "These apps seem to be your biggest distractions"
+                            },
+                            color = OpalColors.TextPrimary,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (s.isArabic) {
+                                "تم استخراجها تلقائياً من استخدامك الفعلي — يمكنك إزالة أي تطبيق."
+                            } else {
+                                "Detected from your live screen time. Tap × to remove or add more apps."
+                            },
+                            color = OpalColors.TextSecondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(16.dp))
+
+                        OpalCard {
+                            val topMap = topUsedApps.associateBy { it.packageName }
+                            if (selectedPackages.isEmpty()) {
                                 Text(
-                                    text = s.onboardRestrictedNote,
-                                    color = OpalColors.TextPrimary,
-                                    fontSize = 11.sp
+                                    text = if (s.isArabic) "لم تختر أي تطبيقات بعد" else "No distracting apps selected yet",
+                                    color = OpalColors.TextMuted,
+                                    fontSize = 13.sp
                                 )
-                                Spacer(Modifier.height(10.dp))
-                                OpalOutlinedCapsuleButton(
-                                    onClick = { PermissionHelper.openAppInfoSettings(context) },
-                                    borderColor = OpalColors.Amber.copy(alpha = 0.6f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(s.openAppInfoRestrictedBtn, color = OpalColors.Amber, fontSize = 12.sp)
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    selectedPackages.take(8).forEach { pkg ->
+                                        val usage = topMap[pkg]
+                                        val appLabel = usage?.appName ?: viewModel.repo.usageHelper.getAppLabel(pkg)
+                                        val usageText = when {
+                                            usage != null && usage.totalMinutes >= 1 -> if (s.isArabic) "${usage.totalMinutes}د اليوم" else "${usage.totalMinutes}m today"
+                                            usage != null -> if (s.isArabic) "أقل من دقيقة اليوم" else "Less than 1m today"
+                                            else -> if (s.isArabic) "جاهز للحظر" else "Ready to block"
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            InstalledAppIcon(
+                                                packageName = pkg,
+                                                fallbackLabel = appLabel,
+                                                size = 38.dp,
+                                                cornerRadius = 19.dp
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(appLabel, color = OpalColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                                Text(usageText, color = OpalColors.TextSecondary, fontSize = 12.sp)
+                                            }
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = Color(0xFF232524),
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .clickable { selectedPackages = selectedPackages - pkg }
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(Icons.Default.Close, contentDescription = null, tint = OpalColors.TextSecondary, modifier = Modifier.size(16.dp))
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
+                            }
+
+                            Spacer(Modifier.height(14.dp))
+                            OpalOutlinedCapsuleButton(
+                                onClick = { showAppPicker = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (s.isArabic) "اختيار أو إضافة تطبيقات (${selectedPackages.size})"
+                                    else "Add or edit apps (${selectedPackages.size} selected)"
+                                )
                             }
                         }
                     }
@@ -329,7 +540,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                     OpalOutlinedCapsuleButton(
                         onClick = { step-- },
                         modifier = Modifier
-                            .weight(0.4f)
+                            .weight(0.38f)
                             .height(52.dp)
                     ) {
                         Text(s.back)
@@ -337,7 +548,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                 } else {
                     TextButton(
                         onClick = { viewModel.completeOnboarding(null) },
-                        modifier = Modifier.weight(0.4f)
+                        modifier = Modifier.weight(0.38f)
                     ) {
                         Text(s.skipForNow, color = OpalColors.TextMuted)
                     }
@@ -345,14 +556,18 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
 
                 OpalCapsuleButton(
                     onClick = {
-                        if (step < 3) {
-                            step++
-                        } else {
-                            viewModel.completeOnboarding(selectedPackages)
+                        when (step) {
+                            0 -> step = 1
+                            1 -> reviewing = true
+                            2 -> {
+                                viewModel.refreshPermissionsAndUsage()
+                                step = 3
+                            }
+                            else -> viewModel.completeOnboarding(selectedPackages)
                         }
                     },
                     modifier = Modifier
-                        .weight(0.6f)
+                        .weight(0.62f)
                         .height(52.dp)
                 ) {
                     Text(
@@ -381,6 +596,88 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
 }
 
 @Composable
+private fun OpalPermToggleCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    granted: Boolean,
+    onToggle: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF1A1C1B),
+        border = BorderStroke(1.dp, if (granted) OpalColors.MintSage.copy(alpha = 0.45f) else OpalColors.CardBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = if (granted) OpalColors.MintSage else OpalColors.TextSecondary, modifier = Modifier.size(22.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, color = OpalColors.TextSecondary, fontSize = 12.sp)
+            }
+            Switch(
+                checked = granted,
+                onCheckedChange = { onToggle() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.Black,
+                    checkedTrackColor = OpalColors.MintSage
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun CrackedMineralShell(crackProgress: Float) {
+    Canvas(modifier = Modifier.size(160.dp)) {
+        val w = size.width
+        val h = size.height
+        val rock = Path().apply {
+            moveTo(w * 0.48f, h * 0.08f)
+            lineTo(w * 0.82f, h * 0.30f)
+            lineTo(w * 0.85f, h * 0.68f)
+            lineTo(w * 0.50f, h * 0.92f)
+            lineTo(w * 0.16f, h * 0.70f)
+            lineTo(w * 0.18f, h * 0.28f)
+            close()
+        }
+        drawPath(
+            path = rock,
+            brush = Brush.verticalGradient(listOf(Color(0xFF434745), Color(0xFF1E2120), Color(0xFF0E100F))),
+            alpha = (1f - crackProgress * 0.35f).coerceIn(0.45f, 1f)
+        )
+        drawPath(
+            path = rock,
+            color = if (crackProgress > 0.2f) OpalColors.CyanEmerald.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.15f),
+            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+        )
+        if (crackProgress > 0.1f) {
+            drawLine(
+                color = OpalColors.MintSage.copy(alpha = (0.4f + crackProgress * 0.5f).coerceIn(0f, 1f)),
+                start = Offset(w * 0.52f, h * 0.15f),
+                end = Offset(w * 0.44f, h * 0.56f),
+                strokeWidth = 2.2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = OpalColors.CyanEmerald.copy(alpha = crackProgress.coerceIn(0f, 1f)),
+                start = Offset(w * 0.44f, h * 0.56f),
+                end = Offset(w * 0.72f, h * 0.74f),
+                strokeWidth = 1.8.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+@Composable
 private fun OnboardPermRow(
     title: String,
     granted: Boolean,
@@ -394,7 +691,7 @@ private fun OnboardPermRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+            imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.Add,
             contentDescription = null,
             tint = if (granted) OpalColors.CyanEmerald else OpalColors.Amber,
             modifier = Modifier.size(20.dp)

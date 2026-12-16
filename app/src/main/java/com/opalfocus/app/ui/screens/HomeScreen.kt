@@ -1,5 +1,11 @@
 package com.opalfocus.app.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -76,6 +83,22 @@ fun HomeScreen(
     val screenTimeMinutes by viewModel.todayScreenTimeMinutes.collectAsState()
 
     val now = System.currentTimeMillis()
+    val animatedScore by animateIntAsState(
+        targetValue = todayStats.focusScore,
+        animationSpec = tween(durationMillis = 650),
+        label = "homeScoreAnim"
+    )
+    val animatedScreenTime by animateIntAsState(
+        targetValue = screenTimeMinutes,
+        animationSpec = tween(durationMillis = 650),
+        label = "homeScreenTimeAnim"
+    )
+    val flamePulse by rememberInfiniteTransition(label = "flamePulse").animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse),
+        label = "flameScale"
+    )
     val activeSchedules = schedules.filter {
         it.isEnabled && RuleEvaluator.hasAnyActiveRule(now, null, listOf(it))
     }
@@ -205,7 +228,7 @@ fun HomeScreen(
                         Text(s.scoreLabel, color = OpalColors.TextSecondary, fontSize = 12.sp)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "${todayStats.focusScore} ▾",
+                            text = "$animatedScore ▾",
                             color = OpalColors.MintSage,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold
@@ -216,7 +239,7 @@ fun HomeScreen(
                         Text(s.screenTimeLabel, color = OpalColors.TextSecondary, fontSize = 12.sp)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = formatHrsMins(screenTimeMinutes),
+                            text = formatHrsMins(animatedScreenTime),
                             color = OpalColors.MintSage,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold
@@ -262,7 +285,7 @@ fun HomeScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = formatHrsMins(screenTimeMinutes),
+                        text = formatHrsMins(animatedScreenTime),
                         color = OpalColors.TextPrimary,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Bold
@@ -354,7 +377,9 @@ fun HomeScreen(
                                     imageVector = Icons.Default.LocalFireDepartment,
                                     contentDescription = null,
                                     tint = OpalColors.Amber,
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .scale(flamePulse)
                                 )
                                 Text(
                                     text = streak.coerceAtLeast(1).toString(),

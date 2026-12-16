@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -204,6 +205,9 @@ class FocusRepository(
             .putString(KEY_PIN, config.pinCode)
             .putBoolean(KEY_TIMER_NOTIF, config.showTimerNotification)
             .putLong(KEY_MAINTENANCE_UNTIL, config.maintenanceUnlockUntilMillis)
+            .putBoolean(KEY_BLOCK_ADULT_WEB, config.blockAdultWebsites)
+            .putString(KEY_NEVER_ALLOWED_PKGS, config.neverAllowedPackages.joinToString(","))
+            .putString(KEY_BLOCKED_DOMAINS, config.blockedDomains.joinToString(","))
             .apply()
     }
 
@@ -307,12 +311,18 @@ class FocusRepository(
     private fun updateStreakForToday(today: String) {
         val lastDate = prefs.getString(KEY_LAST_STREAK_DATE, null)
         if (lastDate == today) return
-        val nextStreak = _currentStreak.value + 1
+        val yesterday = yesterdayKey()
+        val nextStreak = if (lastDate == yesterday) _currentStreak.value + 1 else 1
         _currentStreak.value = nextStreak
         prefs.edit()
             .putInt(KEY_STREAK, nextStreak)
             .putString(KEY_LAST_STREAK_DATE, today)
             .apply()
+    }
+
+    private fun yesterdayKey(): String {
+        val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
     }
 
     private fun loadProtectionConfig(): ProtectionConfig = ProtectionConfig(
@@ -321,7 +331,12 @@ class FocusRepository(
         blockDateTimeTamper = prefs.getBoolean(KEY_DATETIME_GUARD, true),
         pinCode = prefs.getString(KEY_PIN, null),
         showTimerNotification = prefs.getBoolean(KEY_TIMER_NOTIF, true),
-        maintenanceUnlockUntilMillis = prefs.getLong(KEY_MAINTENANCE_UNTIL, 0L)
+        maintenanceUnlockUntilMillis = prefs.getLong(KEY_MAINTENANCE_UNTIL, 0L),
+        blockAdultWebsites = prefs.getBoolean(KEY_BLOCK_ADULT_WEB, false),
+        neverAllowedPackages = prefs.getString(KEY_NEVER_ALLOWED_PKGS, "")
+            .orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
+        blockedDomains = prefs.getString(KEY_BLOCKED_DOMAINS, "")
+            .orEmpty().split(",").filter { it.isNotBlank() }.toSet()
     )
 
     companion object {
@@ -331,6 +346,9 @@ class FocusRepository(
         private const val KEY_PIN = "pin_code"
         private const val KEY_TIMER_NOTIF = "timer_notification"
         private const val KEY_MAINTENANCE_UNTIL = "maintenance_until"
+        private const val KEY_BLOCK_ADULT_WEB = "block_adult_web"
+        private const val KEY_NEVER_ALLOWED_PKGS = "never_allowed_pkgs"
+        private const val KEY_BLOCKED_DOMAINS = "blocked_domains"
         private const val KEY_TOTAL_GEMS = "total_gems"
         private const val KEY_STREAK = "streak_days"
         private const val KEY_LAST_STREAK_DATE = "last_streak_date"
