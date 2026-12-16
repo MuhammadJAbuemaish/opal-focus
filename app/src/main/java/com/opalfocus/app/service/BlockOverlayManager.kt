@@ -68,14 +68,46 @@ class BlockOverlayManager(
         dismiss()
 
         val root = object : FrameLayout(context) {
+            private var backCallback: Any? = null
+
+            override fun onAttachedToWindow() {
+                super.onAttachedToWindow()
+                requestFocus()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val cb = android.window.OnBackInvokedCallback { dismissAndGoHome() }
+                    backCallback = cb
+                    runCatching {
+                        findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
+                            android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+                            cb
+                        )
+                    }
+                }
+            }
+
+            override fun onDetachedFromWindow() {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val cb = backCallback as? android.window.OnBackInvokedCallback
+                    if (cb != null) {
+                        runCatching { findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(cb) }
+                    }
+                    backCallback = null
+                }
+                super.onDetachedFromWindow()
+            }
+
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-                if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    dismissAndGoHome()
-                    return true
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (event.action == KeyEvent.ACTION_DOWN) return true
+                    if (event.action == KeyEvent.ACTION_UP) {
+                        dismissAndGoHome()
+                        return true
+                    }
                 }
                 return super.dispatchKeyEvent(event)
             }
         }.apply {
+            isFocusable = true
             isFocusableInTouchMode = true
             requestFocus()
             @Suppress("DEPRECATION")
