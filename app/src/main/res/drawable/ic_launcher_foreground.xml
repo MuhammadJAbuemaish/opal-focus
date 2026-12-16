@@ -4,40 +4,28 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Subtle outer emerald-cyan aura halo -->
+    <!-- Subtle outer ice-cyan & indigo aura halo -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,27 C67,27 78,36 80,49 C82,63 72,78 55,80 C39,82 27,69 28,52 C29,36 41,27 54,27 Z"
-        android:strokeAlpha="0.20"
-        android:strokeColor="#6EE7B7"
-        android:strokeWidth="12" />
-    <!-- Refined Opal-inspired outer focus ring (thinner, sharper emerald-mint glow) -->
+        android:pathData="M54,24 A30,30 0 1,1 53.9,24 Z"
+        android:strokeAlpha="0.22"
+        android:strokeColor="#67E8F9"
+        android:strokeWidth="10" />
+    <!-- Obsidian smoked-glass focus aperture ring -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,27 C67,27 78,36 80,49 C82,63 72,78 55,80 C39,82 27,69 28,52 C29,36 41,27 54,27 Z"
-        android:strokeColor="#E8FBF3"
+        android:pathData="M54,26 A28,28 0 1,1 53.9,26 Z"
+        android:strokeColor="#E2E8F0"
+        android:strokeWidth="4.2" />
+    <!-- Expressive Focus Flow luminous S-wave -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M43,31 C28,45 45,56 54,54 C63,52 80,63 65,77"
+        android:strokeColor="#67E8F9"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="5.5" />
-    <!-- Distinctive central Opal Focus crystal prism (differentiates icon from Opal's empty ring) -->
-    <path
-        android:fillColor="#17342B"
-        android:pathData="M54,37 L67,51 L54,70 L41,51 Z"
-        android:strokeColor="#7CF2C6"
-        android:strokeLineJoin="round"
-        android:strokeWidth="2.2" />
-    <!-- Top-left luminous gem facet -->
-    <path
-        android:fillColor="#A7F7DA"
-        android:fillAlpha="0.88"
-        android:pathData="M54,37 L54,52 L41,51 Z" />
-    <!-- Top-right cool cyan facet -->
-    <path
-        android:fillColor="#67E8F9"
-        android:fillAlpha="0.62"
-        android:pathData="M54,37 L67,51 L54,52 Z" />
-    <!-- Center focal core dot representing locked attention -->
+        android:strokeWidth="6.5" />
+    <!-- Center pearl-white focal point -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,49.5 C55.4,49.5 56.5,50.6 56.5,52 C56.5,53.4 55.4,54.5 54,54.5 C52.6,54.5 51.5,53.4 51.5,52 C51.5,50.6 52.6,49.5 54,49.5 Z" />
+        android:pathData="M54,48.5 A5.5,5.5 0 1,1 53.9,48.5 Z" />
 </vector>

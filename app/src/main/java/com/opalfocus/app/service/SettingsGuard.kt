@@ -22,7 +22,7 @@ object SettingsGuard {
         "com.samsung.android.lool"
     )
 
-    private val SELF_IDENTIFIERS = listOf("opalfocus", "opal focus", "com.opalfocus.app")
+    private val SELF_IDENTIFIERS = listOf("focus flow", "focusflow", "opalfocus", "opal focus", "com.opalfocus.app")
 
     private val DANGEROUS_APP_ACTIONS = listOf(
         "uninstall",
@@ -104,7 +104,7 @@ object SettingsGuard {
             if (mentionsSelf && (mentionsDangerousAction || isInstaller)) {
                 return GuardMatch(
                     blocked = true,
-                    reason = "Anti-Uninstall & Settings Guard is protecting OpalFocus."
+                    reason = "Anti-Uninstall & Settings Guard is protecting Focus Flow."
                 )
             }
         }

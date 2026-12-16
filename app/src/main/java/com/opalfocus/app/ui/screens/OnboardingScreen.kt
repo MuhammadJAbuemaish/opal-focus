@@ -177,7 +177,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                     0 -> {
                         val storyHeadlines = if (s.isArabic) {
                             listOf(
-                                "الأوبال لا يُظهر بريقه\nإلا لمن يتمهل لينظر.",
+                                "التركيز الحقيقي لا يُظهر صفاءه\nإلا لمن يتمهل لينظر.",
                                 "انظر عن قرب.",
                                 "أقرب...",
                                 "تركيزك أيضاً مثل هذا الجوهر.",
@@ -185,7 +185,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                             )
                         } else {
                             listOf(
-                                "An Opal only reveals its\nfire to those who slow\ndown enough to look.",
+                                "Clarity only reveals its\nflow to those who slow\ndown enough to look.",
                                 "Look closer.",
                                 "Closer...",
                                 "Your focus is like this\ntoo.",
@@ -450,7 +450,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                             OpalPermToggleCard(
                                 icon = Icons.Default.Layers,
                                 title = if (s.isArabic) "الظهور فوق التطبيقات" else "Display over other apps",
-                                subtitle = if (s.isArabic) "ليساعدك Opal Focus على التوقف بلطف قبل فتح التطبيقات المشتتة." else "So Opal Focus can gently help you pause before opening distracting apps.",
+                                subtitle = if (s.isArabic) "ليساعدك Focus Flow على التوقف بلطف قبل فتح التطبيقات المشتتة." else "So Focus Flow can gently help you pause before opening distracting apps.",
                                 granted = permissions.overlayGranted,
                                 onToggle = { PermissionHelper.openOverlaySettings(context) }
                             )
@@ -458,7 +458,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                             OpalPermToggleCard(
                                 icon = Icons.Default.HourglassTop,
                                 title = if (s.isArabic) "وقت الشاشة (Usage Access)" else "Screen time",
-                                subtitle = if (s.isArabic) "يتيح لـ Opal Focus عرض أكثر التطبيقات تشتيتاً ووقت الشاشة اليومي." else "Lets Opal Focus show your biggest distractions, daily screen time, and progress.",
+                                subtitle = if (s.isArabic) "يتيح لـ Focus Flow عرض أكثر التطبيقات تشتيتاً ووقت الشاشة اليومي." else "Lets Focus Flow show your biggest distractions, daily screen time, and progress.",
                                 granted = permissions.usageStatsGranted,
                                 onToggle = { PermissionHelper.openUsageAccessSettings(context) }
                             )

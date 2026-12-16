@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -99,7 +100,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -114,6 +117,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.opalfocus.app.R
 import com.opalfocus.app.domain.engine.PinSecurity
 import com.opalfocus.app.domain.model.AppGroup
 import com.opalfocus.app.domain.model.AppLanguage
@@ -458,11 +462,11 @@ fun LanguagePillSwitcher(
 fun OpalGemHeroWithPedestal(
     modifier: Modifier = Modifier,
     size: Dp = 156.dp,
-    accentColor: Color = OpalColors.MintSage
+    accentColor: Color = OpalColors.ElectricBlue
 ) {
     val transition = rememberInfiniteTransition(label = "gem_pulse")
     val pulse by transition.animateFloat(
-        initialValue = 0.88f,
+        initialValue = 0.90f,
         targetValue = 1.08f,
         animationSpec = infiniteRepeatable(
             animation = tween(2600),
@@ -471,93 +475,82 @@ fun OpalGemHeroWithPedestal(
         label = "gem_scale"
     )
 
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val h = this.size.height
-        val cx = w / 2f
-        val cy = h * 0.44f
+    val orbSize = size * 0.78f
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = this.size.width
+            val h = this.size.height
+            val cx = w / 2f
+            val cy = h * 0.44f
 
-        // Soft aura behind the stone
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.34f),
-                    OpalColors.ElectricBlue.copy(alpha = 0.18f),
-                    Color.Transparent
+            // Soft luminous aura behind the Focus Flow emblem
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF67E8F9).copy(alpha = 0.28f),
+                        accentColor.copy(alpha = 0.22f),
+                        Color(0xFF818CF8).copy(alpha = 0.14f),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = (w * 0.49f) * pulse
                 ),
-                center = Offset(cx, cy),
-                radius = (w * 0.48f) * pulse
-            ),
-            radius = (w * 0.48f) * pulse,
-            center = Offset(cx, cy)
-        )
-
-        // Stone pedestal
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                listOf(Color(0xFF282B2A), Color(0xFF0E100F))
-            ),
-            topLeft = Offset(w * 0.30f, h * 0.78f),
-            size = Size(w * 0.40f, h * 0.14f),
-            cornerRadius = CornerRadius(14f, 14f)
-        )
-        drawOval(
-            color = Color(0xFF191C1B),
-            topLeft = Offset(w * 0.34f, h * 0.73f),
-            size = Size(w * 0.32f, h * 0.08f)
-        )
-
-        // Organic faceted Opal gemstone
-        val top = Offset(cx, h * 0.12f)
-        val topRight = Offset(w * 0.76f, h * 0.28f)
-        val midRight = Offset(w * 0.80f, h * 0.56f)
-        val bottom = Offset(cx, h * 0.75f)
-        val midLeft = Offset(w * 0.22f, h * 0.54f)
-        val topLeft = Offset(w * 0.28f, h * 0.26f)
-        val core = Offset(cx * 0.96f, h * 0.43f)
-
-        val body = Path().apply {
-            moveTo(top.x, top.y)
-            lineTo(topRight.x, topRight.y)
-            lineTo(midRight.x, midRight.y)
-            lineTo(bottom.x, bottom.y)
-            lineTo(midLeft.x, midLeft.y)
-            lineTo(topLeft.x, topLeft.y)
-            close()
-        }
-        drawPath(
-            path = body,
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFFB8F2D0), Color(0xFF63D2FF), Color(0xFF9F7BFF)),
-                start = topLeft,
-                end = midRight
+                radius = (w * 0.49f) * pulse,
+                center = Offset(cx, cy)
             )
-        )
 
-        val highlight = Path().apply {
-            moveTo(top.x, top.y)
-            lineTo(topLeft.x, topLeft.y)
-            lineTo(core.x, core.y)
-            close()
+            // Obsidian stone pedestal base beneath emblem
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color(0xFF282D37), Color(0xFF0B0E14))
+                ),
+                topLeft = Offset(w * 0.29f, h * 0.80f),
+                size = Size(w * 0.42f, h * 0.13f),
+                cornerRadius = CornerRadius(14f, 14f)
+            )
+            drawOval(
+                color = Color(0xFF151A24),
+                topLeft = Offset(w * 0.34f, h * 0.76f),
+                size = Size(w * 0.32f, h * 0.07f)
+            )
         }
-        drawPath(highlight, color = Color.White.copy(alpha = 0.36f))
 
-        val warmIridescence = Path().apply {
-            moveTo(core.x, core.y)
-            lineTo(topRight.x, topRight.y)
-            lineTo(midRight.x, midRight.y)
-            close()
+        // Expressive Focus Flow 3D Emblem (matches outer launcher icon inside & out)
+        Box(
+            modifier = Modifier
+                .padding(bottom = size * 0.12f)
+                .size(orbSize)
+                .graphicsLayer {
+                    val s = 0.98f + (pulse - 0.90f) * 0.18f
+                    scaleX = s
+                    scaleY = s
+                }
+                .clip(CircleShape)
+                .border(
+                    width = 1.25.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color(0x88E2E8F0),
+                            Color(0x6667E8F9),
+                            Color(0x55818CF8),
+                            Color(0x44FDE68A)
+                        )
+                    ),
+                    shape = CircleShape
+                )
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_launcher_art),
+                contentDescription = "Focus Flow Icon",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(1.16f)
+            )
         }
-        drawPath(warmIridescence, color = Color(0x44FFE082))
-
-        val shadow = Path().apply {
-            moveTo(core.x, core.y)
-            lineTo(midRight.x, midRight.y)
-            lineTo(bottom.x, bottom.y)
-            lineTo(midLeft.x, midLeft.y)
-            close()
-        }
-        drawPath(shadow, color = Color.Black.copy(alpha = 0.18f))
     }
 }
 

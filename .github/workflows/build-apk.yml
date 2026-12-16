@@ -1,4 +1,4 @@
-name: Build OpalFocus Release APK
+name: Build Focus Flow Release APK
 
 on:
   push:
@@ -41,10 +41,10 @@ jobs:
         run: gradle assembleRelease --no-daemon
 
       - name: Prepare Release APK name
-        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/OpalFocus-Release.apk
+        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/FocusFlow-Release.apk
 
-      - name: Upload OpalFocus Release APK
+      - name: Upload FocusFlow Release APK
         uses: actions/upload-artifact@v7
         with:
-          name: OpalFocus-Release-APK
-          path: app/build/outputs/apk/release/OpalFocus-Release.apk
+          name: FocusFlow-Release-APK
+          path: app/build/outputs/apk/release/FocusFlow-Release.apk

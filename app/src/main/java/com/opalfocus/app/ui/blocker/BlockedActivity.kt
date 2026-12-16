@@ -64,7 +64,7 @@ class BlockedActivity : ComponentActivity() {
         val repo = app.repository
 
         val reasonSubtitle = intent.getStringExtra(EXTRA_REASON_SUBTITLE) ?: "This app is currently blocked."
-        val ruleName = intent.getStringExtra(EXTRA_RULE_NAME) ?: "Opal Focus"
+        val ruleName = intent.getStringExtra(EXTRA_RULE_NAME) ?: "Focus Flow"
         val difficulty = runCatching {
             DifficultyLevel.valueOf(intent.getStringExtra(EXTRA_DIFFICULTY) ?: DifficultyLevel.NORMAL.name)
         }.getOrDefault(DifficultyLevel.NORMAL)
@@ -205,7 +205,7 @@ private fun BlockedScreenContent(
             }
 
             Text(
-                text = "Opal Focus",
+                text = "Focus Flow",
                 color = OpalColors.TextPrimary,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold
@@ -219,7 +219,7 @@ private fun BlockedScreenContent(
             Spacer(Modifier.height(14.dp))
 
             Text(
-                text = if (isSettingsGuard) "$appName Protected by Opal Focus" else "$appName Was Blocked by Opal Focus",
+                text = if (isSettingsGuard) "$appName Protected by Focus Flow" else "$appName Was Blocked by Focus Flow",
                 color = OpalColors.TextPrimary,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,

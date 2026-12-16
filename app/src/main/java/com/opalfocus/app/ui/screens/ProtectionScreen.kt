@@ -380,7 +380,7 @@ fun ProtectionScreen(
             // About & Creator Attribution Card (sole location for attribution per user request)
             OpalCard {
                 Text(
-                    text = if (s.isArabic) "حول تطبيق Opal Focus" else "About Opal Focus",
+                    text = if (s.isArabic) "حول تطبيق Focus Flow" else "About Focus Flow",
                     color = OpalColors.TextPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
@@ -418,7 +418,7 @@ fun ProtectionScreen(
                             runCatching {
                                 val mailIntent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
                                     data = android.net.Uri.parse("mailto:muhammadjabuemaish@gmail.com")
-                                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Opal Focus Feedback")
+                                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Focus Flow Feedback")
                                 }
                                 context.startActivity(mailIntent)
                             }

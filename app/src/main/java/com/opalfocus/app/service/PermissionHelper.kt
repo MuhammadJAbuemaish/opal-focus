@@ -95,7 +95,7 @@ object PermissionHelper {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, component)
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "Enables Anti-Uninstall protection so OpalFocus cannot be removed impulsively."
+                "Enables Anti-Uninstall protection so Focus Flow cannot be removed impulsively."
             )
         }
     }

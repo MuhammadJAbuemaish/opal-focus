@@ -18,9 +18,9 @@ class FocusDeviceAdminReceiver : DeviceAdminReceiver() {
             schedules = repo.schedules.value
         )
         return if (hasStrict || repo.protectionConfig.value.antiUninstallAlwaysOn) {
-            "OpalFocus Deep Protection is active! Turning off Device Admin weakens your focus commitment."
+            "Focus Flow Deep Protection is active! Turning off Device Admin weakens your focus commitment."
         } else {
-            "Disable OpalFocus Device Admin protection?"
+            "Disable Focus Flow Device Admin protection?"
         }
     }
 }

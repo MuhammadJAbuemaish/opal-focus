@@ -209,14 +209,14 @@ class BlockOverlayManager(
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(18) })
 
-        // Opal Headline: "$appLabel Was Blocked by Opal Focus"
+        // Block headline matching Opal layout: "$appLabel Was Blocked by Focus Flow"
         val titleView = TextView(context).apply {
             text = if (isArabic) {
-                "تم حظر $appLabel بواسطة Opal Focus"
+                "تم حظر $appLabel بواسطة Focus Flow"
             } else if (decision.isSettingsGuard) {
-                "$appLabel Protected by Opal Focus"
+                "$appLabel Protected by Focus Flow"
             } else {
-                "$appLabel Was Blocked by Opal Focus"
+                "$appLabel Was Blocked by Focus Flow"
             }
             setTextColor(Color.WHITE)
             textSize = 24f
@@ -231,9 +231,9 @@ class BlockOverlayManager(
 
         val subtitleView = TextView(context).apply {
             text = if (isArabic) {
-                "لإلغاء الحظر، افتح Opal Focus ← تطبيقاتي.\nيقلل المستخدمون وقت الشاشة بنسبة 30% في المتوسط."
+                "لإلغاء الحظر، افتح Focus Flow ← تطبيقاتي.\nيقلل المستخدمون وقت الشاشة بنسبة 30% في المتوسط."
             } else {
-                "To unblock this app, open Opal Focus -> My apps.\nOn average, people reduce their screen time by 30%."
+                "To unblock this app, open Focus Flow -> My apps.\nOn average, people reduce their screen time by 30%."
             }
             setTextColor(0xFFB4BED4.toInt())
             textSize = 14f
@@ -351,9 +351,9 @@ class BlockOverlayManager(
         } else if (hasPinLock) {
             val pinNote = TextView(context).apply {
                 text = if (isArabic) {
-                    "الحماية برمز PIN نشطة — افتح Opal Focus للتعديل."
+                    "الحماية برمز PIN نشطة — افتح Focus Flow للتعديل."
                 } else {
-                    "PIN Lock active — open Opal Focus to manage."
+                    "PIN Lock active — open Focus Flow to manage."
                 }
                 setTextColor(0xFF9CA3AF.toInt())
                 textSize = 12f
@@ -385,7 +385,7 @@ class BlockOverlayManager(
         }
 
         val openAppButton = TextView(context).apply {
-            text = if (isArabic) "افتح Opal Focus" else "Open Opal Focus"
+            text = if (isArabic) "افتح Focus Flow" else "Open Focus Flow"
             setTextColor(0xFFE5E7EB.toInt())
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
@@ -409,7 +409,7 @@ class BlockOverlayManager(
         ).apply { topMargin = dp(6) })
 
         val footerView = TextView(context).apply {
-            text = if (isArabic) "محظور بواسطة Opal Focus" else "Blocked by Opal Focus"
+            text = if (isArabic) "محظور بواسطة Focus Flow" else "Blocked by Focus Flow"
             setTextColor(0xFF6B7280.toInt())
             textSize = 11f
             gravity = Gravity.CENTER

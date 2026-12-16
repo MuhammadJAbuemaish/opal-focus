@@ -42,7 +42,7 @@ class FocusTimerService : Service() {
     private fun buildFallbackNotification(): Notification =
         NotificationCompat.Builder(this, OpalFocusApp.FOCUS_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setContentTitle("Opal Focus")
+            .setContentTitle("Focus Flow")
             .setSilent(true)
             .build()
 

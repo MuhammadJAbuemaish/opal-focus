@@ -129,7 +129,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Opal Focus",
+                        text = "Focus Flow",
                         color = OpalColors.TextPrimary,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
