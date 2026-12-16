@@ -726,22 +726,6 @@ private fun OpalSessionRuleSheet(
         )
     }
 
-    if (showTimeWheel) {
-        com.opalfocus.app.ui.components.OpalDurationWheelDialog(
-            title = if (s.isArabic) "الوقت المسموح يومياً" else "Time Allowed",
-            durationsMinutes = RuleEvaluator.TIME_LIMIT_MINUTES,
-            selectedMinutes = timeLimitMin.coerceAtLeast(5),
-            isArabic = s.isArabic,
-            confirmLabel = s.save,
-            cancelLabel = s.cancel,
-            onDismiss = { showTimeWheel = false },
-            onConfirm = { picked ->
-                timeLimitMin = picked
-                showTimeWheel = false
-            }
-        )
-    }
-
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },

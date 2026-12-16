@@ -663,7 +663,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
         OpalDurationWheelDialog(
             title = if (s.isArabic) "لهذه المدة" else "For this long",
             durationsMinutes = RuleEvaluator.SESSION_DURATIONS_MINUTES,
-            initialMinutes = durationMinutes,
+            selectedMinutes = durationMinutes,
             isArabic = s.isArabic,
             confirmLabel = s.save,
             cancelLabel = s.cancel,
@@ -1083,11 +1083,15 @@ private fun PresetArtCard(
     onStart: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, OpalColors.CardBorder),
+        shape = RoundedCornerShape(28.dp),
+        shadowElevation = 10.dp,
+        border = BorderStroke(
+            1.dp,
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.08f)))
+        ),
         modifier = Modifier
-            .width(172.dp)
-            .height(216.dp)
+            .width(216.dp)
+            .height(276.dp)
             .clickable(onClick = onStart)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1103,13 +1107,13 @@ private fun PresetArtCard(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.Black.copy(alpha = 0.08f),
-                                Color.Black.copy(alpha = 0.35f),
-                                Color.Black.copy(alpha = 0.88f)
+                                Color.Black.copy(alpha = 0.04f),
+                                Color.Black.copy(alpha = 0.28f),
+                                Color.Black.copy(alpha = 0.86f)
                             )
                         )
                     )
-                    .padding(16.dp)
+                    .padding(horizontal = 18.dp, vertical = 20.dp)
             ) {
                 Column(
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -1118,28 +1122,29 @@ private fun PresetArtCard(
                     Text(
                         text = preset.title,
                         color = Color.White,
-                        fontSize = 18.sp,
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(5.dp))
                     Text(
                         text = preset.subtitle,
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 12.sp
+                        color = Color.White.copy(alpha = 0.88f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
                     Surface(
                         shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.48f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
+                        color = Color.White.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.34f))
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(startLabel, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(startLabel, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
