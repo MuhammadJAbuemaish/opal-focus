@@ -115,14 +115,15 @@ class BlockOverlayManager(
             systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-            // Rich frosted Opal obsidian-slate atmospheric backdrop (matches Opal screenshot cleanly)
+            // Rich frosted Opal obsidian-slate atmospheric backdrop allowing OS behind-blur to shine subtly
+            alpha = 0f
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    0xF012161E.toInt(),
-                    0xF707090E.toInt(),
-                    0xFA040508.toInt(),
-                    0xF40B0F15.toInt()
+                    0xDC12171D.toInt(),
+                    0xEB07090D.toInt(),
+                    0xEE040508.toInt(),
+                    0xE80A0E14.toInt()
                 )
             )
         }
@@ -464,6 +465,7 @@ class BlockOverlayManager(
             windowManager.addView(root, params)
             currentOverlay = root
             currentBlockedPkg = decision.targetPackage
+            root.animate().alpha(1f).setDuration(160L).start()
         }
     }
 

@@ -44,6 +44,7 @@ import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalGemVisual
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.PillBadge
+import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import com.opalfocus.app.ui.theme.OpalFocusTheme
 import kotlinx.coroutines.delay
@@ -169,10 +170,12 @@ private fun BlockedScreenContent(
         }
     }
 
+    val s = LocalStrings.current
+    val isArabic = s.isArabic
     val accentColor = if (difficulty == DifficultyLevel.DEEP_FOCUS || isSettingsGuard) {
-        OpalColors.Crimson
+        Color(0xFFA5B4FC)
     } else {
-        OpalColors.ElectricBlue
+        OpalColors.MintSage
     }
 
     Box(
@@ -180,7 +183,7 @@ private fun BlockedScreenContent(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF070B16), Color(0xFF0D1528), Color(0xFF05070C))
+                    colors = listOf(Color(0xFF10151A), Color(0xFF07090C), Color(0xFF040507))
                 )
             )
             .padding(24.dp),
@@ -219,7 +222,12 @@ private fun BlockedScreenContent(
             Spacer(Modifier.height(14.dp))
 
             Text(
-                text = if (isSettingsGuard) "$appName Protected by Focus Flow" else "$appName Was Blocked by Focus Flow",
+                text = when {
+                    isArabic && isSettingsGuard -> "حماية $appName بواسطة Focus Flow"
+                    isArabic -> "تم حظر $appName بواسطة Focus Flow"
+                    isSettingsGuard -> "$appName Protected by Focus Flow"
+                    else -> "$appName Was Blocked by Focus Flow"
+                },
                 color = OpalColors.TextPrimary,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
@@ -227,7 +235,11 @@ private fun BlockedScreenContent(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Today you saved ${savedMinutesToday}m across $blockedAttemptsToday blocked opens.\nYou don't need more time, just fewer distractions.",
+                text = if (isArabic) {
+                    "اليوم: وفّرت $savedMinutesToday دقيقة • صد $blockedAttemptsToday محاولة.\nلا تحتاج لوقت أطول، بل لمشتتات أقل."
+                } else {
+                    "Today you saved ${savedMinutesToday}m across $blockedAttemptsToday blocked opens.\nYou don't need more time, just fewer distractions."
+                },
                 color = OpalColors.TextSecondary,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
@@ -270,7 +282,12 @@ private fun BlockedScreenContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = if (isSettingsGuard) "Close Settings" else "Close $appName",
+                    text = when {
+                        isArabic && isSettingsGuard -> "إغلاق الإعدادات"
+                        isArabic -> "إغلاق $appName"
+                        isSettingsGuard -> "Close Settings"
+                        else -> "Close $appName"
+                    },
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -279,8 +296,12 @@ private fun BlockedScreenContent(
             if (difficulty == DifficultyLevel.DEEP_FOCUS || isSettingsGuard) {
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = "Deep Focus is active — early exit & uninstallation are strictly disabled.",
-                    color = OpalColors.Crimson.copy(alpha = 0.85f),
+                    text = if (isArabic) {
+                        "الوضع الصارم مُفعّل — لا يمكن التخطي أو إيقاف الحماية قبل انتهاء الوقت."
+                    } else {
+                        "Deep Focus is active — early exit & uninstallation are strictly disabled."
+                    },
+                    color = OpalColors.TextSecondary,
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
                 )

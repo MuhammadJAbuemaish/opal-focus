@@ -766,50 +766,47 @@ private fun NeverAllowedHiddenBox(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.verticalGradient(OpalColors.CardSurfaceGradient))
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0xFF3F4449), Color(0xFF1F2326), Color(0xFF0F1113))
+                        )
+                    )
                     .padding(14.dp)
             ) {
-                // Soft frosted blurred shapes behind the lock + eye privacy badge (matching Opal)
+                // Soft smoky blurred app shapes beneath frosted layer (exact Opal Hidden privacy look)
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha(0.32f)
-                        .blur(8.dp),
+                        .alpha(0.24f)
+                        .blur(12.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF6B7280)))
-                        Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF475569)))
+                        Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF94A3B8)))
+                        Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF64748B)))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF64748B)))
-                        Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF94A3B8)))
+                        Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0xFFCBD5E1)))
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color(0xB8181C22),
-                    border = BorderStroke(1.dp, Color(0x38FFFFFF)),
-                    modifier = Modifier.align(Alignment.Center)
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.VisibilityOff,
-                            contentDescription = null,
-                            tint = Color(0xFFE2E8F0),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = Color(0xFFCBD5E1),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.VisibilityOff,
+                        contentDescription = null,
+                        tint = Color(0xFFE5E7EB),
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = Color(0xFFD1D5DB),
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
         }
@@ -823,7 +820,12 @@ private fun NeverAllowedHiddenBox(
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = if (isArabic) "مخفي ($itemCount) • محمي" else "Hidden • $itemCount items",
+            text = when {
+                isArabic && itemCount > 0 -> "مخفي ($itemCount)"
+                isArabic -> "مخفي"
+                itemCount > 0 -> "Hidden • $itemCount"
+                else -> "Hidden"
+            },
             color = OpalColors.TextMuted,
             fontSize = 12.sp,
             maxLines = 1
