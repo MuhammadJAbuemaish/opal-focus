@@ -76,7 +76,8 @@ class BlockedActivity : ComponentActivity() {
         val targetAppLabel = if (isSettingsGuard) "System Settings" else repo.usageHelper.getAppLabel(targetPackage)
 
         setContent {
-            OpalFocusTheme {
+            val language by repo.appLanguage.collectAsState()
+            OpalFocusTheme(language = language) {
                 val todayStats by repo.todayStats.collectAsState()
                 BlockedScreenContent(
                     appName = targetAppLabel,

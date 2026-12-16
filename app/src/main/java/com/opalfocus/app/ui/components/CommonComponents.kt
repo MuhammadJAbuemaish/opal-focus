@@ -8,16 +8,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -69,9 +69,35 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.opalfocus.app.domain.model.AppGroup
+import com.opalfocus.app.domain.model.AppLanguage
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.InstalledAppInfo
+import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
+
+/**
+ * Signature Opal cosmic aurora backdrop for screens.
+ */
+@Composable
+fun OpalAuroraBackground(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF07111F),
+                        OpalColors.Background,
+                        Color(0xFF060914)
+                    )
+                )
+            ),
+        content = content
+    )
+}
 
 @Composable
 fun OpalCard(
@@ -82,7 +108,7 @@ fun OpalCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor)
     ) {
@@ -113,9 +139,44 @@ fun PillBadge(
 }
 
 @Composable
+fun LanguagePillSwitcher(
+    current: AppLanguage,
+    onSelect: (AppLanguage) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = OpalColors.SurfaceElevated,
+        border = BorderStroke(1.dp, OpalColors.CardBorder)
+    ) {
+        Row(modifier = Modifier.padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppLanguage.entries.forEach { lang ->
+                val selected = lang == current
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (selected) OpalColors.CyanEmerald else Color.Transparent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onSelect(lang) }
+                ) {
+                    Text(
+                        text = if (lang == AppLanguage.AR) "عربي" else "EN",
+                        color = if (selected) Color(0xFF031914) else OpalColors.TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun OpalGemVisual(
     modifier: Modifier = Modifier,
-    size: Dp = 76.dp,
+    size: Dp = 80.dp,
     accentColor: Color = OpalColors.CyanEmerald
 ) {
     val transition = rememberInfiniteTransition(label = "gem_pulse")
@@ -135,10 +196,9 @@ fun OpalGemVisual(
         val cx = w / 2f
         val cy = h / 2f
 
-        // Ambient glow
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(accentColor.copy(alpha = 0.35f), Color.Transparent),
+                colors = listOf(accentColor.copy(alpha = 0.38f), Color.Transparent),
                 center = Offset(cx, cy),
                 radius = (w / 2f) * pulse
             ),
@@ -170,7 +230,6 @@ fun OpalGemVisual(
             )
         )
 
-        // Upper-left bright facet
         val topLeftFacet = Path().apply {
             moveTo(top.x, top.y)
             lineTo(left.x, left.y)
@@ -179,7 +238,6 @@ fun OpalGemVisual(
         }
         drawPath(topLeftFacet, color = Color.White.copy(alpha = 0.25f))
 
-        // Lower-right shadow facet
         val bottomRightFacet = Path().apply {
             moveTo(center.x, center.y)
             lineTo(right.x, right.y)
@@ -196,6 +254,7 @@ fun FocusScoreGauge(
     modifier: Modifier = Modifier,
     size: Dp = 128.dp
 ) {
+    val s = LocalStrings.current
     val clamped = score.coerceIn(0, 100)
     val sweep = (clamped / 100f) * 260f
     val accent = when {
@@ -236,7 +295,7 @@ fun FocusScoreGauge(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Focus Score",
+                text = s.focusScoreLabel,
                 color = OpalColors.TextSecondary,
                 fontSize = 11.sp
             )
@@ -250,9 +309,10 @@ fun DifficultySelector(
     selected: DifficultyLevel,
     onSelect: (DifficultyLevel) -> Unit
 ) {
+    val s = LocalStrings.current
     Column {
         Text(
-            text = "Protection Level",
+            text = s.protectionLevel,
             color = OpalColors.TextSecondary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
@@ -265,9 +325,9 @@ fun DifficultySelector(
             DifficultyLevel.entries.forEach { level ->
                 val isSelected = selected == level
                 val (label, accent) = when (level) {
-                    DifficultyLevel.NORMAL -> "Normal" to OpalColors.CyanEmerald
-                    DifficultyLevel.TIMEOUT -> "Timeout" to OpalColors.Amber
-                    DifficultyLevel.DEEP_FOCUS -> "Deep Focus (Hard)" to OpalColors.Crimson
+                    DifficultyLevel.NORMAL -> s.diffNormal to OpalColors.CyanEmerald
+                    DifficultyLevel.TIMEOUT -> s.diffTimeout to OpalColors.Amber
+                    DifficultyLevel.DEEP_FOCUS -> s.diffDeepFocus to OpalColors.Crimson
                 }
                 FilterChip(
                     selected = isSelected,
@@ -285,9 +345,9 @@ fun DifficultySelector(
             }
         }
         val hint = when (selected) {
-            DifficultyLevel.NORMAL -> "Allows a 5-min break or ending early after a mindful pause."
-            DifficultyLevel.TIMEOUT -> "Requires 30s wait + confirmation phrase to unlock early."
-            DifficultyLevel.DEEP_FOCUS -> "Maximum lock: no early exit, no snooze, Settings & Uninstall Guard active."
+            DifficultyLevel.NORMAL -> s.diffNormalHint
+            DifficultyLevel.TIMEOUT -> s.diffTimeoutHint
+            DifficultyLevel.DEEP_FOCUS -> s.diffDeepFocusHint
         }
         Spacer(Modifier.height(4.dp))
         Text(text = hint, color = OpalColors.TextMuted, fontSize = 11.sp)
@@ -304,6 +364,7 @@ fun AppPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit
 ) {
+    val s = LocalStrings.current
     var selected by remember { mutableStateOf(initialSelected) }
     var search by remember { mutableStateOf("") }
 
@@ -334,7 +395,7 @@ fun AppPickerDialog(
                 Spacer(Modifier.height(10.dp))
 
                 if (appGroups.isNotEmpty()) {
-                    Text("Quick Groups", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                    Text(s.quickGroupsLabel, color = OpalColors.TextSecondary, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -357,7 +418,7 @@ fun AppPickerDialog(
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    placeholder = { Text("Search installed apps...") },
+                    placeholder = { Text(s.searchAppsPlaceholder) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -407,7 +468,7 @@ fun AppPickerDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = OpalColors.TextSecondary)
+                        Text(s.cancel, color = OpalColors.TextSecondary)
                     }
                     Spacer(Modifier.width(8.dp))
                     Button(
@@ -416,7 +477,7 @@ fun AppPickerDialog(
                     ) {
                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Save (${selected.size})", color = Color(0xFF031914), fontWeight = FontWeight.Bold)
+                        Text("${s.save} (${selected.size})", color = Color(0xFF031914), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -431,6 +492,7 @@ fun PinVerifyDialog(
     onDismiss: () -> Unit,
     onVerified: () -> Unit
 ) {
+    val s = LocalStrings.current
     var input by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
 
@@ -448,7 +510,7 @@ fun PinVerifyDialog(
                             error = false
                         }
                     },
-                    label = { Text("Enter Protection PIN") },
+                    label = { Text("PIN") },
                     visualTransformation = PasswordVisualTransformation(),
                     isError = error,
                     singleLine = true
@@ -466,12 +528,12 @@ fun PinVerifyDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald)
             ) {
-                Text("Unlock", color = Color(0xFF031914), fontWeight = FontWeight.Bold)
+                Text("OK", color = Color(0xFF031914), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = OpalColors.TextSecondary)
+                Text(s.cancel, color = OpalColors.TextSecondary)
             }
         }
     )

@@ -5,6 +5,7 @@ import com.opalfocus.app.data.db.OpalDatabaseHelper
 import com.opalfocus.app.data.usage.UsageStatsHelper
 import com.opalfocus.app.domain.engine.RuleEvaluator
 import com.opalfocus.app.domain.model.AppGroup
+import com.opalfocus.app.domain.model.AppLanguage
 import com.opalfocus.app.domain.model.AppLimitRule
 import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DailyStats
@@ -55,6 +56,12 @@ class FocusRepository(
 
     private val _currentStreak = MutableStateFlow(prefs.getInt(KEY_STREAK, 0))
     val currentStreak: StateFlow<Int> = _currentStreak.asStateFlow()
+
+    private val _appLanguage = MutableStateFlow(loadLanguage())
+    val appLanguage: StateFlow<AppLanguage> = _appLanguage.asStateFlow()
+
+    private val _onboardingCompleted = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
+    val onboardingCompleted: StateFlow<Boolean> = _onboardingCompleted.asStateFlow()
 
     init {
         refreshAll()
@@ -200,6 +207,36 @@ class FocusRepository(
             .apply()
     }
 
+    fun setLanguage(language: AppLanguage) {
+        _appLanguage.value = language
+        prefs.edit().putString(KEY_LANGUAGE, language.code).apply()
+    }
+
+    fun completeOnboarding(initialBlockedPackages: Set<String>?) {
+        if (!initialBlockedPackages.isNullOrEmpty()) {
+            val existing = _appGroups.value.firstOrNull { it.id == "group_social" }
+            if (existing != null) {
+                saveAppGroup(existing.copy(packages = initialBlockedPackages))
+            }
+        }
+        _onboardingCompleted.value = true
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
+    }
+
+    fun reopenOnboarding() {
+        _onboardingCompleted.value = false
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, false).apply()
+    }
+
+    private fun loadLanguage(): AppLanguage {
+        val saved = prefs.getString(KEY_LANGUAGE, null)
+        return when (saved) {
+            AppLanguage.AR.code -> AppLanguage.AR
+            AppLanguage.EN.code -> AppLanguage.EN
+            else -> if (Locale.getDefault().language == "ar") AppLanguage.AR else AppLanguage.EN
+        }
+    }
+
     fun grantMaintenanceWindow(minutes: Int = 5) {
         val current = _protectionConfig.value
         val until = System.currentTimeMillis() + minutes * 60_000L
@@ -297,6 +334,8 @@ class FocusRepository(
         private const val KEY_TOTAL_GEMS = "total_gems"
         private const val KEY_STREAK = "streak_days"
         private const val KEY_LAST_STREAK_DATE = "last_streak_date"
+        private const val KEY_LANGUAGE = "app_language"
+        private const val KEY_ONBOARDING_DONE = "onboarding_done"
 
         fun todayKey(): String =
             SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

@@ -89,16 +89,22 @@ object PermissionHelper {
         context.startActivity(intent)
     }
 
-    fun requestDeviceAdmin(context: Context) {
+    fun createDeviceAdminIntent(context: Context): Intent {
         val component = ComponentName(context, FocusDeviceAdminReceiver::class.java)
-        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+        return Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
             putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, component)
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "Enables Anti-Uninstall protection so OpalFocus cannot be deleted while rules or Deep Focus are active."
+                "Enables Anti-Uninstall protection so OpalFocus cannot be removed impulsively."
             )
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+    }
+
+    fun openAppInfoSettings(context: Context) {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }
 

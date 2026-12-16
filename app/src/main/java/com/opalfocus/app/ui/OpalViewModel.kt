@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.opalfocus.app.OpalFocusApp
 import com.opalfocus.app.domain.model.AppGroup
+import com.opalfocus.app.domain.model.AppLanguage
 import com.opalfocus.app.domain.model.AppLimitRule
 import com.opalfocus.app.domain.model.AppUsageSummary
 import com.opalfocus.app.domain.model.BlockMode
@@ -34,6 +35,8 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     val protectionConfig = repo.protectionConfig
     val totalGems = repo.totalGems
     val currentStreak = repo.currentStreak
+    val appLanguage = repo.appLanguage
+    val onboardingCompleted = repo.onboardingCompleted
 
     private val _permissionStatus = MutableStateFlow(PermissionHelper.getStatus(app))
     val permissionStatus: StateFlow<PermissionStatus> = _permissionStatus.asStateFlow()
@@ -93,4 +96,8 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     fun saveAppGroup(group: AppGroup) = repo.saveAppGroup(group)
 
     fun updateProtectionConfig(config: ProtectionConfig) = repo.updateProtectionConfig(config)
+
+    fun setLanguage(language: AppLanguage) = repo.setLanguage(language)
+    fun completeOnboarding(selectedApps: Set<String>?) = repo.completeOnboarding(selectedApps)
+    fun reopenOnboarding() = repo.reopenOnboarding()
 }

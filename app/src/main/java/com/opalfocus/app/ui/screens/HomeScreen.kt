@@ -56,9 +56,12 @@ import com.opalfocus.app.ui.OpalViewModel
 import com.opalfocus.app.ui.components.AppPickerDialog
 import com.opalfocus.app.ui.components.DifficultySelector
 import com.opalfocus.app.ui.components.FocusScoreGauge
+import com.opalfocus.app.ui.components.LanguagePillSwitcher
+import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalCard
 import com.opalfocus.app.ui.components.OpalGemVisual
 import com.opalfocus.app.ui.components.PillBadge
+import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -67,15 +70,20 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     viewModel: OpalViewModel,
-    onGoToProtection: () -> Unit
+    onGoToProtection: () -> Unit,
+    onGoToBlocks: () -> Unit
 ) {
+    val s = LocalStrings.current
     val activeSession by viewModel.activeSession.collectAsState()
+    val schedules by viewModel.schedules.collectAsState()
     val todayStats by viewModel.todayStats.collectAsState()
     val totalGems by viewModel.totalGems.collectAsState()
     val streak by viewModel.currentStreak.collectAsState()
     val permissions by viewModel.permissionStatus.collectAsState()
     val appGroups by viewModel.appGroups.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
+    val screenTimeMinutes by viewModel.todayScreenTimeMinutes.collectAsState()
+    val language by viewModel.appLanguage.collectAsState()
 
     val gemTier = GemTier.fromGems(totalGems)
 
@@ -88,265 +96,321 @@ fun HomeScreen(
     }
     var showAppPicker by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Header: Gem Tier + Streak
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    OpalAuroraBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column {
-                Text(
-                    text = "OpalFocus",
-                    color = OpalColors.TextPrimary,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "${gemTier.titleEn} Tier • $totalGems Gems",
-                    color = OpalColors.CyanEmerald,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = OpalColors.Surface,
-                    border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.45f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Default.LocalFireDepartment,
-                            contentDescription = null,
-                            tint = OpalColors.Amber,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
+            // Top Opal Header: Title + Streak + Language Switcher
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "${streak}d",
-                            color = OpalColors.Amber,
-                            fontSize = 13.sp,
+                            text = "OpalFocus",
+                            color = OpalColors.TextPrimary,
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.Bold
                         )
+                        Spacer(Modifier.width(8.dp))
+                        PillBadge(text = s.proUnlockedBadge, color = OpalColors.Amethyst)
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    val tierName = if (s.isArabic) gemTier.titleAr else gemTier.titleEn
+                    Text(
+                        text = "$tierName • $totalGems 💎",
+                        color = OpalColors.CyanEmerald,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = OpalColors.Surface,
+                        border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = OpalColors.Amber,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = "${streak}d",
+                                color = OpalColors.Amber,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    LanguagePillSwitcher(
+                        current = language,
+                        onSelect = { viewModel.setLanguage(it) }
+                    )
+                }
+            }
+
+            // Setup Alert Banner
+            if (!permissions.allRecommendedReady) {
+                OpalCard(
+                    borderColor = OpalColors.Amber.copy(alpha = 0.55f),
+                    containerColor = OpalColors.Amber.copy(alpha = 0.08f)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Warning, contentDescription = null, tint = OpalColors.Amber)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = s.setupBannerTitle,
+                                color = OpalColors.TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = s.setupBannerSub,
+                                color = OpalColors.TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = onGoToProtection,
+                        colors = ButtonDefaults.buttonColors(containerColor = OpalColors.Amber),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Shield, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(s.setupBannerBtn, color = Color.Black, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-        }
 
-        // Permission Health Alert if not ready
-        if (!permissions.allRecommendedReady) {
-            OpalCard(
-                borderColor = OpalColors.Amber.copy(alpha = 0.55f),
-                containerColor = OpalColors.Amber.copy(alpha = 0.08f)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = OpalColors.Amber)
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+            // Opal Hero Card: Focus Score + Glowing Gem + Daily Stats
+            OpalCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    FocusScoreGauge(score = todayStats.focusScore)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OpalGemVisual(size = 82.dp)
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            text = if (!permissions.coreBlockingReady) {
-                                "Blocking Engine Setup Required"
-                            } else {
-                                "Enable Anti-Uninstall Protection"
-                            },
-                            color = OpalColors.TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = "Grant Accessibility, Overlay, Usage Access & Device Admin for Opal-grade protection.",
+                            text = "${s.screenTimeToday}: ${screenTimeMinutes}m",
                             color = OpalColors.TextSecondary,
                             fontSize = 12.sp
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = onGoToProtection,
-                    colors = ButtonDefaults.buttonColors(containerColor = OpalColors.Amber),
-                    modifier = Modifier.fillMaxWidth()
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    Icon(Icons.Default.Shield, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Complete Protection Setup", color = Color.Black, fontWeight = FontWeight.Bold)
+                    StatMini("${todayStats.focusMinutes}m", s.focusedToday)
+                    StatMini("${todayStats.blockedAttempts}", s.blockedCountToday)
+                    StatMini("${todayStats.savedMinutes}m", s.savedToday)
+                    StatMini("+${todayStats.gemsEarned}", "💎")
                 }
             }
-        }
 
-        // Score & Gem Showcase Card
-        OpalCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            // Active Session OR Quick Block Card
+            val currentSession = activeSession
+            if (currentSession != null && currentSession.isActive &&
+                currentSession.endTimeMillis > System.currentTimeMillis()
             ) {
-                FocusScoreGauge(score = todayStats.focusScore)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    OpalGemVisual(size = 74.dp)
+                ActiveSessionCard(
+                    sessionName = currentSession.name,
+                    difficulty = currentSession.difficulty,
+                    blockMode = currentSession.blockMode,
+                    appCount = currentSession.targetPackages.size,
+                    endTimeMillis = currentSession.endTimeMillis,
+                    breakEndMillis = currentSession.breakEndMillis,
+                    onTakeBreak = { viewModel.takeBreak() },
+                    onEndEarly = { viewModel.endSessionEarly() }
+                )
+            } else {
+                OpalCard {
+                    Text(
+                        text = s.startBlockNow,
+                        color = OpalColors.TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = sessionName,
+                        onValueChange = { sessionName = it },
+                        label = { Text(s.sessionNameLabel) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    Text(
+                        text = s.durationLabel(durationMinutes),
+                        color = OpalColors.TextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                     Spacer(Modifier.height(6.dp))
-                    PillBadge(text = "ALL PRO UNLOCKED", color = OpalColors.Amethyst)
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                StatMini("${todayStats.focusMinutes}m", "Focused")
-                StatMini("${todayStats.blockedAttempts}", "Blocked")
-                StatMini("${todayStats.savedMinutes}m", "Saved")
-                StatMini("+${todayStats.gemsEarned}", "Gems")
-            }
-        }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(25, 45, 60, 90, 120).forEach { preset ->
+                            FilterChip(
+                                selected = durationMinutes == preset,
+                                onClick = { durationMinutes = preset },
+                                label = { Text("${preset}m") }
+                            )
+                        }
+                    }
+                    Slider(
+                        value = durationMinutes.toFloat(),
+                        onValueChange = { durationMinutes = it.toInt().coerceIn(5, 240) },
+                        valueRange = 5f..240f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = OpalColors.CyanEmerald,
+                            activeTrackColor = OpalColors.CyanEmerald
+                        )
+                    )
 
-        // Active Session OR New Session Builder
-        val currentSession = activeSession
-        if (currentSession != null && currentSession.isActive &&
-            currentSession.endTimeMillis > System.currentTimeMillis()
-        ) {
-            ActiveSessionCard(
-                sessionName = currentSession.name,
-                difficulty = currentSession.difficulty,
-                blockMode = currentSession.blockMode,
-                appCount = currentSession.targetPackages.size,
-                endTimeMillis = currentSession.endTimeMillis,
-                breakEndMillis = currentSession.breakEndMillis,
-                onTakeBreak = { viewModel.takeBreak() },
-                onEndEarly = { viewModel.endSessionEarly() }
-            )
-        } else {
-            OpalCard {
-                Text(
-                    text = "Start Focus Session",
-                    color = OpalColors.TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = sessionName,
-                    onValueChange = { sessionName = it },
-                    label = { Text("Session Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
-
-                // Duration Presets + Slider
-                Text(
-                    text = "Duration: $durationMinutes min",
-                    color = OpalColors.TextSecondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(Modifier.height(6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(25, 45, 60, 90, 120).forEach { preset ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            selected = durationMinutes == preset,
-                            onClick = { durationMinutes = preset },
-                            label = { Text("${preset}m") }
+                            selected = blockMode == BlockMode.BLOCK_LIST,
+                            onClick = { blockMode = BlockMode.BLOCK_LIST },
+                            label = { Text(s.blockSelectedMode) }
+                        )
+                        FilterChip(
+                            selected = blockMode == BlockMode.ALLOW_ONLY,
+                            onClick = { blockMode = BlockMode.ALLOW_ONLY },
+                            label = { Text(s.allowOnlyMode) }
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { showAppPicker = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        border = BorderStroke(1.dp, OpalColors.CardBorder)
+                    ) {
+                        Icon(Icons.Default.Apps, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (blockMode == BlockMode.BLOCK_LIST) {
+                                s.selectAppsToBlock(selectedPackages.size)
+                            } else {
+                                s.selectAppsToAllow(selectedPackages.size)
+                            }
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    DifficultySelector(
+                        selected = difficulty,
+                        onSelect = { difficulty = it }
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+                    Button(
+                        onClick = {
+                            viewModel.startSession(
+                                name = sessionName,
+                                durationMinutes = durationMinutes,
+                                blockMode = blockMode,
+                                packages = selectedPackages,
+                                difficulty = difficulty
+                            )
+                        },
+                        enabled = selectedPackages.isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color(0xFF031914))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = s.startBlockNow,
+                            color = Color(0xFF031914),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
-                Slider(
-                    value = durationMinutes.toFloat(),
-                    onValueChange = { durationMinutes = it.toInt().coerceIn(5, 240) },
-                    valueRange = 5f..240f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = OpalColors.CyanEmerald,
-                        activeTrackColor = OpalColors.CyanEmerald
-                    )
-                )
+            }
 
-                // Blocklist vs Allow-Only Mode
-                Text(
-                    text = "Blocking Mode",
-                    color = OpalColors.TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = blockMode == BlockMode.BLOCK_LIST,
-                        onClick = { blockMode = BlockMode.BLOCK_LIST },
-                        label = { Text("Block Selected") }
-                    )
-                    FilterChip(
-                        selected = blockMode == BlockMode.ALLOW_ONLY,
-                        onClick = { blockMode = BlockMode.ALLOW_ONLY },
-                        label = { Text("Allow Only (Whitelist)") }
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = { showAppPicker = true },
+            // Rule Boxes Preview on Home (Opal-style)
+            OpalCard {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    border = BorderStroke(1.dp, OpalColors.CardBorder)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Apps, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (blockMode == BlockMode.BLOCK_LIST) {
-                            "Apps to Block (${selectedPackages.size} selected)"
-                        } else {
-                            "Allowed Essential Apps (${selectedPackages.size} selected)"
-                        }
-                    )
-                }
-
-                Spacer(Modifier.height(12.dp))
-                DifficultySelector(
-                    selected = difficulty,
-                    onSelect = { difficulty = it }
-                )
-
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = {
-                        viewModel.startSession(
-                            name = sessionName,
-                            durationMinutes = durationMinutes,
-                            blockMode = blockMode,
-                            packages = selectedPackages,
-                            difficulty = difficulty
-                        )
-                    },
-                    enabled = selectedPackages.isNotEmpty(),
-                    colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                ) {
-                    Icon(
-                        Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = Color(0xFF031914)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "Start Blocking Now",
-                        color = Color(0xFF031914),
+                        text = s.activeBlocksSection,
+                        color = OpalColors.TextPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
+                    TextButton(onClick = onGoToBlocks) {
+                        Text(s.navBlocks, color = OpalColors.CyanEmerald, fontSize = 13.sp)
+                    }
+                }
+                val enabledSchedules = schedules.filter { it.isEnabled }
+                if (enabledSchedules.isEmpty()) {
+                    Text(s.noActiveBlocks, color = OpalColors.TextMuted, fontSize = 12.sp)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        enabledSchedules.take(3).forEach { rule ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = OpalColors.SurfaceElevated,
+                                border = BorderStroke(1.dp, OpalColors.CardBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(rule.name, color = OpalColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                        Text(
+                                            text = "${String.format(Locale.US, "%02d:%02d", rule.startMinuteOfDay / 60, rule.startMinuteOfDay % 60)} - ${String.format(Locale.US, "%02d:%02d", rule.endMinuteOfDay / 60, rule.endMinuteOfDay % 60)} • ${rule.targetPackages.size} apps",
+                                            color = OpalColors.TextSecondary,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    PillBadge(
+                                        text = rule.difficulty.name.replace('_', ' '),
+                                        color = if (rule.difficulty == DifficultyLevel.DEEP_FOCUS) OpalColors.Crimson else OpalColors.CyanEmerald
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -354,7 +418,7 @@ fun HomeScreen(
 
     if (showAppPicker) {
         AppPickerDialog(
-            title = if (blockMode == BlockMode.BLOCK_LIST) "Select Apps to Block" else "Select Allowed Apps",
+            title = if (blockMode == BlockMode.BLOCK_LIST) s.selectAppsToBlock(selectedPackages.size) else s.selectAppsToAllow(selectedPackages.size),
             installedApps = installedApps,
             appGroups = appGroups,
             initialSelected = selectedPackages,
@@ -378,6 +442,7 @@ private fun ActiveSessionCard(
     onTakeBreak: () -> Unit,
     onEndEarly: () -> Unit
 ) {
+    val s = LocalStrings.current
     var remainingMillis by remember {
         mutableLongStateOf((endTimeMillis - System.currentTimeMillis()).coerceAtLeast(0L))
     }
@@ -407,7 +472,7 @@ private fun ActiveSessionCard(
                 fontWeight = FontWeight.Bold
             )
             PillBadge(
-                text = if (isOnBreak) "ON BREAK" else difficulty.name.replace('_', ' '),
+                text = if (isOnBreak) "BREAK" else difficulty.name.replace('_', ' '),
                 color = if (isOnBreak) OpalColors.Amber else accent
             )
         }
@@ -422,9 +487,9 @@ private fun ActiveSessionCard(
         )
         Text(
             text = if (blockMode == BlockMode.ALLOW_ONLY) {
-                "Allow-Only Mode • $appCount apps allowed"
+                "${s.allowOnlyMode} • $appCount apps"
             } else {
-                "Blocking $appCount distracting apps"
+                "${s.blockSelectedMode} • $appCount apps"
             },
             color = OpalColors.TextSecondary,
             fontSize = 13.sp
@@ -436,7 +501,7 @@ private fun ActiveSessionCard(
                 Icon(Icons.Default.Lock, contentDescription = null, tint = OpalColors.Crimson, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Deep Focus Locked — cannot be cancelled or uninstalled until finished.",
+                    text = s.deepFocusLockedMsg,
                     color = OpalColors.Crimson,
                     fontSize = 12.sp
                 )
@@ -444,10 +509,10 @@ private fun ActiveSessionCard(
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = onTakeBreak, modifier = Modifier.weight(1f)) {
-                    Text("5-Min Break")
+                    Text(s.takeBreak5m)
                 }
                 TextButton(onClick = onEndEarly, modifier = Modifier.weight(1f)) {
-                    Text("End Session", color = OpalColors.Crimson)
+                    Text(s.endSession, color = OpalColors.Crimson)
                 }
             }
         }

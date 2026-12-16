@@ -90,6 +90,11 @@ data class AppUsageSummary(
     val openCount: Int
 )
 
+enum class AppLanguage(val code: String, val displayName: String) {
+    AR("ar", "العربية"),
+    EN("en", "English")
+}
+
 data class ProtectionConfig(
     /** Disabled by default when idle so user is never trapped out of Settings outside active rules */
     val antiUninstallAlwaysOn: Boolean = false,

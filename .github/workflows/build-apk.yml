@@ -1,4 +1,4 @@
-name: Build OpalFocus APK
+name: Build OpalFocus Release APK
 
 on:
   push:
@@ -30,11 +30,14 @@ jobs:
       - name: Run unit tests
         run: gradle testDebugUnitTest --no-daemon
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build optimized Release APK
+        run: gradle assembleRelease --no-daemon
 
-      - name: Upload OpalFocus APK
+      - name: Prepare Release APK name
+        run: cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/OpalFocus-Release.apk
+
+      - name: Upload OpalFocus Release APK
         uses: actions/upload-artifact@v7
         with:
-          name: OpalFocus-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: OpalFocus-Release-APK
+          path: app/build/outputs/apk/release/OpalFocus-Release.apk

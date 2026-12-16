@@ -1,5 +1,7 @@
 package com.opalfocus.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,26 +44,37 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opalfocus.app.domain.engine.RuleEvaluator
+import com.opalfocus.app.service.PermissionHelper
 import com.opalfocus.app.ui.OpalViewModel
+import com.opalfocus.app.ui.components.LanguagePillSwitcher
+import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalCard
 import com.opalfocus.app.ui.components.PillBadge
 import com.opalfocus.app.ui.components.PinVerifyDialog
+import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
-import com.opalfocus.app.service.PermissionHelper
 
 @Composable
 fun ProtectionScreen(viewModel: OpalViewModel) {
+    val s = LocalStrings.current
     val context = LocalContext.current
     val permissions by viewModel.permissionStatus.collectAsState()
     val config by viewModel.protectionConfig.collectAsState()
     val activeSession by viewModel.activeSession.collectAsState()
     val schedules by viewModel.schedules.collectAsState()
+    val language by viewModel.appLanguage.collectAsState()
 
     val strictLockNow = RuleEvaluator.hasActiveStrictLock(
         System.currentTimeMillis(),
         activeSession,
         schedules
     )
+
+    val deviceAdminLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.refreshPermissionsAndUsage()
+    }
 
     var showSetPinDialog by remember { mutableStateOf(false) }
     var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -75,179 +88,230 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    OpalAuroraBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = "Protection & Shield",
-                color = OpalColors.TextPrimary,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold
-            )
-            PillBadge(
-                text = if (permissions.allRecommendedReady) "ARMED" else "SETUP NEEDED",
-                color = if (permissions.allRecommendedReady) OpalColors.CyanEmerald else OpalColors.Amber
-            )
-        }
-
-        if (strictLockNow) {
-            OpalCard(
-                borderColor = OpalColors.Crimson.copy(alpha = 0.7f),
-                containerColor = OpalColors.Crimson.copy(alpha = 0.1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Lock, contentDescription = null, tint = OpalColors.Crimson)
-                    Spacer(Modifier.width(10.dp))
+                Text(
+                    text = s.profileTitle,
+                    color = OpalColors.TextPrimary,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                PillBadge(
+                    text = if (permissions.allRecommendedReady) s.enabledBadge else "SETUP",
+                    color = if (permissions.allRecommendedReady) OpalColors.CyanEmerald else OpalColors.Amber
+                )
+            }
+
+            // Language & Setup Wizard Card
+            OpalCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "Deep Focus is active — protection toggles cannot be weakened until your session or schedule ends.",
+                        text = s.languageTitle,
                         color = OpalColors.TextPrimary,
-                        fontSize = 12.sp
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    LanguagePillSwitcher(
+                        current = language,
+                        onSelect = { viewModel.setLanguage(it) }
                     )
                 }
-            }
-        }
-
-        // System Permissions Card
-        OpalCard {
-            Text(
-                text = "System Permissions (Zero-Polling Engine)",
-                color = OpalColors.TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(10.dp))
-
-            PermissionRow(
-                title = "Accessibility Blocking Engine",
-                subtitle = "Detects app launches instantly via window events (no battery-draining polling).",
-                granted = permissions.accessibilityEnabled,
-                onClick = { PermissionHelper.openAccessibilitySettings(context) }
-            )
-            PermissionRow(
-                title = "Device Admin (Anti-Uninstall)",
-                subtitle = "Blocks normal uninstall button while active.",
-                granted = permissions.deviceAdminActive,
-                onClick = { PermissionHelper.requestDeviceAdmin(context) }
-            )
-            PermissionRow(
-                title = "Display Over Other Apps",
-                subtitle = "Shows full-screen lock immediately over blocked apps.",
-                granted = permissions.overlayGranted,
-                onClick = { PermissionHelper.openOverlaySettings(context) }
-            )
-            PermissionRow(
-                title = "Usage Access",
-                subtitle = "Powers daily minute/open limits and Screen Time insights.",
-                granted = permissions.usageStatsGranted,
-                onClick = { PermissionHelper.openUsageAccessSettings(context) }
-            )
-            PermissionRow(
-                title = "Unrestricted Battery Mode",
-                subtitle = "Stops MIUI/Samsung from killing the Accessibility guard while keeping CPU asleep.",
-                granted = permissions.batteryOptimizationIgnored,
-                onClick = { PermissionHelper.requestIgnoreBatteryOptimizations(context) }
-            )
-            if (PermissionHelper.isXiaomiOrMiui()) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(10.dp))
                 OutlinedButton(
-                    onClick = { PermissionHelper.openMiuiAutostartSettings(context) },
-                    border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.5f)),
+                    onClick = { viewModel.reopenOnboarding() },
+                    border = BorderStroke(1.dp, OpalColors.CardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Redmi / MIUI: Enable Autostart & No Restrictions", color = OpalColors.Amber, fontSize = 12.sp)
+                    Text(s.replayGuideBtn, fontSize = 12.sp)
                 }
             }
-        }
 
-        // Hardening & Anti-Bypass Settings
-        OpalCard {
-            Text(
-                text = "Anti-Uninstall & Anti-Bypass",
-                color = OpalColors.TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(10.dp))
-
-            ToggleRow(
-                title = "Always-On Uninstall Guard",
-                subtitle = "Guards Settings & Package Installer from removing OpalFocus even outside sessions.",
-                checked = config.antiUninstallAlwaysOn,
-                enabled = !strictLockNow,
-                onCheckedChange = { next ->
-                    guardMutation { viewModel.updateProtectionConfig(config.copy(antiUninstallAlwaysOn = next)) }
-                }
-            )
-            ToggleRow(
-                title = "Settings Guard During Rules",
-                subtitle = "Blocks Accessibility / Device Admin / Force Stop pages while rules run.",
-                checked = config.blockSettingsDuringActiveRules,
-                enabled = !strictLockNow,
-                onCheckedChange = { next ->
-                    guardMutation { viewModel.updateProtectionConfig(config.copy(blockSettingsDuringActiveRules = next)) }
-                }
-            )
-            ToggleRow(
-                title = "Lock Date & Time Settings",
-                subtitle = "Prevents changing the system clock to bypass schedules.",
-                checked = config.blockDateTimeTamper,
-                enabled = !strictLockNow,
-                onCheckedChange = { next ->
-                    guardMutation { viewModel.updateProtectionConfig(config.copy(blockDateTimeTamper = next)) }
-                }
-            )
-            ToggleRow(
-                title = "Live Session Notification",
-                subtitle = "Displays lightweight remaining-time notification during Focus Sessions.",
-                checked = config.showTimerNotification,
-                enabled = true,
-                onCheckedChange = { next ->
-                    viewModel.updateProtectionConfig(config.copy(showTimerNotification = next))
-                }
-            )
-
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { guardMutation { showSetPinDialog = true } },
-                    enabled = !strictLockNow,
-                    border = BorderStroke(1.dp, OpalColors.CardBorder),
-                    modifier = Modifier.weight(1f)
+            if (strictLockNow) {
+                OpalCard(
+                    borderColor = OpalColors.Crimson.copy(alpha = 0.7f),
+                    containerColor = OpalColors.Crimson.copy(alpha = 0.1f)
                 ) {
-                    Text(if (config.pinCode.isNullOrBlank()) "Set PIN Lock" else "Change PIN")
-                }
-                if (!config.pinCode.isNullOrBlank()) {
-                    OutlinedButton(
-                        onClick = {
-                            guardMutation { viewModel.updateProtectionConfig(config.copy(pinCode = null)) }
-                        },
-                        enabled = !strictLockNow,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Remove PIN", color = OpalColors.Crimson)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = OpalColors.Crimson)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = s.deepFocusLockedMsg,
+                            color = OpalColors.TextPrimary,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }
 
-            if (config.antiUninstallAlwaysOn && !strictLockNow) {
+            // System Permissions Card
+            OpalCard {
+                Text(
+                    text = s.permissionsSection,
+                    color = OpalColors.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
                 Spacer(Modifier.height(10.dp))
-                OutlinedButton(
+
+                PermissionRow(
+                    title = s.permUsageTitle,
+                    subtitle = s.permUsageSub,
+                    granted = permissions.usageStatsGranted,
+                    onClick = { PermissionHelper.openUsageAccessSettings(context) }
+                )
+                PermissionRow(
+                    title = s.permOverlayTitle,
+                    subtitle = s.permOverlaySub,
+                    granted = permissions.overlayGranted,
+                    onClick = { PermissionHelper.openOverlaySettings(context) }
+                )
+                PermissionRow(
+                    title = s.permAccessibilityTitle,
+                    subtitle = s.permAccessibilitySub,
+                    granted = permissions.accessibilityEnabled,
+                    onClick = { PermissionHelper.openAccessibilitySettings(context) }
+                )
+
+                if (!permissions.accessibilityEnabled) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = s.onboardRestrictedNote,
+                        color = OpalColors.Amber,
+                        fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = { PermissionHelper.openAppInfoSettings(context) },
+                        border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.55f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(s.openAppInfoRestrictedBtn, color = OpalColors.Amber, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+
+                PermissionRow(
+                    title = s.permDeviceAdminTitle,
+                    subtitle = s.permDeviceAdminSub,
+                    granted = permissions.deviceAdminActive,
                     onClick = {
-                        guardMutation { viewModel.repo.grantMaintenanceWindow(5) }
-                    },
-                    border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Unlock Settings for 5 Min (Safe Maintenance)", color = OpalColors.Amber, fontSize = 12.sp)
+                        deviceAdminLauncher.launch(PermissionHelper.createDeviceAdminIntent(context))
+                    }
+                )
+                PermissionRow(
+                    title = s.permBatteryTitle,
+                    subtitle = s.permBatterySub,
+                    granted = permissions.batteryOptimizationIgnored,
+                    onClick = { PermissionHelper.requestIgnoreBatteryOptimizations(context) }
+                )
+                if (PermissionHelper.isXiaomiOrMiui()) {
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = { PermissionHelper.openMiuiAutostartSettings(context) },
+                        border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(s.miuiAutostartBtn, color = OpalColors.Amber, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            // Hardening & Anti-Bypass Settings
+            OpalCard {
+                Text(
+                    text = s.hardeningSection,
+                    color = OpalColors.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(10.dp))
+
+                ToggleRow(
+                    title = s.toggleAlwaysOnGuard,
+                    subtitle = s.toggleAlwaysOnGuardSub,
+                    checked = config.antiUninstallAlwaysOn,
+                    enabled = !strictLockNow,
+                    onCheckedChange = { next ->
+                        guardMutation { viewModel.updateProtectionConfig(config.copy(antiUninstallAlwaysOn = next)) }
+                    }
+                )
+                ToggleRow(
+                    title = s.toggleSettingsGuard,
+                    subtitle = s.toggleSettingsGuardSub,
+                    checked = config.blockSettingsDuringActiveRules,
+                    enabled = !strictLockNow,
+                    onCheckedChange = { next ->
+                        guardMutation { viewModel.updateProtectionConfig(config.copy(blockSettingsDuringActiveRules = next)) }
+                    }
+                )
+                ToggleRow(
+                    title = s.toggleClockGuard,
+                    subtitle = s.toggleClockGuardSub,
+                    checked = config.blockDateTimeTamper,
+                    enabled = !strictLockNow,
+                    onCheckedChange = { next ->
+                        guardMutation { viewModel.updateProtectionConfig(config.copy(blockDateTimeTamper = next)) }
+                    }
+                )
+                ToggleRow(
+                    title = s.toggleLiveNotif,
+                    subtitle = s.toggleLiveNotifSub,
+                    checked = config.showTimerNotification,
+                    enabled = true,
+                    onCheckedChange = { next ->
+                        viewModel.updateProtectionConfig(config.copy(showTimerNotification = next))
+                    }
+                )
+
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { guardMutation { showSetPinDialog = true } },
+                        enabled = !strictLockNow,
+                        border = BorderStroke(1.dp, OpalColors.CardBorder),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (config.pinCode.isNullOrBlank()) s.setPinBtn else s.changePinBtn)
+                    }
+                    if (!config.pinCode.isNullOrBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                guardMutation { viewModel.updateProtectionConfig(config.copy(pinCode = null)) }
+                            },
+                            enabled = !strictLockNow,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(s.removePinBtn, color = OpalColors.Crimson)
+                        }
+                    }
+                }
+
+                if (config.antiUninstallAlwaysOn && !strictLockNow) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            guardMutation { viewModel.repo.grantMaintenanceWindow(5) }
+                        },
+                        border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(s.maintenanceBtn, color = OpalColors.Amber, fontSize = 12.sp)
+                    }
                 }
             }
         }
@@ -258,12 +322,12 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
         AlertDialog(
             onDismissRequest = { showSetPinDialog = false },
             containerColor = OpalColors.Surface,
-            title = { Text("Set 4-6 Digit PIN", color = OpalColors.TextPrimary) },
+            title = { Text(s.setPinBtn, color = OpalColors.TextPrimary) },
             text = {
                 OutlinedTextField(
                     value = newPin,
                     onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) newPin = it },
-                    label = { Text("PIN Code") },
+                    label = { Text("4-6 Digits") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true
                 )
@@ -279,18 +343,18 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
                     enabled = newPin.length >= 4,
                     colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald)
                 ) {
-                    Text("Save PIN", color = Color(0xFF031914), fontWeight = FontWeight.Bold)
+                    Text(s.save, color = Color(0xFF031914), fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSetPinDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showSetPinDialog = false }) { Text(s.cancel) }
             }
         )
     }
 
     pendingPinAction?.let { action ->
         PinVerifyDialog(
-            title = "Enter PIN to Modify Protection",
+            title = "PIN",
             expectedPin = config.pinCode.orEmpty(),
             onDismiss = { pendingPinAction = null },
             onVerified = {
@@ -308,6 +372,7 @@ private fun PermissionRow(
     granted: Boolean,
     onClick: () -> Unit
 ) {
+    val s = LocalStrings.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -328,7 +393,7 @@ private fun PermissionRow(
         if (!granted) {
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = onClick) {
-                Text("Enable", fontSize = 12.sp)
+                Text(s.enableBtn, fontSize = 12.sp)
             }
         }
     }
