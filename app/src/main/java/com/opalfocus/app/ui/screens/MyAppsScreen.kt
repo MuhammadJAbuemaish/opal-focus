@@ -890,17 +890,16 @@ private fun AddAppOrWebsiteSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF0E100F),
-        dragHandle = null
+    com.opalfocus.app.ui.components.OpalSafeBottomSheet(
+        onBackPressed = {
+            if (domainInput.isNotBlank()) commitDomain()
+            onDismiss()
+        },
+        fillHeightFraction = 0.92f
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.92f)
-                .background(Brush.verticalGradient(OpalColors.SheetGlowGradient))
+                .fillMaxSize()
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -716,7 +717,58 @@ fun OpalAppPickerRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OpalSafeBottomSheet(
+    onBackPressed: () -> Unit,
+    fillHeightFraction: Float? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Dialog(
+        onDismissRequest = onBackPressed,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnClickOutside = false,
+            dismissOnBackPress = true
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.62f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = { /* Ignore accidental outside taps cleanly without hanging touches */ }
+                ),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Surface(
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = Color(0xFF0E100F),
+                shadowElevation = 24.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .let {
+                        if (fillHeightFraction != null) it.fillMaxHeight(fillHeightFraction)
+                        else it.heightIn(max = 760.dp)
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(OpalColors.SheetGlowGradient)),
+                    content = content
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun AppPickerDialog(
     title: String,
@@ -751,22 +803,13 @@ fun AppPickerDialog(
         )
     }
 
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { it != SheetValue.Hidden }
-    )
-
-    ModalBottomSheet(
-        onDismissRequest = { /* Deliberate: require X button or Save CTA to close */ },
-        sheetState = sheetState,
-        containerColor = Color(0xFF0E100F),
-        dragHandle = null
+    OpalSafeBottomSheet(
+        onBackPressed = onDismiss,
+        fillHeightFraction = 0.92f
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.92f)
-                .background(Brush.verticalGradient(OpalColors.SheetGlowGradient))
+                .fillMaxSize()
                 .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
             // Subtle Opal centered sheet handle

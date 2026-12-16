@@ -559,17 +559,13 @@ private fun OpalSessionRuleSheet(
     var showDiscardDialog by remember { mutableStateOf(false) }
     val hasChanges = packages.isNotEmpty() || name != "Focus Rule" || durationMinutes != 20 || hardMode
 
-    ModalBottomSheet(
-        onDismissRequest = { /* Only explicit Close/X button closes the sheet */ },
-        sheetState = rememberModalBottomSheetState(
-            skipPartiallyExpanded = true,
-            confirmValueChange = { it != SheetValue.Hidden }
-        ),
-        containerColor = Color(0xFF121413)
+    com.opalfocus.app.ui.components.OpalSafeBottomSheet(
+        onBackPressed = { if (hasChanges) showDiscardDialog = true else onDismiss() }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -779,13 +775,8 @@ private fun OpalLimitRuleSheet(
         days != (initialLimit?.daysOfWeek ?: setOf(1, 2, 3, 4, 5, 6, 7)) ||
         hardMode != ((initialLimit?.difficulty ?: DifficultyLevel.DEEP_FOCUS) == DifficultyLevel.DEEP_FOCUS)
 
-    ModalBottomSheet(
-        onDismissRequest = { /* Only explicit Close/X button closes the sheet */ },
-        sheetState = rememberModalBottomSheetState(
-            skipPartiallyExpanded = true,
-            confirmValueChange = { it != SheetValue.Hidden }
-        ),
-        containerColor = Color(0xFF121413)
+    com.opalfocus.app.ui.components.OpalSafeBottomSheet(
+        onBackPressed = { if (hasChanges) showDiscardDialog = true else onDismiss() }
     ) {
         Column(
             modifier = Modifier

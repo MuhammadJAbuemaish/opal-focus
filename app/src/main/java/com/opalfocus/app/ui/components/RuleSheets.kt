@@ -363,21 +363,13 @@ fun OpalEditRuleSheet(
         packages != initialRule.targetPackages ||
         hardMode != (initialRule.difficulty == DifficultyLevel.DEEP_FOCUS)
 
-    val sheetState = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { it != SheetValue.Hidden }
-    )
-    ModalBottomSheet(
-        onDismissRequest = { /* Deliberate: tapping outside empty space must NOT close rule editor */ },
-        sheetState = sheetState,
-        containerColor = Color(0xFF121413),
-        dragHandle = null
+    OpalSafeBottomSheet(
+        onBackPressed = { if (hasChanges) showDiscardDialog = true else onDismiss() }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .background(Brush.verticalGradient(OpalColors.SheetGlowGradient))
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
