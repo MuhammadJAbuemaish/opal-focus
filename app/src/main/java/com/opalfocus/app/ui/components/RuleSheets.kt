@@ -156,7 +156,11 @@ fun OpalRuleDetailSheet(
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = if (rule.blockMode == BlockMode.ALLOW_ONLY) s.allowOnlyMode else "Block",
+                    text = when {
+                        rule.blockMode == BlockMode.ALLOW_ONLY -> s.allowOnlyMode
+                        s.isArabic -> "حظر"
+                        else -> "Block"
+                    },
                     color = OpalColors.TextSecondary,
                     fontSize = 13.sp
                 )
@@ -203,7 +207,7 @@ fun OpalRuleDetailSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppIconCluster(packages = rule.targetPackages, maxVisible = 3)
                     Text(
-                        text = "${rule.targetPackages.size} apps",
+                        text = if (s.isArabic) "${rule.targetPackages.size} تطبيق" else "${rule.targetPackages.size} apps",
                         color = OpalColors.TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium
@@ -396,14 +400,22 @@ fun OpalEditRuleSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (blockMode == BlockMode.ALLOW_ONLY) s.allowOnlyMode else "Apps\nBlocked",
+                        text = when {
+                            blockMode == BlockMode.ALLOW_ONLY -> s.allowOnlyMode
+                            s.isArabic -> "التطبيقات\nالمحظورة"
+                            else -> "Apps\nBlocked"
+                        },
                         color = OpalColors.TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppIconCluster(packages = packages, maxVisible = 3)
-                        Text("${packages.size} apps", color = OpalColors.TextSecondary, fontSize = 13.sp)
+                        Text(
+                            text = if (s.isArabic) "${packages.size} تطبيق" else "${packages.size} apps",
+                            color = OpalColors.TextSecondary,
+                            fontSize = 13.sp
+                        )
                         Surface(shape = CircleShape, color = Color(0xFF262927), modifier = Modifier.size(32.dp)) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
