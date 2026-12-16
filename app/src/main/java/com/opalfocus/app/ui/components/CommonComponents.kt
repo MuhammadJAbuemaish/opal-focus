@@ -170,7 +170,17 @@ fun OpalCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
         border = BorderStroke(1.dp, rimBrush)
     ) {
-        Column(modifier = Modifier.padding(18.dp), content = content)
+        val boxModifier = if (containerColor == OpalColors.Surface) {
+            Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(OpalColors.CardSurfaceGradient))
+                .padding(18.dp)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .padding(18.dp)
+        }
+        Column(modifier = boxModifier, content = content)
     }
 }
 
@@ -328,12 +338,17 @@ fun AppCategoryBox(
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = OpalColors.Surface,
-            border = BorderStroke(1.dp, OpalColors.CardBorder),
+            shadowElevation = 8.dp,
+            border = BorderStroke(
+                1.dp,
+                Brush.verticalGradient(listOf(Color(0x2AFFFFFF), Color(0x0EFFFFFF)))
+            ),
             modifier = Modifier.size(126.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(Brush.verticalGradient(OpalColors.CardSurfaceGradient))
                     .padding(14.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {

@@ -37,6 +37,16 @@ object OpalColors {
     val TextPrimary = Color(0xFFFFFFFF)
     val TextSecondary = Color(0xFF9E9FA4)
     val TextMuted = Color(0xFF6B6D72)
+
+    // Signature Opal 3D iridescent & atmospheric gradients
+    val PearlGradientColors = listOf(
+        Color(0xFFC9F8D4),
+        Color(0xFFD5F9F0),
+        Color(0xFFD2ECFF),
+        Color(0xFFE7DAFF)
+    )
+    val CardSurfaceGradient = listOf(Color(0xFF191C1B), Color(0xFF101211))
+    val SheetGlowGradient = listOf(Color(0xFF212D25), Color(0xFF131614), Color(0xFF0A0C0B))
 }
 
 private val OpalDarkScheme = darkColorScheme(

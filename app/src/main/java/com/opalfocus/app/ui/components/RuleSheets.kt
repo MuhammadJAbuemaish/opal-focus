@@ -108,11 +108,7 @@ fun OpalRuleDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF1D2420), Color(0xFF121413), Color(0xFF0E100F))
-                    )
-                )
+                .background(Brush.verticalGradient(OpalColors.SheetGlowGradient))
                 .padding(horizontal = 22.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -335,11 +331,7 @@ fun OpalEditRuleSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF1C231F), Color(0xFF121413), Color(0xFF0E100F))
-                    )
-                )
+                .background(Brush.verticalGradient(OpalColors.SheetGlowGradient))
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -592,7 +584,7 @@ fun OpalEditRuleSheet(
                     .clip(CircleShape)
                     .background(
                         if (packages.isNotEmpty() && startMinOfDay != endMinOfDay) {
-                            Brush.horizontalGradient(listOf(Color(0xFFC5F8D8), Color(0xFFA7EAFF)))
+                            Brush.horizontalGradient(OpalColors.PearlGradientColors)
                         } else {
                             Brush.horizontalGradient(listOf(Color(0xFF333635), Color(0xFF333635)))
                         }

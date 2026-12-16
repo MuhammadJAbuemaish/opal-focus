@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -473,6 +474,7 @@ private fun CategoryGroupDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(Brush.verticalGradient(OpalColors.SheetGlowGradient))
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -601,25 +603,33 @@ private fun NeverAllowedHiddenBox(
     itemCount: Int,
     onClick: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF171315),
-        border = BorderStroke(1.dp, OpalColors.Crimson.copy(alpha = 0.35f)),
+    Column(
         modifier = Modifier
-            .width(154.dp)
-            .clickable(onClick = onClick)
+            .width(126.dp)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.Start
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = Color(0xFF171113),
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, OpalColors.Crimson.copy(alpha = 0.42f)),
+            modifier = Modifier.size(126.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0xFF231319), Color(0xFF120C0F)))
+                    )
+                    .padding(14.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF28191D)),
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF2C1820)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -633,26 +643,27 @@ private fun NeverAllowedHiddenBox(
                     imageVector = Icons.Default.Lock,
                     contentDescription = null,
                     tint = OpalColors.TextMuted,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier
+                        .size(16.dp)
+                        .align(Alignment.TopEnd)
                 )
             }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = if (isArabic) "ممنوع دائماً" else "Never allowed",
-                color = OpalColors.TextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = if (isArabic) "مخفي ($itemCount) • بصمة" else "Hidden • $itemCount items",
-                color = OpalColors.TextSecondary,
-                fontSize = 12.sp,
-                maxLines = 1
-            )
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = if (isArabic) "ممنوع دائماً" else "Never allowed",
+            color = OpalColors.TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = if (isArabic) "مخفي ($itemCount) • محمي" else "Hidden • $itemCount items",
+            color = OpalColors.TextMuted,
+            fontSize = 12.sp,
+            maxLines = 1
+        )
     }
 }
 
@@ -678,6 +689,7 @@ private fun NeverAllowedSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .background(Brush.verticalGradient(OpalColors.SheetGlowGradient))
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -887,10 +899,24 @@ private fun OpalRuleBoxCard(
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = if (isActiveNow) Color(0xFF17201C) else OpalColors.Surface,
-        border = BorderStroke(1.dp, if (isActiveNow) OpalColors.MintSage.copy(alpha = 0.4f) else OpalColors.CardBorder),
+        shadowElevation = 6.dp,
+        border = BorderStroke(
+            1.dp,
+            if (isActiveNow) OpalColors.MintSage.copy(alpha = 0.45f) else OpalColors.CardBorder
+        ),
         modifier = modifier.clickable(onClick = onClick)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        if (isActiveNow) listOf(Color(0xFF203026), Color(0xFF121714))
+                        else OpalColors.CardSurfaceGradient
+                    )
+                )
+                .padding(16.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Default.CalendarMonth,
