@@ -22,7 +22,7 @@ object SettingsGuard {
         "com.samsung.android.lool"
     )
 
-    private val SELF_IDENTIFIERS = listOf("opalfocus", "com.opalfocus.app")
+    private val SELF_IDENTIFIERS = listOf("opalfocus", "opal focus", "com.opalfocus.app")
 
     private val DANGEROUS_APP_ACTIONS = listOf(
         "uninstall",

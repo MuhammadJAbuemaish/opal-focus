@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">OpalFocus</string>
+    <string name="app_name">Opal Focus</string>
     <string name="accessibility_service_label">OpalFocus Blocking &amp; Protection Engine</string>
     <string name="accessibility_service_description">Event-driven app blocking and anti-uninstall guard. Monitors only window transitions (zero background polling) to block restricted apps and protect active Deep Focus sessions with minimal battery impact.</string>
     <string name="device_admin_label">OpalFocus Anti-Uninstall Guard</string>

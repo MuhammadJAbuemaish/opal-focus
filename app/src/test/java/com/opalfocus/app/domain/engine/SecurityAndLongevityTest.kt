@@ -63,7 +63,7 @@ class SecurityAndLongevityTest {
     fun `settings guard isolates protection strictly to Hard Mode or active shield without false blocks`() {
         val uninstallGuard = SettingsGuard.inspectTokens(
             packageName = "com.miui.securitycenter",
-            tokens = listOf("App info", "OpalFocus", "Uninstall"),
+            tokens = listOf("App info", "Opal Focus", "Uninstall"),
             protectUninstall = true,
             protectClock = true
         )
