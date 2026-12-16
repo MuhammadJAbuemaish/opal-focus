@@ -95,6 +95,7 @@ fun OpalRuleDetailSheet(
     val isActiveNow = rule.isEnabled && RuleEvaluator.hasAnyActiveRule(now, null, listOf(rule))
     val isHardMode = rule.difficulty == DifficultyLevel.DEEP_FOCUS
     var showBreathingUnblock by remember { mutableStateOf(false) }
+    var showEnableConfirm by remember { mutableStateOf(false) }
 
     val (statusPill, pillProgress) = RuleEvaluator.computeSchedulePillProgress(now, rule)
 
@@ -230,7 +231,9 @@ fun OpalRuleDetailSheet(
                 }
             } else {
                 OpalCapsuleButton(
-                    onClick = { onToggleEnabled(!rule.isEnabled) },
+                    onClick = {
+                        if (rule.isEnabled) onToggleEnabled(false) else showEnableConfirm = true
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -260,6 +263,47 @@ fun OpalRuleDetailSheet(
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    if (showEnableConfirm) {
+        AlertDialog(
+            onDismissRequest = { showEnableConfirm = false },
+            containerColor = OpalColors.Surface,
+            title = {
+                Text(
+                    text = if (s.isArabic) "تفعيل القاعدة؟" else "Enable rule?",
+                    color = OpalColors.TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (s.isArabic) {
+                        "سيتم تفعيل \"${rule.name}\" وحظر ${rule.targetPackages.size} تطبيق في الأوقات المحددة."
+                    } else {
+                        "Enable \"${rule.name}\" to block ${rule.targetPackages.size} apps during its schedule?"
+                    },
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = {
+                        showEnableConfirm = false
+                        onToggleEnabled(true)
+                    },
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Text(if (s.isArabic) "تفعيل" else "Enable", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEnableConfirm = false }) {
+                    Text(s.cancel, color = OpalColors.TextSecondary)
+                }
+            }
+        )
     }
 
     if (showBreathingUnblock) {
@@ -309,6 +353,8 @@ fun OpalEditRuleSheet(
     var showAppPicker by remember { mutableStateOf(false) }
     var pickingStartTime by remember { mutableStateOf<Boolean?>(null) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showResumeConfirm by remember { mutableStateOf(false) }
 
     val hasChanges = name != initialRule.name ||
         startMinOfDay != initialRule.startMinuteOfDay ||
@@ -641,7 +687,7 @@ fun OpalEditRuleSheet(
                         }
                     )
                     TextButton(
-                        onClick = onPauseOrDelete,
+                        onClick = { showDeleteConfirm = true },
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) {
                         Icon(Icons.Default.Delete, contentDescription = null, tint = OpalColors.TextMuted, modifier = Modifier.size(16.dp))
@@ -653,28 +699,13 @@ fun OpalEditRuleSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        TextButton(onClick = {
-                            isEnabled = true
-                            onSave(
-                                initialRule.copy(
-                                    name = name.ifBlank { "Custom Rule" },
-                                    blockMode = blockMode,
-                                    targetPackages = packages,
-                                    difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
-                                    startMinuteOfDay = startMinOfDay,
-                                    endMinuteOfDay = endMinOfDay,
-                                    daysOfWeek = days,
-                                    isEnabled = true,
-                                    snoozedUntilMillis = 0L
-                                )
-                            )
-                        }) {
+                        TextButton(onClick = { showResumeConfirm = true }) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(if (s.isArabic) "تشغيل القاعدة" else "Resume rule", color = OpalColors.MintSage, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
 
-                        TextButton(onClick = onPauseOrDelete) {
+                        TextButton(onClick = { showDeleteConfirm = true }) {
                             Icon(Icons.Default.Delete, contentDescription = null, tint = OpalColors.TextMuted, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(if (s.isArabic) "حذف" else "Delete", color = OpalColors.TextMuted, fontSize = 14.sp)
@@ -684,6 +715,95 @@ fun OpalEditRuleSheet(
             }
             Spacer(Modifier.height(10.dp))
         }
+    }
+
+    if (showDeleteConfirm && onPauseOrDelete != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = OpalColors.Surface,
+            title = {
+                Text(
+                    text = if (s.isArabic) "حذف القاعدة؟" else "Delete rule?",
+                    color = OpalColors.TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (s.isArabic) "هل أنت متأكد من حذف \"$name\" نهائياً؟" else "Are you sure you want to delete \"$name\"?",
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onPauseOrDelete()
+                    },
+                    containerColor = OpalColors.Crimson,
+                    contentColor = Color.White,
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Text(if (s.isArabic) "حذف" else "Delete", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text(s.cancel, color = OpalColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showResumeConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResumeConfirm = false },
+            containerColor = OpalColors.Surface,
+            title = {
+                Text(
+                    text = if (s.isArabic) "تفعيل القاعدة؟" else "Enable rule?",
+                    color = OpalColors.TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (s.isArabic) "سيتم تشغيل قاعدة \"$name\" وتفعيل الحظر وفق الجدول." else "Turn \"$name\" on now and enforce its schedule?",
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = {
+                        showResumeConfirm = false
+                        isEnabled = true
+                        onSave(
+                            initialRule.copy(
+                                name = name.ifBlank { "Custom Rule" },
+                                blockMode = blockMode,
+                                targetPackages = packages,
+                                difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
+                                startMinuteOfDay = startMinOfDay,
+                                endMinuteOfDay = endMinOfDay,
+                                daysOfWeek = days,
+                                isEnabled = true,
+                                snoozedUntilMillis = 0L
+                            )
+                        )
+                    },
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Text(if (s.isArabic) "تفعيل" else "Enable", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResumeConfirm = false }) {
+                    Text(s.cancel, color = OpalColors.TextSecondary)
+                }
+            }
+        )
     }
 
     if (editingTitle) {

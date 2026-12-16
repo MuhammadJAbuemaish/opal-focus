@@ -20,6 +20,8 @@ class FocusTimerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            runCatching { startForeground(NOTIFICATION_ID, buildFallbackNotification()) }
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -27,13 +29,22 @@ class FocusTimerService : Service() {
         val app = applicationContext as OpalFocusApp
         val session = app.repository.activeSession.value
         if (session == null || !session.isActive || session.endTimeMillis <= System.currentTimeMillis()) {
+            runCatching { startForeground(NOTIFICATION_ID, buildFallbackNotification()) }
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification(session))
+        runCatching { startForeground(NOTIFICATION_ID, buildNotification(session)) }
         return START_STICKY
     }
+
+    private fun buildFallbackNotification(): Notification =
+        NotificationCompat.Builder(this, OpalFocusApp.FOCUS_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setContentTitle("Opal Focus")
+            .setSilent(true)
+            .build()
 
     private fun buildNotification(session: FocusSession): Notification {
         val openAppIntent = PendingIntent.getActivity(
@@ -66,11 +77,11 @@ class FocusTimerService : Service() {
         fun start(context: Context, session: FocusSession) {
             if (!session.isActive) return
             val intent = Intent(context, FocusTimerService::class.java)
-            context.startForegroundService(intent)
+            runCatching { context.startForegroundService(intent) }
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, FocusTimerService::class.java))
+            runCatching { context.stopService(Intent(context, FocusTimerService::class.java)) }
         }
     }
 }

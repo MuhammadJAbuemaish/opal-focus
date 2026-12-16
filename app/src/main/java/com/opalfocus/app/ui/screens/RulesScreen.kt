@@ -1046,21 +1046,63 @@ private fun OpalLimitRuleSheet(
             )
 
             if (initialLimit != null && onDelete != null) {
+                var showLimitDeleteConfirm by remember { mutableStateOf(false) }
+                var showLimitEnableConfirm by remember { mutableStateOf(false) }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     TextButton(onClick = {
-                        isEnabled = !isEnabled
-                        onSave(initialLimit.copy(isEnabled = isEnabled))
+                        if (isEnabled) {
+                            isEnabled = false
+                            onSave(initialLimit.copy(isEnabled = false))
+                        } else {
+                            showLimitEnableConfirm = true
+                        }
                     }) {
                         Text(
                             text = if (isEnabled) (if (s.isArabic) "إيقاف القاعدة" else "Pause rule") else (if (s.isArabic) "تشغيل القاعدة" else "Resume rule"),
                             color = OpalColors.Amber
                         )
                     }
-                    TextButton(onClick = onDelete) {
+                    TextButton(onClick = { showLimitDeleteConfirm = true }) {
                         Icon(Icons.Default.Delete, contentDescription = null, tint = OpalColors.Crimson, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(if (s.isArabic) "حذف القاعدة" else "Delete rule", color = OpalColors.Crimson)
                     }
+                }
+                if (showLimitDeleteConfirm) {
+                    AlertDialog(
+                        onDismissRequest = { showLimitDeleteConfirm = false },
+                        containerColor = OpalColors.Surface,
+                        title = { Text(if (s.isArabic) "حذف الحد اليومي؟" else "Delete daily limit?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
+                        text = { Text(if (s.isArabic) "هل أنت متأكد من حذف \"$name\"؟" else "Are you sure you want to delete \"$name\"?", color = OpalColors.TextSecondary, fontSize = 13.sp) },
+                        confirmButton = {
+                            OpalCapsuleButton(
+                                onClick = { showLimitDeleteConfirm = false; onDelete() },
+                                containerColor = OpalColors.Crimson,
+                                contentColor = Color.White,
+                                modifier = Modifier.height(40.dp)
+                            ) { Text(if (s.isArabic) "حذف" else "Delete", fontWeight = FontWeight.Bold) }
+                        },
+                        dismissButton = { TextButton(onClick = { showLimitDeleteConfirm = false }) { Text(s.cancel) } }
+                    )
+                }
+                if (showLimitEnableConfirm) {
+                    AlertDialog(
+                        onDismissRequest = { showLimitEnableConfirm = false },
+                        containerColor = OpalColors.Surface,
+                        title = { Text(if (s.isArabic) "تفعيل الحد اليومي؟" else "Enable daily limit?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
+                        text = { Text(if (s.isArabic) "سيتم تفعيل \"$name\" ومراقبة الحد اليومي فوراً." else "Turn \"$name\" on now?", color = OpalColors.TextSecondary, fontSize = 13.sp) },
+                        confirmButton = {
+                            OpalCapsuleButton(
+                                onClick = {
+                                    showLimitEnableConfirm = false
+                                    isEnabled = true
+                                    onSave(initialLimit.copy(isEnabled = true))
+                                },
+                                modifier = Modifier.height(40.dp)
+                            ) { Text(if (s.isArabic) "تفعيل" else "Enable", fontWeight = FontWeight.Bold) }
+                        },
+                        dismissButton = { TextButton(onClick = { showLimitEnableConfirm = false }) { Text(s.cancel) } }
+                    )
                 }
             }
             Spacer(Modifier.height(10.dp))
