@@ -240,4 +240,47 @@ class SecurityAndLongevityTest {
         assertTrue(PinSecurity.verifyPin("1234", "1234"))
         assertFalse(PinSecurity.verifyPin("9999", "1234"))
     }
+
+    @Test
+    fun `neverAllowed blocks 24_7 and alwaysAllowed protects essential apps during strict Allow-Only`() {
+        val strictSession = FocusSession(
+            id = "strict_allow",
+            name = "Deep Study",
+            blockMode = BlockMode.ALLOW_ONLY,
+            targetPackages = setOf("com.android.calculator2"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startTimeMillis = 1_700_000_000_000L,
+            endTimeMillis = 1_700_100_000_000L,
+            isActive = true
+        )
+        // Always Allowed keeps WhatsApp permitted during Allow-Only
+        val whatsappDecision = RuleEvaluator.evaluatePackage(
+            packageName = "com.whatsapp",
+            nowMillis = 1_700_050_000_000L,
+            activeSession = strictSession,
+            schedules = emptyList(),
+            appLimits = emptyList(),
+            usageMinutesProvider = { 0 },
+            openCountProvider = { 0 },
+            exemptPackages = emptySet(),
+            neverAllowedPackages = setOf("com.instagram.android"),
+            alwaysAllowedPackages = setOf("com.whatsapp")
+        )
+        assertEquals(BlockDecision.Allowed, whatsappDecision)
+
+        // Never Allowed blocks even when no session or schedule is active
+        val neverAllowedDecision = RuleEvaluator.evaluatePackage(
+            packageName = "com.instagram.android",
+            nowMillis = 1_700_200_000_000L,
+            activeSession = null,
+            schedules = emptyList(),
+            appLimits = emptyList(),
+            usageMinutesProvider = { 0 },
+            openCountProvider = { 0 },
+            exemptPackages = emptySet(),
+            neverAllowedPackages = setOf("com.instagram.android"),
+            alwaysAllowedPackages = setOf("com.whatsapp", "com.instagram.android")
+        )
+        assertTrue(neverAllowedDecision is BlockDecision.Blocked)
+    }
 }

@@ -95,9 +95,14 @@ class FocusAccessibilityService : AccessibilityService() {
         val eventType = event.eventType
         val isWindowState = eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         val isWindowsChanged = eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
-        val rawPkg = event.packageName?.toString()?.takeIf { it.isNotBlank() }
-            ?: if (isWindowsChanged) rootInActiveWindow?.packageName?.toString()?.takeIf { it.isNotBlank() } else null
-            ?: return
+        val activeRoot = rootInActiveWindow
+        val rawPkg = if (isWindowsChanged) {
+            activeRoot?.packageName?.toString()?.takeIf { it.isNotBlank() }
+                ?: event.packageName?.toString()?.takeIf { it.isNotBlank() }
+        } else {
+            event.packageName?.toString()?.takeIf { it.isNotBlank() }
+                ?: activeRoot?.packageName?.toString()?.takeIf { it.isNotBlank() }
+        } ?: return
 
         val isBrowserContent = eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
             rawPkg in WebBlocker.BROWSER_PACKAGES
@@ -118,20 +123,25 @@ class FocusAccessibilityService : AccessibilityService() {
         val now = System.currentTimeMillis()
         val config = repo.protectionConfig.value
 
-        // 0. Browser URL Blocker (Adult sites & custom blocked domains from "Never allowed")
+        // 0. Browser URL Blocker (Explicit sites & custom blocked domains from "Never allowed")
         if (rawPkg in WebBlocker.BROWSER_PACKAGES &&
             (config.blockAdultWebsites || config.blockedDomains.isNotEmpty())
         ) {
-            if (isWindowState || isWindowsChanged || (now - lastBrowserCheckTimestamp) >= 650L) {
+            if (isWindowState || isWindowsChanged || (now - lastBrowserCheckTimestamp) >= 150L) {
                 lastBrowserCheckTimestamp = now
-                val urlText = WebBlocker.extractUrlBarText(rootInActiveWindow)
-                val matched = WebBlocker.matchBlockedUrl(
-                    urlText = urlText,
-                    blockAdultWebsites = config.blockAdultWebsites,
+                val signals = WebBlocker.extractBrowserSignals(
+                    eventSource = event.source,
+                    rootNode = activeRoot,
+                    windows = windows
+                )
+                val eventTextCandidate = event.text.joinToString(" ") { it?.toString().orEmpty() }.trim()
+                val allCandidates = if (eventTextCandidate.isNotBlank()) signals + eventTextCandidate else signals
+                val matched = WebBlocker.findBlockedMatch(
+                    candidates = allCandidates,
+                    blockExplicitSites = config.blockAdultWebsites,
                     customBlockedDomains = config.blockedDomains
                 )
                 if (matched != null) {
-                    performGlobalAction(GLOBAL_ACTION_HOME)
                     triggerBlockScreen(
                         decision = BlockDecision.Blocked(
                             reasonTitle = "Website Blocked",
@@ -143,6 +153,7 @@ class FocusAccessibilityService : AccessibilityService() {
                         ),
                         recordAttempt = true
                     )
+                    handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 90L)
                     return
                 }
             }
@@ -155,7 +166,7 @@ class FocusAccessibilityService : AccessibilityService() {
             rawPackage = rawPkg,
             className = event.className?.toString(),
             nowMillis = now,
-            rootNode = rootInActiveWindow
+            rootNode = activeRoot
         )
 
         // If our overlay is already up for this exact app, skip teardown/rebuild to prevent flicker
@@ -231,6 +242,11 @@ class FocusAccessibilityService : AccessibilityService() {
             repo.usageHelper.invalidateCache()
         }
 
+        val alwaysAllowedPkgs = repo.appGroups.value
+            .firstOrNull { it.id == "group_always_allowed" }
+            ?.packages
+            .orEmpty()
+
         val decision = RuleEvaluator.evaluatePackage(
             packageName = pkg,
             nowMillis = now,
@@ -243,7 +259,9 @@ class FocusAccessibilityService : AccessibilityService() {
             openCountProvider = { target ->
                 if (needsUsageCheck) repo.usageHelper.getTodayOpenCount(target) else 0
             },
-            exemptPackages = cachedExemptPackages
+            exemptPackages = cachedExemptPackages,
+            neverAllowedPackages = config.neverAllowedPackages,
+            alwaysAllowedPackages = alwaysAllowedPkgs
         )
 
         when (decision) {

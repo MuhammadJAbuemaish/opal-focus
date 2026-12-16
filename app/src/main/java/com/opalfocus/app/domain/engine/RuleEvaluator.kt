@@ -95,9 +95,26 @@ object RuleEvaluator {
         appLimits: List<AppLimitRule>,
         usageMinutesProvider: (String) -> Int,
         openCountProvider: (String) -> Int,
-        exemptPackages: Set<String>
+        exemptPackages: Set<String>,
+        neverAllowedPackages: Set<String> = emptySet(),
+        alwaysAllowedPackages: Set<String> = emptySet()
     ): BlockDecision {
         if (packageName in CORE_SAFETY_EXEMPT || packageName in exemptPackages) {
+            return BlockDecision.Allowed
+        }
+
+        if (packageName in neverAllowedPackages) {
+            return BlockDecision.Blocked(
+                reasonTitle = "Never Allowed",
+                reasonSubtitle = "This app is permanently locked in your Never Allowed list.",
+                ruleName = "Never Allowed",
+                difficulty = DifficultyLevel.DEEP_FOCUS,
+                unlockAtMillis = 0L,
+                targetPackage = packageName
+            )
+        }
+
+        if (packageName in alwaysAllowedPackages) {
             return BlockDecision.Allowed
         }
 

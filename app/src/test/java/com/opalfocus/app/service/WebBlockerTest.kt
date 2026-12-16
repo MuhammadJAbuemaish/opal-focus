@@ -68,4 +68,19 @@ class WebBlockerTest {
             )
         )
     }
+
+    @Test
+    fun `matches google search queries and Arabic haram queries when filtering is active`() {
+        val googleQuery = "https://www.google.com/search?q=facebook.com"
+        assertEquals(
+            "facebook.com",
+            WebBlocker.matchBlockedUrl(googleQuery, blockAdultWebsites = false, customBlockedDomains = setOf("www.facebook.com"))
+        )
+
+        val arabicQuery = "افلام سكس"
+        assertEquals(
+            "افلام سكس",
+            WebBlocker.matchBlockedUrl(arabicQuery, blockAdultWebsites = true, customBlockedDomains = emptySet())
+        )
+    }
 }

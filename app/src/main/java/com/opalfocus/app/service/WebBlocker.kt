@@ -1,10 +1,12 @@
 package com.opalfocus.app.service
 
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 
 /**
- * Lightweight browser URL-bar inspector for Opal's "Never allowed" adult website & custom domain blocking.
- * Only runs when the foreground app is a known browser AND domain/adult filtering is enabled.
+ * High-speed, BFS-based browser & search inspector for Opal's "Never allowed" website protection.
+ * Uses Breadth-First Search across the active window, interactive windows, and event source so
+ * Chrome/MIUI omnibox URLs and search queries are inspected immediately before deep page DOM nodes.
  */
 object WebBlocker {
 
@@ -17,59 +19,147 @@ object WebBlocker {
         "com.microsoft.emmx",
         "com.opera.browser",
         "com.opera.mini.native",
+        "com.opera.gx",
         "org.mozilla.firefox",
+        "org.mozilla.fenix",
         "com.mi.globalbrowser",
-        "com.duckduckgo.mobile.android"
+        "com.xiaomi.browser",
+        "com.android.browser",
+        "com.duckduckgo.mobile.android",
+        "com.kiwibrowser.browser",
+        "com.vivaldi.browser",
+        "com.UCMobile.intl",
+        "com.uc.browser.en",
+        "com.google.android.googlequicksearchbox"
     )
 
     private val URL_VIEW_IDS = listOf(
         "url_bar",
         "location_bar_edit_text",
         "url_field",
+        "url_edit",
+        "url_input",
+        "address_bar",
+        "title_bar",
         "mozac_browser_toolbar_url_view",
         "search_box_text",
-        "omnibox_text"
+        "search_src_text",
+        "search_plate",
+        "omnibox_text",
+        "line_1"
     )
 
-    private val ADULT_DOMAIN_MARKERS = listOf(
+    private val EXPLICIT_MARKERS = listOf(
         "pornhub",
         "xvideos",
         "xnxx",
         "xhamster",
         "redtube",
         "youporn",
-        "onlyfans.com",
+        "onlyfans",
         "chaturbate",
         "bongacams",
         "spankbang",
         "rule34",
         "nhentai",
-        "eporner"
+        "eporner",
+        "youjizz",
+        "tnaflix",
+        "xtube",
+        "tube8",
+        "beeg",
+        "brazzers",
+        "bangbros",
+        "stripchat",
+        "cam4",
+        "livejasmin",
+        "myfreecams",
+        "fansly",
+        "hqporner",
+        "txxx",
+        "hentai",
+        "porn",
+        "xxx",
+        "nsfw",
+        "سكس",
+        "افلام سكس",
+        "مواقع سكس",
+        "نيك",
+        "بورن",
+        "اباحية",
+        "اباحيه"
     )
 
-    fun extractUrlBarText(rootNode: AccessibilityNodeInfo?): String? {
-        if (rootNode == null) return null
-        val stack = ArrayDeque<AccessibilityNodeInfo>()
-        stack.addLast(rootNode)
-        var visited = 0
-        while (stack.isNotEmpty() && visited < 70) {
-            val node = stack.removeLast()
-            visited++
-            val viewId = node.viewIdResourceName?.lowercase().orEmpty()
-            if (URL_VIEW_IDS.any { it in viewId }) {
-                val text = node.text?.toString()?.trim()
-                if (!text.isNullOrBlank()) return text
+    /**
+     * Collects candidate URL / search strings from Accessibility nodes using BFS
+     * so top toolbars and address bars are inspected first.
+     */
+    fun extractBrowserSignals(
+        eventSource: AccessibilityNodeInfo?,
+        rootNode: AccessibilityNodeInfo?,
+        windows: List<AccessibilityWindowInfo> = emptyList()
+    ): List<String> {
+        val signals = LinkedHashSet<String>()
+
+        fun scanTreeBfs(start: AccessibilityNodeInfo?, maxNodes: Int) {
+            if (start == null) return
+            val queue = ArrayDeque<AccessibilityNodeInfo>()
+            queue.addLast(start)
+            var visited = 0
+            while (queue.isNotEmpty() && visited < maxNodes) {
+                val node = queue.removeFirst()
+                visited++
+                val viewId = node.viewIdResourceName?.lowercase().orEmpty()
+                val cls = node.className?.toString()?.lowercase().orEmpty()
+                val txt = node.text?.toString()?.trim().orEmpty()
+                val desc = node.contentDescription?.toString()?.trim().orEmpty()
+
+                val isUrlNode = URL_VIEW_IDS.any { it in viewId } ||
+                    "edittext" in cls ||
+                    "webview" in cls
+                if (isUrlNode || "." in txt || "http" in txt.lowercase()) {
+                    if (txt.isNotBlank()) signals.add(txt)
+                }
+                if ("webview" in cls && desc.isNotBlank()) {
+                    signals.add(desc)
+                }
+                for (i in 0 until node.childCount) {
+                    node.getChild(i)?.let(queue::addLast)
+                }
             }
-            for (i in 0 until node.childCount) {
-                node.getChild(i)?.let(stack::addLast)
+        }
+
+        scanTreeBfs(eventSource, 45)
+        scanTreeBfs(rootNode, 240)
+        if (signals.isEmpty() && windows.isNotEmpty()) {
+            for (win in windows.take(5)) {
+                val pkg = win.root?.packageName?.toString().orEmpty()
+                if (pkg in BROWSER_PACKAGES) {
+                    scanTreeBfs(win.root, 120)
+                }
             }
+        }
+        return signals.toList()
+    }
+
+    fun extractUrlBarText(rootNode: AccessibilityNodeInfo?): String? =
+        extractBrowserSignals(null, rootNode).firstOrNull()
+
+    fun findBlockedMatch(
+        candidates: List<String>,
+        blockExplicitSites: Boolean,
+        customBlockedDomains: Set<String>
+    ): String? {
+        for (text in candidates) {
+            val hit = matchBlockedUrl(text, blockExplicitSites, customBlockedDomains)
+            if (hit != null) return hit
         }
         return null
     }
 
     /**
      * Pure evaluator suitable for unit testing.
-     * Validates host/domain boundaries so e.g. blocking "x.com" never false-positives on "mybox.company".
+     * Validates host/word boundaries so e.g. blocking "x.com" never false-positives on "mybox.company".
      */
     fun matchBlockedUrl(
         urlText: String?,
@@ -81,7 +171,7 @@ object WebBlocker {
         if (lower.length > 2048) return null
 
         if (blockAdultWebsites) {
-            val hit = ADULT_DOMAIN_MARKERS.firstOrNull { marker ->
+            val hit = EXPLICIT_MARKERS.firstOrNull { marker ->
                 containsHostOrWordBoundary(lower, marker)
             }
             if (hit != null) return hit
@@ -123,5 +213,6 @@ object WebBlocker {
     }
 
     private fun isDomainChar(c: Char): Boolean =
-        (c in 'a'..'z') || (c in '0'..'9') || c == '-'
+        c.isLetterOrDigit() || c == '-'
 }
+

@@ -31,8 +31,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,7 +66,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opalfocus.app.domain.engine.RuleEvaluator
 import com.opalfocus.app.domain.model.AppGroup
+import com.opalfocus.app.domain.model.AppLimitRule
 import com.opalfocus.app.domain.model.BlockMode
+import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.ProtectionConfig
 import com.opalfocus.app.domain.model.ScheduleRule
 import com.opalfocus.app.ui.OpalViewModel
@@ -78,6 +82,7 @@ import com.opalfocus.app.ui.components.OpalEditRuleSheet
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.OpalProgressCountdownPill
 import com.opalfocus.app.ui.components.OpalRuleDetailSheet
+import com.opalfocus.app.ui.components.PinVerifyDialog
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import kotlinx.coroutines.delay
@@ -102,10 +107,21 @@ fun MyAppsScreen(
     val installedApps by viewModel.installedApps.collectAsState()
     val protectionConfig by viewModel.protectionConfig.collectAsState()
 
+    var detailGroup by remember { mutableStateOf<AppGroup?>(null) }
     var editingGroup by remember { mutableStateOf<AppGroup?>(null) }
     var inspectingRule by remember { mutableStateOf<ScheduleRule?>(null) }
     var editingRule by remember { mutableStateOf<ScheduleRule?>(null) }
+    var showDailyLimitsSheet by remember { mutableStateOf(false) }
     var showNeverAllowedSheet by remember { mutableStateOf(false) }
+    var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun runGuarded(action: () -> Unit) {
+        if (!protectionConfig.pinCode.isNullOrBlank()) {
+            pendingPinAction = action
+        } else {
+            action()
+        }
+    }
 
     val biometricLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -122,10 +138,10 @@ fun MyAppsScreen(
             if (s.isArabic) "التحقق لفتح الممنوع دائماً" else "Unlock Never allowed",
             if (s.isArabic) "استخدم البصمة أو رمز قفل الهاتف للمتابعة" else "Verify fingerprint or screen lock to manage permanently blocked apps & websites"
         )
-        if (authIntent != null) {
-            biometricLauncher.launch(authIntent)
-        } else {
-            showNeverAllowedSheet = true
+        when {
+            !protectionConfig.pinCode.isNullOrBlank() -> runGuarded { showNeverAllowedSheet = true }
+            authIntent != null -> biometricLauncher.launch(authIntent)
+            else -> showNeverAllowedSheet = true
         }
     }
 
@@ -269,7 +285,7 @@ fun MyAppsScreen(
                             title = s.distractingTitle,
                             subtitle = s.itemsCount(distractingGroup.packages.size),
                             packages = distractingGroup.packages,
-                            onClick = { editingGroup = distractingGroup }
+                            onClick = { detailGroup = distractingGroup }
                         )
                     }
 
@@ -277,7 +293,7 @@ fun MyAppsScreen(
                         title = s.alwaysAllowedTitle,
                         subtitle = s.itemsCount(allowedGroup.packages.size),
                         packages = allowedGroup.packages,
-                        onClick = { editingGroup = allowedGroup }
+                        onClick = { detailGroup = allowedGroup }
                     )
 
                     if (videoGroup != null) {
@@ -285,7 +301,7 @@ fun MyAppsScreen(
                             title = videoGroup.name,
                             subtitle = s.itemsCount(videoGroup.packages.size),
                             packages = videoGroup.packages,
-                            onClick = { editingGroup = videoGroup }
+                            onClick = { detailGroup = videoGroup }
                         )
                     }
 
@@ -293,7 +309,7 @@ fun MyAppsScreen(
                         title = s.dailyLimitsTitle,
                         subtitle = s.itemsCount(appLimits.size),
                         packages = appLimits.flatMap { it.targetPackages }.toSet(),
-                        onClick = onOpenAllRules
+                        onClick = { showDailyLimitsSheet = true }
                     )
 
                     NeverAllowedHiddenBox(
@@ -308,6 +324,30 @@ fun MyAppsScreen(
         }
     }
 
+    detailGroup?.let { group ->
+        CategoryGroupDetailSheet(
+            group = group,
+            isArabic = s.isArabic,
+            onDismiss = { detailGroup = null },
+            onEditApps = {
+                detailGroup = null
+                editingGroup = group
+            },
+            onBlockNow = if (group.id != "group_always_allowed" && group.packages.isNotEmpty()) {
+                {
+                    detailGroup = null
+                    viewModel.startSession(
+                        name = group.name,
+                        durationMinutes = 30,
+                        blockMode = BlockMode.BLOCK_LIST,
+                        packages = group.packages,
+                        difficulty = DifficultyLevel.NORMAL
+                    )
+                }
+            } else null
+        )
+    }
+
     editingGroup?.let { group ->
         AppPickerDialog(
             title = group.name,
@@ -316,7 +356,7 @@ fun MyAppsScreen(
             initialSelected = group.packages,
             onDismiss = { editingGroup = null },
             onConfirm = { newPkgs ->
-                viewModel.saveAppGroup(group.copy(packages = newPkgs))
+                runGuarded { viewModel.saveAppGroup(group.copy(packages = newPkgs)) }
                 editingGroup = null
             }
         )
@@ -327,11 +367,11 @@ fun MyAppsScreen(
             rule = rule,
             onDismiss = { inspectingRule = null },
             onToggleEnabled = { enabled ->
-                viewModel.toggleSchedule(rule.id, enabled)
+                runGuarded { viewModel.toggleSchedule(rule.id, enabled) }
                 inspectingRule = null
             },
             onSnoozeMinutes = { mins ->
-                viewModel.repo.snoozeSchedule(rule.name, mins)
+                runGuarded { viewModel.repo.snoozeSchedule(rule.name, mins) }
                 inspectingRule = null
             },
             onEditClick = {
@@ -349,12 +389,25 @@ fun MyAppsScreen(
             appGroups = appGroups,
             onDismiss = { editingRule = null },
             onSave = { updated ->
-                viewModel.saveSchedule(updated)
+                runGuarded { viewModel.saveSchedule(updated) }
                 editingRule = null
             },
             onPauseOrDelete = {
-                viewModel.deleteSchedule(rule.id)
+                runGuarded { viewModel.deleteSchedule(rule.id) }
                 editingRule = null
+            }
+        )
+    }
+
+    if (showDailyLimitsSheet) {
+        DailyLimitsQuickSheet(
+            limits = appLimits,
+            isArabic = s.isArabic,
+            onDismiss = { showDailyLimitsSheet = false },
+            onToggleLimit = { id, enabled -> runGuarded { viewModel.toggleAppLimit(id, enabled) } },
+            onOpenRulesManager = {
+                showDailyLimitsSheet = false
+                onOpenAllRules()
             }
         )
     }
@@ -370,6 +423,175 @@ fun MyAppsScreen(
                 viewModel.updateProtectionConfig(updated)
             }
         )
+    }
+
+    pendingPinAction?.let { action ->
+        PinVerifyDialog(
+            title = if (s.isArabic) "تأكيد رمز PIN" else "Verify PIN",
+            expectedPin = protectionConfig.pinCode.orEmpty(),
+            onDismiss = { pendingPinAction = null },
+            onVerified = {
+                pendingPinAction = null
+                action()
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryGroupDetailSheet(
+    group: AppGroup,
+    isArabic: Boolean,
+    onDismiss: () -> Unit,
+    onEditApps: () -> Unit,
+    onBlockNow: (() -> Unit)?
+) {
+    val isAlwaysAllowed = group.id == "group_always_allowed"
+    val description = when {
+        isAlwaysAllowed -> if (isArabic) {
+            "التطبيقات الموجودة في هذا الصندوق مسموحة دائماً ولا تُحظر أثناء جلسات التركيز أو الجداول الزمنية (باستثناء الممنوع دائماً)."
+        } else {
+            "Apps in this box stay allowed 24/7 even during active Focus Sessions or Schedules (except apps in Never allowed)."
+        }
+        group.id == "group_social" -> if (isArabic) {
+            "قائمة المشتتات الافتراضية — تُختار تلقائياً عند بدء المؤقت أو إنشاء قاعدة جديدة، ويمكنك حظرها فوراً من هنا."
+        } else {
+            "Your default distracting box — auto-selected when starting Timer or new Focus Rules, or lock them now with one tap."
+        }
+        else -> if (isArabic) {
+            "مجموعة سريعة لتطبيقات الفيديو والبث — يمكنك تعديلها أو حظرها فوراً لمدة 30 دقيقة."
+        } else {
+            "Quick bundle for video & streaming apps — customize this box or start a 30-minute lock immediately."
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF121413)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(group.name, color = OpalColors.TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (isArabic) "${group.packages.size} تطبيق في الصندوق" else "${group.packages.size} apps in this box",
+                        color = OpalColors.MintSage,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                AppIconCluster(packages = group.packages, maxVisible = 3)
+            }
+            Text(description, color = OpalColors.TextSecondary, fontSize = 13.sp)
+
+            if (onBlockNow != null) {
+                OpalCapsuleButton(onClick = onBlockNow, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isArabic) "حظر المجموعة الآن (30 دقيقة)" else "Block box now (30m)", fontWeight = FontWeight.Bold)
+                }
+            }
+            OpalOutlinedCapsuleButton(onClick = onEditApps, modifier = Modifier.fillMaxWidth()) {
+                Text(if (isArabic) "إدارة وتعديل التطبيقات" else "Edit apps in box", fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DailyLimitsQuickSheet(
+    limits: List<AppLimitRule>,
+    isArabic: Boolean,
+    onDismiss: () -> Unit,
+    onToggleLimit: (String, Boolean) -> Unit,
+    onOpenRulesManager: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Color(0xFF121413)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.HourglassTop, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(22.dp))
+                Text(
+                    text = if (isArabic) "الحدود اليومية (الوقت وعدد الفتح)" else "Daily Limits",
+                    color = OpalColors.TextPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = if (isArabic) "يتم حظر التطبيق تلقائياً بمجرد استهلاك المدة المسموحة أو عدد مرات الفتح اليومية." else "Apps lock automatically once daily allowed time or open limit is reached.",
+                color = OpalColors.TextSecondary,
+                fontSize = 13.sp
+            )
+            if (limits.isEmpty()) {
+                Text(
+                    text = if (isArabic) "لا توجد حدود يومية مضافة بعد." else "No daily limits added yet.",
+                    color = OpalColors.TextMuted,
+                    fontSize = 13.sp
+                )
+            } else {
+                limits.forEach { rule ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = OpalColors.SurfaceElevated,
+                        border = BorderStroke(1.dp, OpalColors.CardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(rule.name, color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                val summary = buildString {
+                                    if (rule.dailyTimeLimitMinutes > 0) {
+                                        append(RuleEvaluator.formatDurationLabel(rule.dailyTimeLimitMinutes, isArabic))
+                                    }
+                                    if (rule.dailyOpenLimit > 0) {
+                                        if (isNotEmpty()) append(" • ")
+                                        append(if (isArabic) "${rule.dailyOpenLimit} فتحات" else "${rule.dailyOpenLimit} opens")
+                                    }
+                                }
+                                Text(summary, color = OpalColors.TextSecondary, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = rule.isEnabled,
+                                onCheckedChange = { onToggleLimit(rule.id, it) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.Black,
+                                    checkedTrackColor = OpalColors.MintSage
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            OpalCapsuleButton(onClick = onOpenRulesManager, modifier = Modifier.fillMaxWidth()) {
+                Text(if (isArabic) "إدارة أو إضافة حد يومي" else "Manage / Add Daily Limit", fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(10.dp))
+        }
     }
 }
 
@@ -489,7 +711,7 @@ private fun NeverAllowedSheet(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Default.Language, contentDescription = null, tint = OpalColors.Crimson, modifier = Modifier.size(18.dp))
                             Text(
-                                text = if (isArabic) "حجب المواقع الإباحية" else "Block adult websites",
+                                text = if (isArabic) "حجب مواقع حرام" else "Block explicit websites",
                                 color = OpalColors.TextPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -497,7 +719,7 @@ private fun NeverAllowedSheet(
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (isArabic) "حظر تلقائي فوري في جميع المتصفحات" else "Instant browser-level adult content protection",
+                            text = if (isArabic) "حظر تلقائي للمواقع والبحث المخالف في المتصفحات" else "Instant browser-level explicit content protection",
                             color = OpalColors.TextSecondary,
                             fontSize = 12.sp
                         )
@@ -529,6 +751,13 @@ private fun NeverAllowedSheet(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
+                    val commitDomainInput = {
+                        val clean = com.opalfocus.app.service.WebBlocker.sanitizeDomain(domainInput)
+                        if (clean != null && clean.contains(".")) {
+                            onSaveConfig(config.copy(blockedDomains = config.blockedDomains + clean))
+                            domainInput = ""
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -538,6 +767,12 @@ private fun NeverAllowedSheet(
                             value = domainInput,
                             onValueChange = { domainInput = it },
                             placeholder = { Text("example.com", fontSize = 13.sp) },
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                imeAction = androidx.compose.ui.text.input.ImeAction.Done
+                            ),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                                onDone = { commitDomainInput() }
+                            ),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -547,14 +782,7 @@ private fun NeverAllowedSheet(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(CircleShape)
-                                .clickable {
-                                    val clean = domainInput.trim().lowercase()
-                                        .removePrefix("https://").removePrefix("http://").substringBefore("/")
-                                    if (clean.contains(".")) {
-                                        onSaveConfig(config.copy(blockedDomains = config.blockedDomains + clean))
-                                        domainInput = ""
-                                    }
-                                }
+                                .clickable { commitDomainInput() }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(Icons.Default.Add, contentDescription = null, tint = Color.Black)
@@ -600,7 +828,11 @@ private fun NeverAllowedSheet(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "${config.neverAllowedPackages.size} apps",
+                            text = if (isArabic) {
+                                "${config.neverAllowedPackages.size} تطبيق محظور نهائياً"
+                            } else {
+                                "${config.neverAllowedPackages.size} apps permanently blocked"
+                            },
                             color = OpalColors.TextSecondary,
                             fontSize = 12.sp
                         )
@@ -609,7 +841,17 @@ private fun NeverAllowedSheet(
                 }
             }
 
-            OpalCapsuleButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+            OpalCapsuleButton(
+                onClick = {
+                    val pendingDomain = com.opalfocus.app.service.WebBlocker.sanitizeDomain(domainInput)
+                    if (pendingDomain != null && pendingDomain.contains(".")) {
+                        onSaveConfig(config.copy(blockedDomains = config.blockedDomains + pendingDomain))
+                        domainInput = ""
+                    }
+                    onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text(if (isArabic) "تم" else "Done", fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(12.dp))
