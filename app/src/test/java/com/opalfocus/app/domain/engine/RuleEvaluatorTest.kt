@@ -329,4 +329,54 @@ class RuleEvaluatorTest {
         assertFalse(RuleEvaluator.hasActiveStrictLock(now, null, listOf(workRule)))
         assertTrue(RuleEvaluator.hasActiveStrictLock(timeAt(9, 5, Calendar.MONDAY), null, listOf(workRule)))
     }
+
+    @Test
+    fun `work time weekdays vs weekend zen schedules and pause toggle behave accurately`() {
+        val workTime = ScheduleRule(
+            id = "sched_work",
+            name = "Work Time",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 17 * 60,
+            daysOfWeek = setOf(1, 2, 3, 4, 5),
+            isEnabled = true
+        )
+        val weekendZen = ScheduleRule(
+            id = "sched_weekend",
+            name = "Weekend Zen",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"),
+            difficulty = DifficultyLevel.NORMAL,
+            startMinuteOfDay = 10 * 60,
+            endMinuteOfDay = 18 * 60,
+            daysOfWeek = setOf(6, 7),
+            isEnabled = true
+        )
+
+        val wednesdayNoon = timeAt(12, 0, Calendar.WEDNESDAY)
+        val saturdayNoon = timeAt(12, 0, Calendar.SATURDAY)
+
+        val wedDecision = RuleEvaluator.evaluatePackage(
+            "com.instagram.android", wednesdayNoon, null, listOf(workTime, weekendZen), emptyList(),
+            { 0 }, { 0 }, exempt
+        ) as BlockDecision.Blocked
+        assertEquals("Work Time", wedDecision.ruleName)
+        assertEquals(DifficultyLevel.DEEP_FOCUS, wedDecision.difficulty)
+
+        val satDecision = RuleEvaluator.evaluatePackage(
+            "com.instagram.android", saturdayNoon, null, listOf(workTime, weekendZen), emptyList(),
+            { 0 }, { 0 }, exempt
+        ) as BlockDecision.Blocked
+        assertEquals("Weekend Zen", satDecision.ruleName)
+        assertEquals(DifficultyLevel.NORMAL, satDecision.difficulty)
+
+        // Pausing the rule unlocks immediately
+        val pausedSat = RuleEvaluator.evaluatePackage(
+            "com.instagram.android", saturdayNoon, null, listOf(workTime, weekendZen.copy(isEnabled = false)), emptyList(),
+            { 0 }, { 0 }, exempt
+        )
+        assertEquals(BlockDecision.Allowed, pausedSat)
+    }
 }

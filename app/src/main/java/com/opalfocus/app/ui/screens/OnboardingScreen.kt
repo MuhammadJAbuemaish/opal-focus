@@ -127,7 +127,10 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                     0 -> {
                         OpalGemVisual(size = 114.dp)
                         Spacer(Modifier.height(20.dp))
-                        PillBadge(text = s.proUnlockedBadge, color = OpalColors.Amethyst)
+                        PillBadge(
+                            text = if (s.isArabic) "PRO مفتوح مجاناً" else "PRO UNLOCKED",
+                            color = OpalColors.Amethyst
+                        )
                         Spacer(Modifier.height(14.dp))
                         Text(
                             text = s.onboardWelcomeTitle,

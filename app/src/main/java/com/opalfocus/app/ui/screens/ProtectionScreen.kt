@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -54,7 +55,10 @@ import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 
 @Composable
-fun ProtectionScreen(viewModel: OpalViewModel) {
+fun ProtectionScreen(
+    viewModel: OpalViewModel,
+    onBack: () -> Unit = {}
+) {
     val s = LocalStrings.current
     val context = LocalContext.current
     val permissions by viewModel.permissionStatus.collectAsState()
@@ -100,12 +104,21 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = s.profileTitle,
-                    color = OpalColors.TextPrimary,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = s.back,
+                            tint = OpalColors.TextPrimary
+                        )
+                    }
+                    Text(
+                        text = s.settingsTitle,
+                        color = OpalColors.TextPrimary,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 PillBadge(
                     text = if (permissions.allRecommendedReady) s.enabledBadge else "SETUP",
                     color = if (permissions.allRecommendedReady) OpalColors.CyanEmerald else OpalColors.Amber

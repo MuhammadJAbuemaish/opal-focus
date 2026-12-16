@@ -139,7 +139,10 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
                 onBack = { subRoute = SubRoute.NONE },
                 onOpenSettings = { subRoute = SubRoute.SETTINGS }
             )
-            SubRoute.SETTINGS -> ProtectionScreen(viewModel = viewModel)
+            SubRoute.SETTINGS -> ProtectionScreen(
+                viewModel = viewModel,
+                onBack = { subRoute = SubRoute.MILESTONES }
+            )
             SubRoute.ALL_RULES -> RulesScreen(
                 viewModel = viewModel,
                 onBack = { subRoute = SubRoute.NONE }
