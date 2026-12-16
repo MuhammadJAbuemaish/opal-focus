@@ -1,5 +1,7 @@
 package com.opalfocus.app.domain.engine
 
+import android.app.usage.UsageEvents
+import com.opalfocus.app.data.usage.UsageStatsHelper
 import com.opalfocus.app.domain.model.AppLimitRule
 import com.opalfocus.app.domain.model.BlockDecision
 import com.opalfocus.app.domain.model.BlockMode
@@ -202,5 +204,40 @@ class SecurityAndLongevityTest {
         assertNull(WebBlocker.sanitizeDomain("   "))
         assertNull(WebBlocker.sanitizeDomain("a.b whitespace"))
         assertEquals("instagram.com", WebBlocker.sanitizeDomain("https://www.Instagram.com/reels/123"))
+    }
+
+    @Test
+    fun `usage events parser closes foreground app on keyguard lock so MIUI launcher never inflates screen time`() {
+        val t0 = 1_700_000_000_000L
+        val events = listOf(
+            // YouTube opened for 10 minutes
+            UsageStatsHelper.ParsedUsageEvent("com.google.android.youtube", UsageEvents.Event.ACTIVITY_RESUMED, t0),
+            UsageStatsHelper.ParsedUsageEvent("com.google.android.youtube", UsageEvents.Event.ACTIVITY_PAUSED, t0 + 10 * 60_000L),
+            // MIUI Launcher opens, user locks screen 1 minute later; overnight 8h passes
+            UsageStatsHelper.ParsedUsageEvent("com.miui.home", UsageEvents.Event.ACTIVITY_RESUMED, t0 + 10 * 60_000L),
+            UsageStatsHelper.ParsedUsageEvent("com.miui.home", UsageEvents.Event.KEYGUARD_SHOWN, t0 + 11 * 60_000L)
+        )
+        val result = UsageStatsHelper.computeDailyStatsFromEvents(
+            events = events,
+            nowMillis = t0 + 8 * 3_600_000L,
+            isScreenInteractive = false
+        )
+        assertEquals(10, result.usageMinutesByPkg["com.google.android.youtube"])
+        assertEquals(1, result.usageMinutesByPkg["com.miui.home"])
+        assertEquals(1, result.openCountsByPkg["com.google.android.youtube"])
+    }
+
+    @Test
+    fun `pin security hashes PIN with random salt and verifies both hashed and legacy PINs`() {
+        val hashA = PinSecurity.hashPin("4829")
+        val hashB = PinSecurity.hashPin("4829")
+        assertTrue(hashA.startsWith("sha256v1:"))
+        assertFalse("Salted hashes should differ across calls", hashA == hashB)
+        assertFalse("Raw PIN must not appear in digest string", "4829" in hashA)
+        assertTrue(PinSecurity.verifyPin("4829", hashA))
+        assertFalse(PinSecurity.verifyPin("0000", hashA))
+        assertFalse(PinSecurity.verifyPin("", hashA))
+        assertTrue(PinSecurity.verifyPin("1234", "1234"))
+        assertFalse(PinSecurity.verifyPin("9999", "1234"))
     }
 }

@@ -6,11 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Telephony
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import com.opalfocus.app.OpalFocusApp
 import com.opalfocus.app.domain.engine.RuleEvaluator
@@ -22,14 +24,11 @@ import com.opalfocus.app.ui.blocker.BlockedActivity
 /**
  * 100% Event-Driven Blocking Engine.
  *
- * Battery, MIUI/Redmi & Opal-parity Design:
- * - Listens ONLY to TYPE_WINDOW_STATE_CHANGED (zero polling loops).
+ * - Responds instantaneously on TYPE_WINDOW_STATE_CHANGED & TYPE_WINDOWS_CHANGED (zero polling, 0ms timeout).
  * - Immediately ignores events when screen is off (`PowerManager.isInteractive == false`).
- * - Cancels any pending daily-limit timer on `ACTION_SCREEN_OFF`.
- * - Renders instant WindowManager overlay directly over blocked apps (MIUI-safe, zero delay)
- *   and executes GLOBAL_ACTION_HOME only when user taps "Close [AppName]".
- * - Enforces Anti-Uninstall & Settings Guard strictly during Hard Mode (DEEP_FOCUS) or Always-On Guard,
- *   matching Opal's exact behavior (settings remain accessible when no Hard Mode lock is active).
+ * - Resolves stub/host activities like Google Gemini (`com.google.android.apps.bard` running inside
+ *   `com.google.android.googlequicksearchbox`) so blocking Gemini works reliably on Xiaomi/Android.
+ * - Executes GLOBAL_ACTION_HOME + launcher fallback BEFORE dismissing overlay so blocked apps never flash back.
  */
 class FocusAccessibilityService : AccessibilityService() {
 
@@ -39,6 +38,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private var lastBlockedTimestamp: Long = 0L
     private var lastForegroundPkg: String? = null
     private var lastBrowserCheckTimestamp: Long = 0L
+    private var lastGeminiTrampolineAt: Long = 0L
     private var cachedExemptPackages: Set<String> = emptySet()
 
     private lateinit var overlayManager: BlockOverlayManager
@@ -51,7 +51,7 @@ class FocusAccessibilityService : AccessibilityService() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
                 cancelPendingLimitCheck()
-                overlayManager.dismiss()
+                if (::overlayManager.isInitialized) overlayManager.dismiss()
             }
         }
     }
@@ -63,6 +63,13 @@ class FocusAccessibilityService : AccessibilityService() {
             context = this,
             onCloseAppAction = {
                 performGlobalAction(GLOBAL_ACTION_HOME)
+                runCatching {
+                    val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_HOME)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                    }
+                    startActivity(homeIntent)
+                }
             },
             onTakeBreakAction = { ruleName, isSession ->
                 if (isSession) {
@@ -73,23 +80,32 @@ class FocusAccessibilityService : AccessibilityService() {
             }
         )
         refreshExemptPackages()
-        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenOffReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(screenOffReceiver, filter)
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        val pkg = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
-
-        // Battery critical guard: ignore TYPE_WINDOW_CONTENT_CHANGED for all non-browser apps immediately
-        val isWindowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        val isBrowserContent = event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
-            pkg in WebBlocker.BROWSER_PACKAGES
-        if (!isWindowChange && !isBrowserContent) return
         if (!powerManager.isInteractive) return
 
-        // Always allow our own app and critical system UI
-        if (pkg == packageName || pkg == "com.android.systemui" || pkg == "android") {
-            if (isWindowChange) cancelPendingLimitCheck()
+        val eventType = event.eventType
+        val isWindowState = eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val isWindowsChanged = eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+        val rawPkg = event.packageName?.toString()?.takeIf { it.isNotBlank() }
+            ?: if (isWindowsChanged) rootInActiveWindow?.packageName?.toString()?.takeIf { it.isNotBlank() } else null
+            ?: return
+
+        val isBrowserContent = eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            rawPkg in WebBlocker.BROWSER_PACKAGES
+        if (!isWindowState && !isWindowsChanged && !isBrowserContent) return
+
+        // Own overlay / system bars / keyboard popups must NOT re-trigger or tear down active block screen
+        if (rawPkg == packageName || rawPkg == "com.android.systemui" || rawPkg == "android") {
+            if (isWindowState) cancelPendingLimitCheck()
             return
         }
 
@@ -103,10 +119,10 @@ class FocusAccessibilityService : AccessibilityService() {
         val config = repo.protectionConfig.value
 
         // 0. Browser URL Blocker (Adult sites & custom blocked domains from "Never allowed")
-        if (pkg in WebBlocker.BROWSER_PACKAGES &&
+        if (rawPkg in WebBlocker.BROWSER_PACKAGES &&
             (config.blockAdultWebsites || config.blockedDomains.isNotEmpty())
         ) {
-            if (isWindowChange || (now - lastBrowserCheckTimestamp) >= 650L) {
+            if (isWindowState || isWindowsChanged || (now - lastBrowserCheckTimestamp) >= 650L) {
                 lastBrowserCheckTimestamp = now
                 val urlText = WebBlocker.extractUrlBarText(rootInActiveWindow)
                 val matched = WebBlocker.matchBlockedUrl(
@@ -123,7 +139,7 @@ class FocusAccessibilityService : AccessibilityService() {
                             ruleName = "Never Allowed",
                             difficulty = DifficultyLevel.DEEP_FOCUS,
                             unlockAtMillis = 0L,
-                            targetPackage = pkg
+                            targetPackage = rawPkg
                         ),
                         recordAttempt = true
                     )
@@ -132,7 +148,20 @@ class FocusAccessibilityService : AccessibilityService() {
             }
         }
 
-        if (!isWindowChange) return
+        if (!isWindowState && !isWindowsChanged) return
+
+        // Resolve stub/host packages (e.g., Gemini icon `bard` delegating to `googlequicksearchbox`)
+        val pkg = resolveTargetPackage(
+            rawPackage = rawPkg,
+            className = event.className?.toString(),
+            nowMillis = now,
+            rootNode = rootInActiveWindow
+        )
+
+        // If our overlay is already up for this exact app, skip teardown/rebuild to prevent flicker
+        if (::overlayManager.isInitialized && overlayManager.isShowingFor(pkg)) {
+            return
+        }
 
         repo.checkAndExpireSessionIfNeeded()
         val session = repo.activeSession.value
@@ -156,9 +185,7 @@ class FocusAccessibilityService : AccessibilityService() {
             return
         }
 
-        // 1. Settings & Anti-Uninstall Guard:
-        // Matches Opal's exact behavior: strictly blocks uninstall/settings tampering ONLY when
-        // Hard Mode (DEEP_FOCUS/TIMEOUT) is active or user explicitly enabled Always-On Guard.
+        // 1. Settings & Anti-Uninstall Guard (only during active Hard Mode or Always-On Shield)
         if (pkg in SettingsGuard.MONITORED_PACKAGES) {
             val strictActive = RuleEvaluator.hasActiveStrictLock(now, session, schedules)
             val inMaintenanceWindow = !strictActive && now < config.maintenanceUnlockUntilMillis
@@ -178,7 +205,6 @@ class FocusAccessibilityService : AccessibilityService() {
                     protectClock = protectClock
                 )
                 if (guardMatch.blocked) {
-                    // Kick out of protected Settings immediately + show guard overlay
                     performGlobalAction(GLOBAL_ACTION_HOME)
                     triggerBlockScreen(
                         decision = BlockDecision.Blocked(
@@ -229,6 +255,48 @@ class FocusAccessibilityService : AccessibilityService() {
                 scheduleSingleLimitExpirationIfNeeded(pkg)
             }
         }
+    }
+
+    private fun resolveTargetPackage(
+        rawPackage: String,
+        className: String?,
+        nowMillis: Long,
+        rootNode: AccessibilityNodeInfo?
+    ): String {
+        if (rawPackage == GEMINI_PKG) {
+            lastGeminiTrampolineAt = nowMillis
+            return GEMINI_PKG
+        }
+        if (rawPackage == GOOGLE_APP_PKG) {
+            val clsLower = className?.lowercase().orEmpty()
+            val classLooksLikeGemini = "robin" in clsLower ||
+                "bard" in clsLower ||
+                "gemini" in clsLower ||
+                "opa" in clsLower ||
+                "assistant" in clsLower
+            val fromRecentTrampoline = (nowMillis - lastGeminiTrampolineAt) in 0..5000L
+            if (classLooksLikeGemini || fromRecentTrampoline || nodeContainsGeminiMarker(rootNode)) {
+                return GEMINI_PKG
+            }
+        }
+        return rawPackage
+    }
+
+    private fun nodeContainsGeminiMarker(rootNode: AccessibilityNodeInfo?): Boolean {
+        if (rootNode == null) return false
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.addLast(rootNode)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 24) {
+            val node = stack.removeLast()
+            visited++
+            val viewId = node.viewIdResourceName?.lowercase().orEmpty()
+            if ("robin" in viewId || "gemini" in viewId || "bard" in viewId) return true
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(stack::addLast)
+            }
+        }
+        return false
     }
 
     override fun onInterrupt() {
@@ -336,17 +404,19 @@ class FocusAccessibilityService : AccessibilityService() {
             repo.recordBlockedAttempt()
         }
 
-        val appLabel = if (decision.isSettingsGuard) {
-            "Settings"
-        } else {
-            repo.usageHelper.getAppLabel(decision.targetPackage)
+        val appLabel = when {
+            decision.isSettingsGuard -> "Settings"
+            decision.targetPackage == GEMINI_PKG -> "Gemini"
+            else -> repo.usageHelper.getAppLabel(decision.targetPackage)
         }
         val isArabic = repo.appLanguage.value == AppLanguage.AR
         val today = repo.todayStats.value
         val activeSess = repo.activeSession.value
         val isSession = activeSess != null && activeSess.isActive && now < activeSess.endTimeMillis
 
-        // Prefer instant WindowManager overlay (works reliably over Brave/WhatsApp on Redmi/MIUI)
+        val hasPinLock = !repo.protectionConfig.value.pinCode.isNullOrBlank()
+
+        // Prefer instant edge-to-edge blurred WindowManager overlay
         if (::overlayManager.isInitialized && overlayManager.canUseOverlay()) {
             overlayManager.show(
                 decision = decision,
@@ -354,7 +424,8 @@ class FocusAccessibilityService : AccessibilityService() {
                 isArabic = isArabic,
                 isActiveSession = isSession,
                 savedMinutesToday = today.savedMinutes,
-                blockedAttemptsToday = today.blockedAttempts
+                blockedAttemptsToday = today.blockedAttempts,
+                hasPinLock = hasPinLock
             )
             return
         }
@@ -396,5 +467,10 @@ class FocusAccessibilityService : AccessibilityService() {
         imm.enabledInputMethodList.forEach { exempt.add(it.packageName) }
 
         cachedExemptPackages = exempt
+    }
+
+    companion object {
+        private const val GEMINI_PKG = "com.google.android.apps.bard"
+        private const val GOOGLE_APP_PKG = "com.google.android.googlequicksearchbox"
     }
 }

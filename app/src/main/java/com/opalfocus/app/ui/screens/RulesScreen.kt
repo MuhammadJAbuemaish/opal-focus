@@ -312,7 +312,7 @@ fun RulesScreen(
                 inspectingRule = null
             },
             onSnoozeMinutes = { mins ->
-                viewModel.repo.snoozeSchedule(rule.name, mins)
+                runGuarded { viewModel.repo.snoozeSchedule(rule.name, mins) }
                 inspectingRule = null
             },
             onEditClick = {
@@ -525,7 +525,8 @@ private fun RuleTypeSquareCard(
         color = Color(0xFF191C1A),
         border = BorderStroke(1.dp, OpalColors.CardBorder),
         modifier = Modifier
-            .width(134.dp)
+            .width(142.dp)
+            .height(106.dp)
             .clickable(onClick = onClick)
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -710,31 +711,33 @@ private fun OpalSessionRuleSheet(
     }
 
     if (showDurationPicker) {
-        AlertDialog(
-            onDismissRequest = { showDurationPicker = false },
-            containerColor = OpalColors.Surface,
-            title = { Text(if (s.isArabic) "اختر المدة" else "For this long", color = OpalColors.TextPrimary) },
-            text = {
-                FlowRow(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    RuleEvaluator.SESSION_DURATIONS_MINUTES.forEach { m ->
-                        FilterChip(
-                            selected = durationMinutes == m,
-                            onClick = { durationMinutes = m; showDurationPicker = false },
-                            label = { Text(RuleEvaluator.formatDurationLabel(m, s.isArabic)) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = OpalColors.MintPillBg,
-                                selectedLabelColor = OpalColors.MintSage
-                            )
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showDurationPicker = false }) { Text(s.cancel) }
+        com.opalfocus.app.ui.components.OpalDurationWheelDialog(
+            title = if (s.isArabic) "لهذه المدة" else "For this long",
+            durationsMinutes = RuleEvaluator.SESSION_DURATIONS_MINUTES,
+            selectedMinutes = durationMinutes,
+            isArabic = s.isArabic,
+            confirmLabel = s.save,
+            cancelLabel = s.cancel,
+            onDismiss = { showDurationPicker = false },
+            onConfirm = { picked ->
+                durationMinutes = picked
+                showDurationPicker = false
+            }
+        )
+    }
+
+    if (showTimeWheel) {
+        com.opalfocus.app.ui.components.OpalDurationWheelDialog(
+            title = if (s.isArabic) "الوقت المسموح يومياً" else "Time Allowed",
+            durationsMinutes = RuleEvaluator.TIME_LIMIT_MINUTES,
+            selectedMinutes = timeLimitMin.coerceAtLeast(5),
+            isArabic = s.isArabic,
+            confirmLabel = s.save,
+            cancelLabel = s.cancel,
+            onDismiss = { showTimeWheel = false },
+            onConfirm = { picked ->
+                timeLimitMin = picked
+                showTimeWheel = false
             }
         )
     }
@@ -782,6 +785,7 @@ private fun OpalLimitRuleSheet(
     var isEnabled by remember { mutableStateOf(initialLimit?.isEnabled ?: true) }
     var editingTitle by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
+    var showTimeWheel by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     val hasChanges = packages != (initialLimit?.targetPackages ?: emptySet<String>()) ||
         name != (initialLimit?.name ?: if (isOpenMode) "Stop By" else "Time Limit") ||
@@ -936,41 +940,31 @@ private fun OpalLimitRuleSheet(
                     }
                 }
             } else {
-                // Opal Time Limit Box: Time Allowed (5m up to 23h 55m)
+                // Opal Time Limit Box: Time Allowed (5m up to 23h 55m via Wheel Picker)
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = Color(0xFF191B1A),
                     border = BorderStroke(1.dp, OpalColors.CardBorder),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showTimeWheel = true }
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(if (s.isArabic) "الوقت المسموح" else "Time Allowed", color = OpalColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = RuleEvaluator.formatDurationLabel(timeLimitMin.coerceAtLeast(5), s.isArabic),
-                                color = OpalColors.MintSage,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            RuleEvaluator.TIME_LIMIT_MINUTES.forEach { m ->
-                                FilterChip(
-                                    selected = timeLimitMin == m,
-                                    onClick = { timeLimitMin = m },
-                                    label = { Text(RuleEvaluator.formatDurationLabel(m, s.isArabic)) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = OpalColors.MintPillBg,
-                                        selectedLabelColor = OpalColors.MintSage
-                                    )
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(if (s.isArabic) "الوقت المسموح" else "Time Allowed", color = OpalColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Surface(shape = CircleShape, color = Color(0xFF282B2A)) {
+                            Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = RuleEvaluator.formatDurationLabel(timeLimitMin.coerceAtLeast(5), s.isArabic),
+                                    color = OpalColors.MintSage,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = OpalColors.TextSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -1113,6 +1107,22 @@ private fun OpalLimitRuleSheet(
             onConfirm = {
                 packages = it
                 showPicker = false
+            }
+        )
+    }
+
+    if (showTimeWheel) {
+        com.opalfocus.app.ui.components.OpalDurationWheelDialog(
+            title = if (s.isArabic) "الوقت المسموح يومياً" else "Time Allowed",
+            durationsMinutes = RuleEvaluator.TIME_LIMIT_MINUTES,
+            selectedMinutes = timeLimitMin.coerceAtLeast(5),
+            isArabic = s.isArabic,
+            confirmLabel = s.save,
+            cancelLabel = s.cancel,
+            onDismiss = { showTimeWheel = false },
+            onConfirm = { picked ->
+                timeLimitMin = picked
+                showTimeWheel = false
             }
         )
     }

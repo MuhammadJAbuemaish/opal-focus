@@ -1,6 +1,8 @@
 package com.opalfocus.app
 
+import android.app.Activity
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -40,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -110,14 +113,28 @@ private fun OpalRoot(
 @Composable
 private fun OpalMainScaffold(viewModel: OpalViewModel) {
     val s = LocalStrings.current
+    val context = LocalContext.current
     var currentTab by remember { mutableIntStateOf(0) }
     var subRoute by remember { mutableStateOf(SubRoute.NONE) }
+    var lastBackPressMillis by remember { mutableStateOf(0L) }
 
-    if (subRoute != SubRoute.NONE) {
-        BackHandler {
-            subRoute = when (subRoute) {
-                SubRoute.SETTINGS -> SubRoute.MILESTONES
-                else -> SubRoute.NONE
+    BackHandler {
+        when {
+            subRoute == SubRoute.SETTINGS -> subRoute = SubRoute.MILESTONES
+            subRoute != SubRoute.NONE -> subRoute = SubRoute.NONE
+            currentTab != 0 -> currentTab = 0
+            else -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressMillis <= 2000L) {
+                    (context as? Activity)?.finish()
+                } else {
+                    lastBackPressMillis = now
+                    Toast.makeText(
+                        context,
+                        if (s.isArabic) "اضغط رجوع مرة أخرى للخروج" else "Press back again to exit",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         }
     }

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Opal Focus</string>
-    <string name="accessibility_service_label">OpalFocus Blocking &amp; Protection Engine</string>
+    <string name="accessibility_service_label">Opal Focus Blocking &amp; Protection Engine</string>
     <string name="accessibility_service_description">Event-driven app blocking and anti-uninstall guard. Monitors only window transitions (zero background polling) to block restricted apps and protect active Deep Focus sessions with minimal battery impact.</string>
-    <string name="device_admin_label">OpalFocus Anti-Uninstall Guard</string>
-    <string name="device_admin_description">Prevents impulsive uninstallation of OpalFocus while protection or Deep Focus rules are active.</string>
+    <string name="device_admin_label">Opal Focus Anti-Uninstall Guard</string>
+    <string name="device_admin_description">Prevents impulsive uninstallation of Opal Focus while protection or Deep Focus rules are active.</string>
     <string name="notification_channel_name">Focus Sessions</string>
     <string name="notification_channel_desc">Live countdown and reminders for active focus sessions and scheduled blocks</string>
 </resources>

@@ -380,6 +380,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
 
                         Spacer(Modifier.height(16.dp))
                         OpalCard {
+                            val isUnknownGuess = selectedScreenGuess == "I don't know"
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -391,9 +392,14 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                                     fontSize = 13.sp
                                 )
                                 Text(
-                                    text = if (s.isArabic) "$animatedYears سنوات" else "$animatedYears years",
-                                    color = OpalColors.MintSage,
-                                    fontSize = 20.sp,
+                                    text = when {
+                                        isUnknownGuess && s.isArabic -> "تُحسب بعد تفعيل وقت الشاشة"
+                                        isUnknownGuess -> "Calculated after Screen Time"
+                                        s.isArabic -> "$animatedYears سنوات"
+                                        else -> "$animatedYears years"
+                                    },
+                                    color = if (isUnknownGuess) OpalColors.TextPrimary else OpalColors.MintSage,
+                                    fontSize = if (isUnknownGuess) 13.sp else 20.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
@@ -444,7 +450,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                             OpalPermToggleCard(
                                 icon = Icons.Default.Layers,
                                 title = if (s.isArabic) "الظهور فوق التطبيقات" else "Display over other apps",
-                                subtitle = if (s.isArabic) "ليساعدك أوبال على التوقف بلطف قبل فتح التطبيقات المشتتة." else "So Opal can gently help you pause before opening distracting apps.",
+                                subtitle = if (s.isArabic) "ليساعدك Opal Focus على التوقف بلطف قبل فتح التطبيقات المشتتة." else "So Opal Focus can gently help you pause before opening distracting apps.",
                                 granted = permissions.overlayGranted,
                                 onToggle = { PermissionHelper.openOverlaySettings(context) }
                             )
@@ -452,7 +458,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                             OpalPermToggleCard(
                                 icon = Icons.Default.HourglassTop,
                                 title = if (s.isArabic) "وقت الشاشة (Usage Access)" else "Screen time",
-                                subtitle = if (s.isArabic) "يتيح عرض أكثر التطبيقات تشتيتاً ووقت الشاشة اليومي." else "Lets Opal show your biggest distractions, daily screen time, and progress.",
+                                subtitle = if (s.isArabic) "يتيح لـ Opal Focus عرض أكثر التطبيقات تشتيتاً ووقت الشاشة اليومي." else "Lets Opal Focus show your biggest distractions, daily screen time, and progress.",
                                 granted = permissions.usageStatsGranted,
                                 onToggle = { PermissionHelper.openUsageAccessSettings(context) }
                             )

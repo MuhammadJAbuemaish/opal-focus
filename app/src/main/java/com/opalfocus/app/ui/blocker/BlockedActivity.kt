@@ -64,14 +64,18 @@ class BlockedActivity : ComponentActivity() {
         val repo = app.repository
 
         val reasonSubtitle = intent.getStringExtra(EXTRA_REASON_SUBTITLE) ?: "This app is currently blocked."
-        val ruleName = intent.getStringExtra(EXTRA_RULE_NAME) ?: "OpalFocus"
+        val ruleName = intent.getStringExtra(EXTRA_RULE_NAME) ?: "Opal Focus"
         val difficulty = runCatching {
             DifficultyLevel.valueOf(intent.getStringExtra(EXTRA_DIFFICULTY) ?: DifficultyLevel.NORMAL.name)
         }.getOrDefault(DifficultyLevel.NORMAL)
         val unlockAtMillis = intent.getLongExtra(EXTRA_UNLOCK_AT, 0L)
         val targetPackage = intent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""
         val isSettingsGuard = intent.getBooleanExtra(EXTRA_IS_SETTINGS_GUARD, false)
-        val targetAppLabel = if (isSettingsGuard) "System Settings" else repo.usageHelper.getAppLabel(targetPackage)
+        val targetAppLabel = when {
+            isSettingsGuard -> "System Settings"
+            targetPackage == "com.google.android.apps.bard" -> "Gemini"
+            else -> repo.usageHelper.getAppLabel(targetPackage)
+        }
 
         setContent {
             val language by repo.appLanguage.collectAsState()
@@ -176,7 +180,7 @@ private fun BlockedScreenContent(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF000000), Color(0xFF0A0D16), Color(0xFF000000))
+                    colors = listOf(Color(0xFF070B16), Color(0xFF0D1528), Color(0xFF05070C))
                 )
             )
             .padding(24.dp),
@@ -201,7 +205,7 @@ private fun BlockedScreenContent(
             }
 
             Text(
-                text = "OpalFocus",
+                text = "Opal Focus",
                 color = OpalColors.TextPrimary,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold
@@ -215,7 +219,7 @@ private fun BlockedScreenContent(
             Spacer(Modifier.height(14.dp))
 
             Text(
-                text = if (isSettingsGuard) "$appName Protected by OpalFocus" else "$appName Was Blocked by OpalFocus",
+                text = if (isSettingsGuard) "$appName Protected by Opal Focus" else "$appName Was Blocked by Opal Focus",
                 color = OpalColors.TextPrimary,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,

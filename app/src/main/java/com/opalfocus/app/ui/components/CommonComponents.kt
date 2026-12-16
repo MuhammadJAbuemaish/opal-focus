@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -91,6 +92,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,9 +101,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.text.KeyboardOptions
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.opalfocus.app.domain.engine.PinSecurity
 import com.opalfocus.app.domain.model.AppGroup
 import com.opalfocus.app.domain.model.AppLanguage
 import com.opalfocus.app.domain.model.DifficultyLevel
@@ -120,17 +124,26 @@ fun OpalAuroraBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Color(0xFF030508))
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x1E9EE8BF), Color(0x0E70B8FF), Color.Transparent),
-                    center = Offset(size.width * 0.5f, size.height * 0.14f),
-                    radius = size.width * 0.78f
+                    colors = listOf(Color(0x269EE8BF), Color(0x1470B8FF), Color.Transparent),
+                    center = Offset(size.width * 0.5f, size.height * 0.12f),
+                    radius = size.width * 0.86f
                 ),
-                radius = size.width * 0.78f,
-                center = Offset(size.width * 0.5f, size.height * 0.14f)
+                radius = size.width * 0.86f,
+                center = Offset(size.width * 0.5f, size.height * 0.12f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x164C7DF0), Color.Transparent),
+                    center = Offset(size.width * 0.82f, size.height * 0.68f),
+                    radius = size.width * 0.72f
+                ),
+                radius = size.width * 0.72f,
+                center = Offset(size.width * 0.82f, size.height * 0.68f)
             )
         }
         content()
@@ -144,11 +157,18 @@ fun OpalCard(
     containerColor: Color = OpalColors.Surface,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val rimBrush = Brush.verticalGradient(
+        listOf(
+            if (borderColor == OpalColors.CardBorder) Color(0x28FFFFFF) else borderColor.copy(alpha = 0.85f),
+            borderColor.copy(alpha = 0.45f)
+        )
+    )
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, borderColor)
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+        border = BorderStroke(1.dp, rimBrush)
     ) {
         Column(modifier = Modifier.padding(18.dp), content = content)
     }
@@ -768,7 +788,7 @@ fun PinVerifyDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = OpalColors.Surface,
-        title = { Text(title, color = OpalColors.TextPrimary) },
+        title = { Text(title, color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 OutlinedTextField(
@@ -779,26 +799,31 @@ fun PinVerifyDialog(
                             error = false
                         }
                     },
-                    label = { Text("PIN") },
+                    label = { Text(if (s.isArabic) "أدخل رمز PIN" else "Enter PIN") },
                     visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     isError = error,
                     singleLine = true
                 )
                 if (error) {
                     Spacer(Modifier.height(6.dp))
-                    Text("Incorrect PIN", color = OpalColors.Crimson, fontSize = 12.sp)
+                    Text(
+                        text = if (s.isArabic) "رمز PIN غير صحيح" else "Incorrect PIN",
+                        color = OpalColors.Crimson,
+                        fontSize = 12.sp
+                    )
                 }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    if (input == expectedPin) onVerified() else error = true
+                    if (PinSecurity.verifyPin(input, expectedPin)) onVerified() else error = true
                 },
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = OpalColors.PrimaryWhite, contentColor = Color.Black)
             ) {
-                Text("OK", fontWeight = FontWeight.Bold)
+                Text(if (s.isArabic) "تأكيد" else "Verify", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -896,7 +921,7 @@ fun OpalHoldToConfirmButton(
         label = "holdButtonScale"
     )
     val borderCol by animateColorAsState(
-        targetValue = if (isHolding) accentColor else OpalColors.CardBorder,
+        targetValue = if (isHolding) accentColor else accentColor.copy(alpha = 0.65f),
         animationSpec = tween(180),
         label = "holdButtonBorder"
     )
@@ -908,7 +933,7 @@ fun OpalHoldToConfirmButton(
             .scale(scale)
             .clip(CircleShape)
             .background(baseColor)
-            .border(1.2.dp, borderCol, CircleShape)
+            .border(if (isHolding) 2.dp else 1.5.dp, borderCol, CircleShape)
             .alpha(if (enabled) 1f else 0.45f)
             .pointerInput(enabled, holdDurationMs) {
                 if (!enabled) return@pointerInput
@@ -993,6 +1018,101 @@ fun OpalHoldToConfirmButton(
             }
         }
     }
+}
+
+/**
+ * Opal-style vertical spinning wheel duration picker ("بكرة / العجل") using Compose snap fling.
+ */
+@Composable
+fun OpalDurationWheelDialog(
+    title: String,
+    durationsMinutes: List<Int>,
+    selectedMinutes: Int,
+    isArabic: Boolean,
+    confirmLabel: String,
+    cancelLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    val initialIndex = remember(durationsMinutes, selectedMinutes) {
+        durationsMinutes.indexOfFirst { it >= selectedMinutes }.takeIf { it >= 0 } ?: 0
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+
+    val centeredIndex by remember {
+        androidx.compose.runtime.derivedStateOf {
+            listState.firstVisibleItemIndex.coerceIn(0, durationsMinutes.lastIndex)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF14171D),
+        title = {
+            Text(
+                text = title,
+                color = OpalColors.TextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF202736))
+                        .border(1.dp, OpalColors.ElectricBlue.copy(alpha = 0.50f), RoundedCornerShape(14.dp))
+                )
+                LazyColumn(
+                    state = listState,
+                    flingBehavior = flingBehavior,
+                    contentPadding = PaddingValues(vertical = 88.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(durationsMinutes.size) { index ->
+                        val mins = durationsMinutes[index]
+                        val isCenter = index == centeredIndex
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = com.opalfocus.app.domain.engine.RuleEvaluator.formatDurationLabel(mins, isArabic),
+                                color = if (isCenter) OpalColors.TextPrimary else OpalColors.TextMuted.copy(alpha = 0.65f),
+                                fontSize = if (isCenter) 18.sp else 14.sp,
+                                fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            OpalCapsuleButton(
+                onClick = { onConfirm(durationsMinutes[centeredIndex]) },
+                modifier = Modifier.height(42.dp)
+            ) {
+                Text(confirmLabel, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(cancelLabel, color = OpalColors.TextSecondary)
+            }
+        }
+    )
 }
 
 /**

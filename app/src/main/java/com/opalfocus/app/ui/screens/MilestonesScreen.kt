@@ -89,20 +89,47 @@ fun MilestonesScreen(
     val topApps by viewModel.topUsedApps.collectAsState()
     val totalGems by viewModel.totalGems.collectAsState()
     val totalFocusMinutes by viewModel.totalFocusMinutes.collectAsState()
+    val todayScreenTimeMin by viewModel.todayScreenTimeMinutes.collectAsState()
     val userName by viewModel.userName.collectAsState()
     var editingProfileName by remember { mutableStateOf(false) }
     var draftProfileName by remember(userName) { mutableStateOf(userName) }
 
-    val effectiveStreak = streak.coerceAtLeast(1)
+    // Genuine sequential milestones: 0f progress when unearned (zero fake minimum bars)
     val cumulativeFocusMin = maxOf(totalFocusMinutes, todayStats.focusMinutes)
     val focusHoursText = String.format(java.util.Locale.US, "%.1f", cumulativeFocusMin / 60f)
+    val hasStartedFocus = cumulativeFocusMin > 0 || streak > 0 || totalGems > 0
 
     val stones = listOf(
-        MilestoneStone("First", "${effectiveStreak.coerceAtMost(1)}/1 day", 1f, true),
-        MilestoneStone("Invested", "${effectiveStreak.coerceAtMost(3)}/3 days", (effectiveStreak / 3f).coerceIn(0.15f, 1f), effectiveStreak >= 3),
-        MilestoneStone("Steadfast", "${effectiveStreak.coerceAtMost(7)}/7 days", (effectiveStreak / 7f).coerceIn(0.1f, 1f), effectiveStreak >= 7),
-        MilestoneStone("Driven", "$focusHoursText/10 hrs", (cumulativeFocusMin / 600f).coerceIn(0.08f, 1f), cumulativeFocusMin >= 600),
-        MilestoneStone("Radiant", "$totalGems/500", (totalGems / 500f).coerceIn(0.08f, 1f), totalGems >= 500)
+        MilestoneStone(
+            title = "First",
+            progressText = if (streak >= 1 || cumulativeFocusMin > 0) "1/1 day" else "0/1 day",
+            ratio = if (streak >= 1 || cumulativeFocusMin > 0) 1f else 0f,
+            unlocked = streak >= 1 || cumulativeFocusMin > 0
+        ),
+        MilestoneStone(
+            title = "Invested",
+            progressText = if (hasStartedFocus) "${streak.coerceAtMost(3)}/3 days" else "0/3 days",
+            ratio = if (streak >= 1) (streak / 3f).coerceIn(0f, 1f) else 0f,
+            unlocked = streak >= 3
+        ),
+        MilestoneStone(
+            title = "Steadfast",
+            progressText = if (streak >= 3) "${streak.coerceAtMost(7)}/7 days" else "0/7 days",
+            ratio = if (streak >= 3) (streak / 7f).coerceIn(0f, 1f) else 0f,
+            unlocked = streak >= 7
+        ),
+        MilestoneStone(
+            title = "Driven",
+            progressText = if (cumulativeFocusMin > 0) "$focusHoursText/10 hrs" else "0.0/10 hrs",
+            ratio = if (streak >= 7 || cumulativeFocusMin >= 60) (cumulativeFocusMin / 600f).coerceIn(0f, 1f) else 0f,
+            unlocked = cumulativeFocusMin >= 600
+        ),
+        MilestoneStone(
+            title = "Radiant",
+            progressText = if (totalGems > 0) "$totalGems/500" else "0/500",
+            ratio = if (cumulativeFocusMin >= 600 || totalGems >= 100) (totalGems / 500f).coerceIn(0f, 1f) else 0f,
+            unlocked = totalGems >= 500
+        )
     )
 
     OpalAuroraBackground {
@@ -296,7 +323,7 @@ fun MilestonesScreen(
                             Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = OpalColors.Amber, modifier = Modifier.size(22.dp))
                             Column {
                                 Text(
-                                    text = "$effectiveStreak",
+                                    text = "$streak",
                                     color = OpalColors.Amber,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.ExtraBold
@@ -357,14 +384,33 @@ fun MilestonesScreen(
                 }
             }
 
-            // AVG SCREEN TIME Smooth Area Chart
+            // Live Real Screen Time & Weekly Focus Analytics Card (zero placeholder numbers)
             OpalCard {
-                Text(s.avgScreenTimeLabel, color = OpalColors.TextMuted, fontSize = 11.sp, letterSpacing = 0.8.sp)
-                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(s.avgScreenTimeLabel, color = OpalColors.TextMuted, fontSize = 11.sp, letterSpacing = 0.8.sp)
+                    Text(
+                        text = if (s.isArabic) "تقييم التركيز ${todayStats.focusScore}%" else "Score ${todayStats.focusScore}%",
+                        color = OpalColors.CyanEmerald,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                val stHours = todayScreenTimeMin / 60
+                val stRemMin = todayScreenTimeMin % 60
+                val stFormatted = if (stHours > 0) "${stHours}h ${stRemMin}m" else "${stRemMin}m"
                 Text(
-                    text = "${todayStats.focusMinutes}m focused • ${todayStats.savedMinutes}m saved",
-                    color = OpalColors.MintSage,
-                    fontSize = 15.sp,
+                    text = if (s.isArabic) {
+                        "وقت الشاشة اليوم: $stFormatted • تركيز: ${todayStats.focusMinutes}د • وفّرت: ${todayStats.savedMinutes}د"
+                    } else {
+                        "Today: $stFormatted screen time • ${todayStats.focusMinutes}m focused • ${todayStats.savedMinutes}m saved"
+                    },
+                    color = OpalColors.TextPrimary,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.height(14.dp))
@@ -418,20 +464,25 @@ fun MilestonesScreen(
 
 @Composable
 private fun OpalSmoothAreaChart(stats: List<DailyStats>) {
-    val points = if (stats.size >= 2) stats.map { it.focusMinutes.toFloat() }
-    else listOf(20f, 35f, 30f, 55f, 70f, 90f)
+    val rawPoints = stats.takeLast(7).map { it.focusMinutes.toFloat() }
+    val points = if (rawPoints.size >= 2) {
+        rawPoints
+    } else {
+        List(7 - rawPoints.size) { 0f } + rawPoints
+    }
 
-    val maxVal = points.maxOrNull()?.coerceAtLeast(30f) ?: 60f
+    val maxVal = (points.maxOrNull() ?: 0f).coerceAtLeast(30f)
 
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(150.dp)
+            .height(140.dp)
     ) {
         val stepX = size.width / (points.size - 1).coerceAtLeast(1)
         val coords = points.mapIndexed { idx, v ->
             val x = idx * stepX
-            val y = size.height - ((v / maxVal).coerceIn(0.08f, 0.95f) * size.height)
+            val ratio = (v / maxVal).coerceIn(0.03f, 0.92f)
+            val y = size.height - (ratio * size.height)
             Offset(x, y)
         }
 

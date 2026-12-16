@@ -4,8 +4,10 @@ import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.PowerManager
 import android.os.Process
 import com.opalfocus.app.domain.model.AppUsageSummary
 import com.opalfocus.app.domain.model.InstalledAppInfo
@@ -13,13 +15,20 @@ import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * On-demand wrapper around Android's UsageStatsManager.
- * Uses a short-lived memory cache so AccessibilityService checks don't re-query Android UsageStats repeatedly.
+ * Accurate, battery-safe UsageStats wrapper using chronological UsageEvents.
+ *
+ * Key accuracy fixes for Xiaomi/MIUI & Digital Wellbeing parity:
+ * - Closes active foreground timers immediately on SCREEN_NON_INTERACTIVE, KEYGUARD_SHOWN, and DEVICE_SHUTDOWN
+ *   (prevents MIUI System Launcher from accumulating hours while the screen is locked).
+ * - Switches single active foreground app deterministically on RESUMED transitions.
+ * - Excludes Home Launchers, SystemUI, and Opal Focus itself from "Biggest Distractions" & screen-time totals.
  */
 class UsageStatsHelper(private val context: Context) {
 
     private val usageStatsManager =
         context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+    private val powerManager =
+        context.getSystemService(Context.POWER_SERVICE) as PowerManager
     private val packageManager = context.packageManager
 
     private data class CachedDayStats(
@@ -28,8 +37,23 @@ class UsageStatsHelper(private val context: Context) {
         val openCountsByPkg: Map<String, Int>
     )
 
+    data class ParsedUsageEvent(
+        val packageName: String,
+        val eventType: Int,
+        val timestampMillis: Long
+    )
+
+    data class ComputedUsageResult(
+        val usageMinutesByPkg: Map<String, Int>,
+        val openCountsByPkg: Map<String, Int>
+    )
+
     @Volatile
     private var cachedToday: CachedDayStats? = null
+
+    @Volatile
+    private var cachedExcludedUiPkgs: Set<String> = emptySet()
+
     private val labelCache = ConcurrentHashMap<String, String>()
 
     fun hasUsageStatsPermission(): Boolean {
@@ -51,13 +75,18 @@ class UsageStatsHelper(private val context: Context) {
     }
 
     fun getTodayTotalScreenTimeMinutes(): Int {
-        return getOrRefreshTodayStats().usageMinutesByPkg.values.sum()
+        val excluded = getExcludedScreenTimePackages()
+        return getOrRefreshTodayStats().usageMinutesByPkg
+            .filterKeys { it !in excluded }
+            .values
+            .sum()
     }
 
     fun getTodayTopApps(limit: Int = 12): List<AppUsageSummary> {
         val stats = getOrRefreshTodayStats()
+        val excluded = getExcludedScreenTimePackages()
         return stats.usageMinutesByPkg.entries
-            .filter { it.value > 0 && it.key != context.packageName }
+            .filter { it.value > 0 && it.key !in excluded }
             .sortedByDescending { it.value }
             .take(limit)
             .map { (pkg, mins) ->
@@ -75,8 +104,8 @@ class UsageStatsHelper(private val context: Context) {
     }
 
     fun getInstalledLaunchableApps(): List<InstalledAppInfo> {
-        val intent = android.content.Intent(android.content.Intent.ACTION_MAIN, null).apply {
-            addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        val intent = Intent(Intent.ACTION_MAIN, null).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
         }
         val resolveInfos = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
         val seen = HashSet<String>()
@@ -104,6 +133,21 @@ class UsageStatsHelper(private val context: Context) {
         }
     }
 
+    private fun getExcludedScreenTimePackages(): Set<String> {
+        val existing = cachedExcludedUiPkgs
+        if (existing.isNotEmpty()) return existing
+
+        val excluded = HashSet<String>(SYSTEM_NOISE_PACKAGES)
+        excluded.add(context.packageName)
+
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        packageManager.queryIntentActivities(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            .mapNotNullTo(excluded) { it.activityInfo?.packageName }
+
+        cachedExcludedUiPkgs = excluded
+        return excluded
+    }
+
     private fun getOrRefreshTodayStats(): CachedDayStats {
         val now = System.currentTimeMillis()
         val current = cachedToday
@@ -123,46 +167,112 @@ class UsageStatsHelper(private val context: Context) {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
-        val foregroundStart = HashMap<String, Long>()
-        val totalMillis = HashMap<String, Long>()
-        val openCounts = HashMap<String, Int>()
-        var lastForegroundPkg: String? = null
-
+        val parsed = ArrayList<ParsedUsageEvent>(256)
         val events = usageStatsManager.queryEvents(startOfDay, now)
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            val pkg = event.packageName ?: continue
-            when (event.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    foregroundStart[pkg] = event.timeStamp
-                    if (lastForegroundPkg != pkg) {
-                        openCounts[pkg] = (openCounts[pkg] ?: 0) + 1
-                        lastForegroundPkg = pkg
-                    }
-                }
-                UsageEvents.Event.ACTIVITY_PAUSED,
-                UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    val start = foregroundStart.remove(pkg)
-                    if (start != null && event.timeStamp >= start) {
-                        totalMillis[pkg] = (totalMillis[pkg] ?: 0L) + (event.timeStamp - start)
-                    }
-                }
-            }
+            parsed.add(
+                ParsedUsageEvent(
+                    packageName = event.packageName ?: "",
+                    eventType = event.eventType,
+                    timestampMillis = event.timeStamp
+                )
+            )
         }
 
-        // Add still-open foreground session up to now
-        for ((pkg, start) in foregroundStart) {
-            if (now >= start) {
-                totalMillis[pkg] = (totalMillis[pkg] ?: 0L) + (now - start)
-            }
-        }
-
-        val minutesMap = totalMillis.mapValues { (_, ms) -> (ms / 60_000L).toInt() }
-        return CachedDayStats(now, minutesMap, openCounts).also { cachedToday = it }
+        val computed = computeDailyStatsFromEvents(
+            events = parsed,
+            nowMillis = now,
+            isScreenInteractive = powerManager.isInteractive
+        )
+        return CachedDayStats(now, computed.usageMinutesByPkg, computed.openCountsByPkg)
+            .also { cachedToday = it }
     }
 
     companion object {
         private const val CACHE_TTL_MS = 12_000L
+
+        private val SYSTEM_NOISE_PACKAGES = setOf(
+            "android",
+            "com.android.systemui",
+            "com.miui.home",
+            "com.mi.android.globallauncher",
+            "com.google.android.apps.nexuslauncher",
+            "com.sec.android.app.launcher",
+            "com.oppo.launcher",
+            "com.android.launcher",
+            "com.android.launcher3",
+            "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller"
+        )
+
+        /**
+         * Pure chronological event-stream accumulator (100% unit-testable without Android framework).
+         */
+        fun computeDailyStatsFromEvents(
+            events: List<ParsedUsageEvent>,
+            nowMillis: Long,
+            isScreenInteractive: Boolean
+        ): ComputedUsageResult {
+            val totalMillis = HashMap<String, Long>()
+            val openCounts = HashMap<String, Int>()
+
+            var activePkg: String? = null
+            var activeStartMillis = 0L
+            var lastCountedPkg: String? = null
+
+            fun closeActiveAt(endMillis: Long) {
+                val pkg = activePkg ?: return
+                if (endMillis > activeStartMillis) {
+                    // Guard against bogus negative/huge single gaps > 6h without screen event
+                    val delta = (endMillis - activeStartMillis).coerceAtMost(6 * 3_600_000L)
+                    totalMillis[pkg] = (totalMillis[pkg] ?: 0L) + delta
+                }
+                activePkg = null
+                activeStartMillis = 0L
+            }
+
+            for (ev in events) {
+                val ts = ev.timestampMillis
+                when (ev.eventType) {
+                    UsageEvents.Event.ACTIVITY_RESUMED -> {
+                        val pkg = ev.packageName
+                        if (pkg.isBlank()) continue
+                        if (activePkg != null && activePkg != pkg) {
+                            closeActiveAt(ts)
+                        }
+                        if (activePkg == null) {
+                            activePkg = pkg
+                            activeStartMillis = ts
+                        }
+                        if (lastCountedPkg != pkg) {
+                            openCounts[pkg] = (openCounts[pkg] ?: 0) + 1
+                            lastCountedPkg = pkg
+                        }
+                    }
+                    UsageEvents.Event.ACTIVITY_PAUSED,
+                    UsageEvents.Event.ACTIVITY_STOPPED -> {
+                        if (ev.packageName == activePkg) {
+                            closeActiveAt(ts)
+                        }
+                    }
+                    // System sleep/lock/shutdown events end active foreground attribution immediately
+                    UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                    UsageEvents.Event.KEYGUARD_SHOWN,
+                    UsageEvents.Event.DEVICE_SHUTDOWN -> {
+                        closeActiveAt(ts)
+                        lastCountedPkg = null
+                    }
+                }
+            }
+
+            if (isScreenInteractive && activePkg != null && nowMillis > activeStartMillis) {
+                closeActiveAt(nowMillis)
+            }
+
+            val minutesMap = totalMillis.mapValues { (_, ms) -> (ms / 60_000L).toInt() }
+            return ComputedUsageResult(minutesMap, openCounts)
+        }
     }
 }

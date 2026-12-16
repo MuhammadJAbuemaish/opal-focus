@@ -129,7 +129,7 @@ fun ProtectionScreen(
                 )
             }
 
-            // Language & Setup Wizard Card
+            // Language Switcher Card
             OpalCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -147,28 +147,57 @@ fun ProtectionScreen(
                         onSelect = { viewModel.setLanguage(it) }
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                OpalOutlinedCapsuleButton(
-                    onClick = { viewModel.reopenOnboarding() },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(s.replayGuideBtn, fontSize = 13.sp)
-                }
             }
 
             if (strictLockNow) {
-                OpalCard(
-                    borderColor = OpalColors.Crimson.copy(alpha = 0.7f),
-                    containerColor = Color(0xFF1A0B10)
+                androidx.compose.material3.Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF140B0E),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, OpalColors.Crimson.copy(alpha = 0.50f)),
+                    shadowElevation = 10.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Lock, contentDescription = null, tint = OpalColors.Crimson)
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = s.deepFocusLockedMsg,
-                            color = OpalColors.TextPrimary,
-                            fontSize = 12.sp
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    listOf(Color(0xFF261018), Color(0xFF130B0F))
+                                )
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(OpalColors.Crimson.copy(alpha = 0.16f))
+                                .border(1.dp, OpalColors.Crimson.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = OpalColors.Crimson,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (s.isArabic) "حماية الوضع الصارم نشطة" else "Hard Mode Lock Active",
+                                color = OpalColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = s.deepFocusLockedMsg,
+                                color = OpalColors.TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 }
             }
@@ -363,36 +392,51 @@ fun ProtectionScreen(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = if (s.isArabic) {
-                        "تطوير: محمد جلال • باستخدام Antigravity"
+                        "تطوير: محمد جلال"
                     } else {
-                        "By Muhammad Jalal • Built with Antigravity"
+                        "Developer: Muhammad Jalal"
                     },
                     color = OpalColors.MintSage,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                Spacer(Modifier.height(10.dp))
-                OpalOutlinedCapsuleButton(
-                    onClick = {
-                        runCatching {
-                            val mailIntent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
-                                data = android.net.Uri.parse("mailto:muhammadjabuemaish@gmail.com")
-                                putExtra(android.content.Intent.EXTRA_SUBJECT, "OpalFocus Feedback")
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = OpalColors.SurfaceElevated,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, OpalColors.CardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable {
+                            runCatching {
+                                val mailIntent = android.content.Intent(android.content.Intent.ACTION_SENDTO).apply {
+                                    data = android.net.Uri.parse("mailto:muhammadjabuemaish@gmail.com")
+                                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Opal Focus Feedback")
+                                }
+                                context.startActivity(mailIntent)
                             }
-                            context.startActivity(mailIntent)
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = if (s.isArabic) {
-                            "للتواصل والشكاوى: muhammadjabuemaish@gmail.com"
-                        } else {
-                            "Contact & Support: muhammadjabuemaish@gmail.com"
-                        },
-                        color = OpalColors.TextPrimary,
-                        fontSize = 12.sp
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = if (s.isArabic) "للتواصل والشكاوى" else "Contact & Support",
+                            color = OpalColors.TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "muhammadjabuemaish@gmail.com",
+                            color = OpalColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -403,13 +447,16 @@ fun ProtectionScreen(
         AlertDialog(
             onDismissRequest = { showSetPinDialog = false },
             containerColor = OpalColors.Surface,
-            title = { Text(s.setPinBtn, color = OpalColors.TextPrimary) },
+            title = { Text(s.setPinBtn, color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = newPin,
                     onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) newPin = it },
-                    label = { Text("4-6 Digits") },
+                    label = { Text(if (s.isArabic) "من 4 إلى 6 أرقام" else "4-6 Digits") },
                     visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
+                    ),
                     singleLine = true
                 )
             },
@@ -417,7 +464,9 @@ fun ProtectionScreen(
                 OpalCapsuleButton(
                     onClick = {
                         if (newPin.length >= 4) {
-                            viewModel.updateProtectionConfig(config.copy(pinCode = newPin))
+                            viewModel.updateProtectionConfig(
+                                config.copy(pinCode = com.opalfocus.app.domain.engine.PinSecurity.hashPin(newPin))
+                            )
                             showSetPinDialog = false
                         }
                     },

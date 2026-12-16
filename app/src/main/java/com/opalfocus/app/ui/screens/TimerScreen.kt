@@ -1,16 +1,25 @@
 package com.opalfocus.app.ui.screens
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +39,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +48,8 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -52,7 +64,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -70,8 +84,9 @@ import com.opalfocus.app.ui.OpalViewModel
 import com.opalfocus.app.ui.components.AppPickerDialog
 import com.opalfocus.app.ui.components.DifficultySelector
 import com.opalfocus.app.ui.components.OpalAuroraBackground
+import com.opalfocus.app.ui.components.OpalBreathingUnblockDialog
 import com.opalfocus.app.ui.components.OpalCapsuleButton
-import com.opalfocus.app.ui.components.OpalCard
+import com.opalfocus.app.ui.components.OpalDurationWheelDialog
 import com.opalfocus.app.ui.components.OpalHoldToConfirmButton
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.PillBadge
@@ -85,23 +100,22 @@ private data class TimerPresetCardData(
     val subtitle: String,
     val durationMinutes: Int,
     @DrawableRes val imageRes: Int,
-    val difficulty: DifficultyLevel = DifficultyLevel.DEEP_FOCUS
+    val difficulty: DifficultyLevel = DifficultyLevel.NORMAL
 )
 
 /**
  * Exact match to Opal's "Timer" tab:
- * - Retro Digital LCD Clock Display (`30:00`)
- * - `-` | `30m` | `+` Duration Stepper
- * - Pure White `▶ Start` Capsule CTA
- * - `Block apps` configuration pill
- * - `For you` cards (Deep study, Commute, Workout, Reading, Weekend zen)
- * - `Digital detox` cards (Touch grass 8h, Quiet day 1d, Digital sabbath 2d, The retreat 5d — capped cleanly at 24h max per OS session safety)
+ * - Setup view: 3D Retro LCD clock, snapping duration Wheel, pure white Start / Hold-to-commit,
+ *   Block apps config, and "For you" / "Digital detox" artwork cards.
+ * - Active session view: full-screen dimmed atmospheric sanctuary with top-left close,
+ *   live 3D LCD clock, Mindful Breathing Break option, and Hold-to-leave bottom sheet.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimerScreen(viewModel: OpalViewModel) {
     val s = LocalStrings.current
     val activeSession by viewModel.activeSession.collectAsState()
+    val config by viewModel.protectionConfig.collectAsState()
     val appGroups by viewModel.appGroups.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
 
@@ -126,7 +140,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
 
     var durationMinutes by remember { mutableIntStateOf(30) }
     var blockMode by remember { mutableStateOf(BlockMode.BLOCK_LIST) }
-    var difficulty by remember { mutableStateOf(DifficultyLevel.DEEP_FOCUS) }
+    var difficulty by remember { mutableStateOf(DifficultyLevel.NORMAL) }
     var selectedPackages by remember(defaultDistractingPackages) {
         mutableStateOf(defaultDistractingPackages)
     }
@@ -134,7 +148,17 @@ fun TimerScreen(viewModel: OpalViewModel) {
     var showAppPicker by remember { mutableStateOf(false) }
     var showDurationSheet by remember { mutableStateOf(false) }
     var showLeaveEarlySheet by remember { mutableStateOf(false) }
+    var showBreathingBreakDialog by remember { mutableStateOf(false) }
     var selectedPresetForSheet by remember { mutableStateOf<TimerPresetCardData?>(null) }
+    var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun guardTimerMutation(action: () -> Unit) {
+        if (!config.pinCode.isNullOrBlank()) {
+            pendingPinAction = action
+        } else {
+            action()
+        }
+    }
 
     val forYouPresets = remember(s.isArabic) {
         listOf(
@@ -210,297 +234,369 @@ fun TimerScreen(viewModel: OpalViewModel) {
             else durationMinutes * 60_000L
         )
     }
+    var breakRemainingMillis by remember(currentSession) {
+        mutableLongStateOf(
+            if (isRunning) ((currentSession!!.breakEndMillis - System.currentTimeMillis()).coerceAtLeast(0L))
+            else 0L
+        )
+    }
 
-    LaunchedEffect(isRunning, currentSession?.endTimeMillis, durationMinutes) {
+    LaunchedEffect(isRunning, currentSession?.endTimeMillis, currentSession?.breakEndMillis, durationMinutes) {
         if (isRunning) {
             while (true) {
-                val left = (currentSession!!.endTimeMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+                val now = System.currentTimeMillis()
+                val left = (currentSession!!.endTimeMillis - now).coerceAtLeast(0L)
                 remainingMillis = left
+                breakRemainingMillis = (currentSession.breakEndMillis - now).coerceAtLeast(0L)
                 if (left == 0L) break
                 delay(1000L)
             }
         } else {
             remainingMillis = durationMinutes * 60_000L
+            breakRemainingMillis = 0L
         }
     }
 
-    OpalAuroraBackground {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
-            Text(
-                text = s.timerTitle,
-                color = OpalColors.TextPrimary,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold
-            )
+    val activePresetArtRes = remember(currentSession?.name, forYouPresets, detoxPresets) {
+        (forYouPresets + detoxPresets).firstOrNull { it.title == currentSession?.name }?.imageRes
+    }
 
-            // Retro Digital LCD Clock Bezel (Exact Opal Timer aesthetic)
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = Color(0xFF14181A),
-                    border = BorderStroke(5.dp, Color(0xFF232627)),
-                    shadowElevation = 14.dp,
-                    modifier = Modifier.width(256.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color(0xFF6B8594), Color(0xFF536C79))
-                                )
-                            )
-                            .padding(vertical = 22.dp, horizontal = 24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val totalSec = (remainingMillis / 1000L).coerceAtLeast(0L)
-                        val hrs = totalSec / 3600L
-                        val mins = (totalSec % 3600L) / 60L
-                        val secs = totalSec % 60L
-                        val clockText = if (hrs > 0) {
-                            String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
-                        } else {
-                            String.format(Locale.US, "%02d:%02d", mins, secs)
-                        }
-                        Text(
-                            text = clockText,
-                            color = Color(0xFF0E1315),
-                            fontSize = if (hrs > 0) 36.sp else 46.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 2.sp
+    OpalAuroraBackground {
+        AnimatedContent(
+            targetState = isRunning && currentSession != null,
+            transitionSpec = { fadeIn(tween(340)) togetherWith fadeOut(tween(240)) },
+            label = "timerRunningState"
+        ) { runningNow ->
+            if (runningNow && currentSession != null) {
+                // Full-Screen Dimmed Opal Focus Canvas (matches Opal running session screen)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (activePresetArtRes != null) {
+                        Image(
+                            painter = painterResource(id = activePresetArtRes),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(0.24f)
                         )
                     }
-                }
-            }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color(0xD805070B),
+                                        Color(0x98080D12),
+                                        Color(0xEE040608)
+                                    )
+                                )
+                            )
+                    )
 
-            if (isRunning && currentSession != null) {
-                OpalCard(
-                    borderColor = if (currentSession.difficulty == DifficultyLevel.DEEP_FOCUS) {
-                        OpalColors.Crimson.copy(alpha = 0.6f)
-                    } else {
-                        OpalColors.MintSage.copy(alpha = 0.5f)
-                    }
-                ) {
+                    // Top-left X button + optional Hard Mode indicator
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 20.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0xFF242726),
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .clickable { showLeaveEarlySheet = true }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Close, contentDescription = "Leave early", tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
-                                }
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0x551A1F24),
+                            border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .clickable { showLeaveEarlySheet = true }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = if (s.isArabic) "إنهاء مبكر" else "Leave early",
+                                    tint = OpalColors.TextPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
-                            Text(currentSession.name, color = OpalColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         }
-                        PillBadge(
-                            text = if (currentSession.difficulty == DifficultyLevel.DEEP_FOCUS) {
-                                if (s.isArabic) "صارم" else "Hard mode"
-                            } else {
-                                currentSession.difficulty.name.replace('_', ' ')
-                            },
-                            color = if (currentSession.difficulty == DifficultyLevel.DEEP_FOCUS) OpalColors.Crimson else OpalColors.MintSage
-                        )
+
+                        if (currentSession.difficulty == DifficultyLevel.DEEP_FOCUS) {
+                            PillBadge(
+                                text = if (s.isArabic) "الوضع الصارم" else "Hard mode",
+                                color = OpalColors.Crimson
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    val targetCount = currentSession.targetPackages.size
-                    Text(
-                        text = if (currentSession.blockMode == BlockMode.ALLOW_ONLY) {
-                            if (s.isArabic) "وضع السماح فقط: $targetCount تطبيقات مسموحة" else "Allow only: $targetCount apps allowed"
-                        } else {
-                            if (s.isArabic) "$targetCount تطبيقات محظورة أثناء الجلسة" else "$targetCount apps blocked while you focus"
-                        },
-                        color = OpalColors.TextSecondary,
-                        fontSize = 12.sp
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    if (currentSession.difficulty == DifficultyLevel.DEEP_FOCUS) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Lock, contentDescription = null, tint = OpalColors.Crimson, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(s.deepFocusLockedMsg, color = OpalColors.Crimson, fontSize = 12.sp)
+
+                    // Centered 3D LCD Clock Bezel + Session Status Pill
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        OpalRetroLcdClockBezel(remainingMillis = remainingMillis, isRunningGlow = true)
+
+                        val targetCount = currentSession.targetPackages.size
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0x5512161B),
+                            border = BorderStroke(1.dp, Color(0x28FFFFFF))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Shield,
+                                    contentDescription = null,
+                                    tint = OpalColors.MintSage,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                val detailText = if (currentSession.blockMode == BlockMode.ALLOW_ONLY) {
+                                    if (s.isArabic) "${currentSession.name} • $targetCount تطبيقات مسموحة"
+                                    else "${currentSession.name} • Allow $targetCount only"
+                                } else {
+                                    if (s.isArabic) "${currentSession.name} • $targetCount تطبيقات محظورة"
+                                    else "${currentSession.name} • $targetCount apps blocked"
+                                }
+                                Text(
+                                    text = detailText,
+                                    color = OpalColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
-                    } else {
-                        OpalOutlinedCapsuleButton(onClick = { viewModel.takeBreak() }, modifier = Modifier.fillMaxWidth()) {
-                            Text(s.takeBreak5m)
+
+                        if (breakRemainingMillis > 0L) {
+                            val bSec = breakRemainingMillis / 1000L
+                            val bMin = bSec / 60L
+                            val bRem = bSec % 60L
+                            PillBadge(
+                                text = if (s.isArabic) {
+                                    String.format(Locale.US, "استراحة نشطة %02d:%02d", bMin, bRem)
+                                } else {
+                                    String.format(Locale.US, "Break active • %02d:%02d", bMin, bRem)
+                                },
+                                color = OpalColors.Amber
+                            )
+                        } else if (currentSession.difficulty != DifficultyLevel.DEEP_FOCUS) {
+                            OpalOutlinedCapsuleButton(
+                                onClick = { showBreathingBreakDialog = true },
+                                borderColor = Color(0x38FFFFFF),
+                                modifier = Modifier.width(236.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.SelfImprovement,
+                                    contentDescription = null,
+                                    tint = OpalColors.MintSage,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(s.takeBreak5m, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = OpalColors.Crimson,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = s.deepFocusLockedMsg,
+                                    color = OpalColors.Crimson.copy(alpha = 0.92f),
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }
             } else {
-                // -  [ 30m ]  + Stepper Row using Opal's progressive duration list (5m steps -> 15m -> hrs -> 14d)
-                val durations = RuleEvaluator.SESSION_DURATIONS_MINUTES
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    StepperCircleButton(
-                        icon = Icons.Default.Remove,
-                        onClick = {
-                            val idx = durations.indexOfFirst { it >= durationMinutes }.takeIf { it >= 0 } ?: 0
-                            durationMinutes = durations[(idx - 1).coerceAtLeast(0)]
-                        }
+                    Text(
+                        text = s.timerTitle,
+                        color = OpalColors.TextPrimary,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold
                     )
-                    Spacer(Modifier.width(14.dp))
-                    Surface(
-                        shape = CircleShape,
-                        color = OpalColors.Surface,
-                        border = BorderStroke(1.dp, OpalColors.CardBorder),
-                        modifier = Modifier
-                            .width(156.dp)
-                            .clip(CircleShape)
-                            .clickable { showDurationSheet = true }
+
+                    OpalRetroLcdClockBezel(remainingMillis = remainingMillis, isRunningGlow = false)
+
+                    // -  [ 30m ]  + Stepper Row using Opal's progressive duration list
+                    val durations = RuleEvaluator.SESSION_DURATIONS_MINUTES
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 13.dp),
-                            contentAlignment = Alignment.Center
+                        StepperCircleButton(
+                            icon = Icons.Default.Remove,
+                            onClick = {
+                                val idx = durations.indexOfFirst { it >= durationMinutes }.takeIf { it >= 0 } ?: 0
+                                durationMinutes = durations[(idx - 1).coerceAtLeast(0)]
+                            }
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = OpalColors.Surface,
+                            border = BorderStroke(1.dp, OpalColors.CardBorder),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .width(156.dp)
+                                .clip(CircleShape)
+                                .clickable { showDurationSheet = true }
                         ) {
-                            Text(
-                                text = RuleEvaluator.formatDurationLabel(durationMinutes, s.isArabic),
-                                color = OpalColors.TextPrimary,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Box(
+                                modifier = Modifier.padding(vertical = 13.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = RuleEvaluator.formatDurationLabel(durationMinutes, s.isArabic),
+                                    color = OpalColors.TextPrimary,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        StepperCircleButton(
+                            icon = Icons.Default.Add,
+                            onClick = {
+                                val idx = durations.indexOfFirst { it >= durationMinutes }.takeIf { it >= 0 } ?: durations.lastIndex
+                                durationMinutes = durations[(idx + 1).coerceAtMost(durations.lastIndex)]
+                            }
+                        )
+                    }
+
+                    // Opal "Hold to commit" when Hard mode is selected, or instant white Start pill in Normal mode
+                    if (difficulty == DifficultyLevel.DEEP_FOCUS) {
+                        OpalHoldToConfirmButton(
+                            idleText = if (s.isArabic) "اضغط مطولاً للبدء والالتزام" else "Hold to commit",
+                            holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
+                            doneText = if (s.isArabic) "تم" else "Done",
+                            accentColor = OpalColors.MintSage,
+                            baseColor = Color(0xFF1A221E),
+                            textColor = OpalColors.PrimaryWhite,
+                            holdDurationMs = 1300,
+                            enabled = true,
+                            onConfirmed = {
+                                viewModel.startSession(
+                                    name = if (s.isArabic) "جلسة تركيز" else "Focus Timer",
+                                    durationMinutes = durationMinutes,
+                                    blockMode = blockMode,
+                                    packages = selectedPackages.ifEmpty { defaultDistractingPackages },
+                                    difficulty = difficulty
+                                )
+                            }
+                        )
+                    } else {
+                        OpalCapsuleButton(
+                            onClick = {
+                                viewModel.startSession(
+                                    name = if (s.isArabic) "جلسة تركيز" else "Focus Timer",
+                                    durationMinutes = durationMinutes,
+                                    blockMode = blockMode,
+                                    packages = selectedPackages.ifEmpty { defaultDistractingPackages },
+                                    difficulty = difficulty
+                                )
+                            },
+                            enabled = true,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(s.startBtn, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Spacer(Modifier.width(14.dp))
-                    StepperCircleButton(
-                        icon = Icons.Default.Add,
-                        onClick = {
-                            val idx = durations.indexOfFirst { it >= durationMinutes }.takeIf { it >= 0 } ?: (durations.lastIndex)
-                            durationMinutes = durations[(idx + 1).coerceAtMost(durations.lastIndex)]
-                        }
-                    )
-                }
 
-                // Opal "Hold to commit" when Hard mode is selected, or instant Start in Normal mode
-                if (difficulty == DifficultyLevel.DEEP_FOCUS) {
-                    OpalHoldToConfirmButton(
-                        idleText = if (s.isArabic) "اضغط مطولاً للبدء والالتزام" else "Hold to commit",
-                        holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
-                        accentColor = OpalColors.MintSage,
-                        baseColor = Color(0xFF1A221E),
-                        textColor = OpalColors.PrimaryWhite,
-                        holdDurationMs = 1300,
-                        enabled = true,
-                        onConfirmed = {
-                            viewModel.startSession(
-                                name = "Focus Timer",
-                                durationMinutes = durationMinutes,
-                                blockMode = blockMode,
-                                packages = selectedPackages.ifEmpty { defaultDistractingPackages },
-                                difficulty = difficulty
-                            )
+                    // "Block apps" configuration pill
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Surface(
+                            shape = CircleShape,
+                            color = OpalColors.Surface,
+                            border = BorderStroke(1.dp, OpalColors.CardBorder),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { showBlockConfigDialog = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Shield, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                val countLabel = if (selectedPackages.isEmpty()) {
+                                    if (s.isArabic) "لا يوجد" else "No"
+                                } else {
+                                    if (s.isArabic) "${selectedPackages.size} تطبيق" else "${selectedPackages.size} apps"
+                                }
+                                Text(
+                                    text = "${s.blockAppsBtn} • $countLabel",
+                                    color = OpalColors.TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
-                    )
-                } else {
-                    OpalCapsuleButton(
-                        onClick = {
-                            viewModel.startSession(
-                                name = "Focus Timer",
-                                durationMinutes = durationMinutes,
-                                blockMode = blockMode,
-                                packages = selectedPackages.ifEmpty { defaultDistractingPackages },
-                                difficulty = difficulty
-                            )
-                        },
-                        enabled = true,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text(s.startBtn, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
-                }
 
-                // "Block apps" configuration pill (matches Opal's "Block apps No" or count)
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Surface(
-                        shape = CircleShape,
-                        color = OpalColors.Surface,
-                        border = BorderStroke(1.dp, OpalColors.CardBorder),
-                        modifier = Modifier.clickable { showBlockConfigDialog = true }
-                    ) {
+                    // "For you" Preset Cards Row
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(s.forYouHeader, color = OpalColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(Icons.Default.Shield, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            val countLabel = if (selectedPackages.isEmpty()) {
-                                if (s.isArabic) "لا يوجد" else "No"
-                            } else {
-                                "${selectedPackages.size} apps"
+                            forYouPresets.forEach { preset ->
+                                PresetArtCard(
+                                    preset = preset,
+                                    startLabel = s.startBtn,
+                                    onStart = {
+                                        durationMinutes = preset.durationMinutes
+                                        selectedPresetForSheet = preset
+                                    }
+                                )
                             }
-                            Text(
-                                text = "${s.blockAppsBtn} • $countLabel",
-                                color = OpalColors.TextSecondary,
-                                fontSize = 12.sp
-                            )
                         }
                     }
-                }
-            }
 
-            // "For you" Preset Cards Row
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(s.forYouHeader, color = OpalColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    forYouPresets.forEach { preset ->
-                        PresetArtCard(
-                            preset = preset,
-                            startLabel = s.startBtn,
-                            onStart = {
-                                durationMinutes = preset.durationMinutes
-                                selectedPresetForSheet = preset
+                    // "Digital detox" Preset Cards Row
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(s.digitalDetoxHeader, color = OpalColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(s.digitalDetoxSub, color = OpalColors.TextMuted, fontSize = 13.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            detoxPresets.forEach { preset ->
+                                PresetArtCard(
+                                    preset = preset,
+                                    startLabel = preset.subtitle,
+                                    onStart = {
+                                        durationMinutes = preset.durationMinutes
+                                        selectedPresetForSheet = preset
+                                    }
+                                )
                             }
-                        )
-                    }
-                }
-            }
-
-            // "Digital detox" Preset Cards Row
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(s.digitalDetoxHeader, color = OpalColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text(s.digitalDetoxSub, color = OpalColors.TextMuted, fontSize = 13.sp)
-                Spacer(Modifier.height(2.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    detoxPresets.forEach { preset ->
-                        PresetArtCard(
-                            preset = preset,
-                            startLabel = preset.subtitle,
-                            onStart = {
-                                durationMinutes = preset.durationMinutes
-                                selectedPresetForSheet = preset
-                            }
-                        )
+                        }
                     }
                 }
             }
@@ -564,48 +660,19 @@ fun TimerScreen(viewModel: OpalViewModel) {
     }
 
     if (showDurationSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showDurationSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color(0xFF121413)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text(
-                    text = if (s.isArabic) "لهذه المدة" else "For this long",
-                    color = OpalColors.TextPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    RuleEvaluator.SESSION_DURATIONS_MINUTES.forEach { mins ->
-                        FilterChip(
-                            selected = durationMinutes == mins,
-                            onClick = {
-                                durationMinutes = mins
-                                showDurationSheet = false
-                            },
-                            label = {
-                                Text(RuleEvaluator.formatDurationLabel(mins, s.isArabic), fontSize = 13.sp)
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = OpalColors.MintPillBg,
-                                selectedLabelColor = OpalColors.MintSage
-                            )
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
+        OpalDurationWheelDialog(
+            title = if (s.isArabic) "لهذه المدة" else "For this long",
+            durationsMinutes = RuleEvaluator.SESSION_DURATIONS_MINUTES,
+            initialMinutes = durationMinutes,
+            isArabic = s.isArabic,
+            confirmLabel = s.save,
+            cancelLabel = s.cancel,
+            onDismiss = { showDurationSheet = false },
+            onConfirm = { picked ->
+                durationMinutes = picked
+                showDurationSheet = false
             }
-        }
+        )
     }
 
     val activePreset = selectedPresetForSheet
@@ -724,6 +791,44 @@ fun TimerScreen(viewModel: OpalViewModel) {
                     }
                 }
 
+                // Clear Hard Mode switch matching Opal screenshot
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = OpalColors.SurfaceElevated,
+                    border = BorderStroke(1.dp, OpalColors.CardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (s.isArabic) "الوضع الصارم" else "Hard mode",
+                                color = OpalColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (s.isArabic) "لا يمكن فك الحظر حتى ينتهي المؤقت" else "No unblocks allowed until session ends",
+                                color = OpalColors.TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Switch(
+                            checked = difficulty == DifficultyLevel.DEEP_FOCUS,
+                            onCheckedChange = { checked ->
+                                difficulty = if (checked) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.Black,
+                                checkedTrackColor = OpalColors.Crimson
+                            )
+                        )
+                    }
+                }
+
                 OpalHoldToConfirmButton(
                     idleText = if (s.isArabic) "اضغط مطولاً للبدء" else "Hold to start",
                     holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
@@ -798,16 +903,35 @@ fun TimerScreen(viewModel: OpalViewModel) {
                 )
 
                 if (currentSession.difficulty != DifficultyLevel.DEEP_FOCUS) {
+                    OpalOutlinedCapsuleButton(
+                        onClick = {
+                            showLeaveEarlySheet = false
+                            guardTimerMutation { showBreathingBreakDialog = true }
+                        },
+                        borderColor = OpalColors.MintSage.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            Icons.Default.SelfImprovement,
+                            contentDescription = null,
+                            tint = OpalColors.MintSage,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(s.takeBreak5m, color = OpalColors.MintSage, fontWeight = FontWeight.SemiBold)
+                    }
+
                     OpalHoldToConfirmButton(
                         idleText = if (s.isArabic) "اضغط مطولاً للمغادرة" else "Hold to leave",
                         holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
+                        doneText = if (s.isArabic) "تم" else "Done",
                         accentColor = OpalColors.Crimson,
                         baseColor = Color(0xFF7B2B3D),
                         textColor = Color.White,
                         holdDurationMs = 1500,
                         onConfirmed = {
                             showLeaveEarlySheet = false
-                            viewModel.endSessionEarly()
+                            guardTimerMutation { viewModel.endSessionEarly() }
                         }
                     )
                 }
@@ -823,6 +947,110 @@ fun TimerScreen(viewModel: OpalViewModel) {
                     )
                 }
                 Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+
+    if (showBreathingBreakDialog && currentSession != null) {
+        OpalBreathingUnblockDialog(
+            ruleName = currentSession.name,
+            isArabic = s.isArabic,
+            onDismiss = { showBreathingBreakDialog = false },
+            onConfirmMinutes = { mins ->
+                showBreathingBreakDialog = false
+                viewModel.repo.takeBreak(mins)
+            }
+        )
+    }
+
+    pendingPinAction?.let { action ->
+        com.opalfocus.app.ui.components.PinVerifyDialog(
+            title = if (s.isArabic) "تأكيد رمز PIN" else "Verify PIN",
+            expectedPin = config.pinCode.orEmpty(),
+            onDismiss = { pendingPinAction = null },
+            onVerified = {
+                pendingPinAction = null
+                action()
+            }
+        )
+    }
+}
+
+@Composable
+private fun OpalRetroLcdClockBezel(
+    remainingMillis: Long,
+    isRunningGlow: Boolean
+) {
+    val glowPulse by rememberInfiniteTransition(label = "lcdGlow").animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(2400), RepeatMode.Reverse),
+        label = "lcdGlowAlpha"
+    )
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .width(310.dp)
+                .height(148.dp)
+        ) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(if (isRunningGlow) 0x3370B8FF else 0x226B8594).copy(alpha = 0.25f * glowPulse),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width / 2f, size.height / 2f),
+                    radius = size.width * 0.52f
+                )
+            )
+        }
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xFF0E1214),
+            border = BorderStroke(
+                4.dp,
+                Brush.verticalGradient(listOf(Color(0xFF3B4044), Color(0xFF171A1C)))
+            ),
+            shadowElevation = 18.dp,
+            modifier = Modifier.width(260.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF728D9C), Color(0xFF5D7886), Color(0xFF4C6572))
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(listOf(Color(0x44FFFFFF), Color(0x22000000))),
+                        shape = RoundedCornerShape(22.dp)
+                    )
+                    .padding(vertical = 22.dp, horizontal = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val totalSec = (remainingMillis / 1000L).coerceAtLeast(0L)
+                val hrs = totalSec / 3600L
+                val mins = (totalSec % 3600L) / 60L
+                val secs = totalSec % 60L
+                val clockText = if (hrs > 0) {
+                    String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
+                } else {
+                    String.format(Locale.US, "%02d:%02d", mins, secs)
+                }
+                Text(
+                    text = clockText,
+                    color = Color(0xFF0D1316),
+                    fontSize = if (hrs > 0) 36.sp else 46.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = 2.sp
+                )
             }
         }
     }
