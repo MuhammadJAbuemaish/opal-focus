@@ -116,9 +116,6 @@ fun HomeScreen(
     val blockedPackages = buildSet {
         if (sessionRunning) activeSession?.targetPackages?.let(::addAll)
         activeSchedules.forEach { addAll(it.targetPackages) }
-        if (isEmpty()) {
-            appGroups.firstOrNull()?.packages?.let(::addAll)
-        }
     }
 
     OpalAuroraBackground {
@@ -394,7 +391,7 @@ fun HomeScreen(
                                         .scale(flamePulse)
                                 )
                                 Text(
-                                    text = streak.coerceAtLeast(1).toString(),
+                                    text = milestoneSnapshot.effectiveStreak.toString(),
                                     color = OpalColors.Amber,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold

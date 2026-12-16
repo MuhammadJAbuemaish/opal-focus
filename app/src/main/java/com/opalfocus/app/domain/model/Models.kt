@@ -110,6 +110,8 @@ data class ProtectionConfig(
     val showTimerNotification: Boolean = true,
     /** Temporary 5-minute safe maintenance window allowing settings access when no strict lock is active */
     val maintenanceUnlockUntilMillis: Long = 0L,
+    /** Opal "Autofocus" floating live timer pill over distracting apps */
+    val autofocusOverlayEnabled: Boolean = true,
     /** Opal "Never allowed" hidden section (biometric-protected) */
     val blockAdultWebsites: Boolean = false,
     val neverAllowedPackages: Set<String> = emptySet(),

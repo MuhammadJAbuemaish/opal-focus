@@ -560,7 +560,8 @@ private fun OpalSessionRuleSheet(
     val hasChanges = packages.isNotEmpty() || name != "Focus Rule" || durationMinutes != 20 || hardMode
 
     com.opalfocus.app.ui.components.OpalSafeBottomSheet(
-        onBackPressed = { if (hasChanges) showDiscardDialog = true else onDismiss() }
+        onBackPressed = { showDiscardDialog = true },
+        fillHeightFraction = 0.89f
     ) {
         Column(
             modifier = Modifier
@@ -578,7 +579,7 @@ private fun OpalSessionRuleSheet(
                     shape = CircleShape,
                     color = Color(0xFF232624),
                     modifier = Modifier.size(36.dp).clip(CircleShape).clickable {
-                        if (hasChanges) showDiscardDialog = true else onDismiss()
+                        showDiscardDialog = true
                     }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -726,16 +727,16 @@ private fun OpalSessionRuleSheet(
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
             containerColor = OpalColors.Surface,
-            title = { Text(if (s.isArabic) "تجاهل التعديلات؟" else "Discard changes?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = { Text(if (s.isArabic) "لديك إعدادات غير محفوظة." else "You have unsaved rule changes.", color = OpalColors.TextSecondary, fontSize = 13.sp) },
+            title = { Text(if (s.isArabic) "مغادرة هذه الشاشة؟" else "Leave this flow?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(if (s.isArabic) "سيتم فقدان التغييرات غير المحفوظة." else "Your progress will be lost.", color = OpalColors.TextSecondary, fontSize = 13.sp) },
             confirmButton = {
                 TextButton(onClick = { showDiscardDialog = false; onDismiss() }) {
-                    Text(if (s.isArabic) "تجاهل والخروج" else "Discard", color = OpalColors.Crimson, fontWeight = FontWeight.Bold)
+                    Text(if (s.isArabic) "مغادرة" else "Leave", color = OpalColors.Crimson, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDiscardDialog = false }) {
-                    Text(if (s.isArabic) "متابعة" else "Keep editing", color = OpalColors.MintSage)
+                    Text(if (s.isArabic) "إلغاء" else "Cancel", color = OpalColors.TextPrimary)
                 }
             }
         )
@@ -779,7 +780,8 @@ private fun OpalLimitRuleSheet(
         hardMode != ((initialLimit?.difficulty ?: DifficultyLevel.DEEP_FOCUS) == DifficultyLevel.DEEP_FOCUS)
 
     com.opalfocus.app.ui.components.OpalSafeBottomSheet(
-        onBackPressed = { if (hasChanges) showDiscardDialog = true else onDismiss() }
+        onBackPressed = { showDiscardDialog = true },
+        fillHeightFraction = 0.89f
     ) {
         Column(
             modifier = Modifier
@@ -797,7 +799,7 @@ private fun OpalLimitRuleSheet(
                     shape = CircleShape,
                     color = Color(0xFF232624),
                     modifier = Modifier.size(36.dp).clip(CircleShape).clickable {
-                        if (hasChanges) showDiscardDialog = true else onDismiss()
+                        showDiscardDialog = true
                     }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1228,16 +1230,16 @@ private fun OpalLimitRuleSheet(
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
             containerColor = OpalColors.Surface,
-            title = { Text(if (s.isArabic) "تجاهل التعديلات؟" else "Discard changes?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = { Text(if (s.isArabic) "لديك إعدادات غير محفوظة." else "You have unsaved rule changes.", color = OpalColors.TextSecondary, fontSize = 13.sp) },
+            title = { Text(if (s.isArabic) "مغادرة هذه الشاشة؟" else "Leave this flow?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(if (s.isArabic) "سيتم فقدان التغييرات غير المحفوظة." else "Your progress will be lost.", color = OpalColors.TextSecondary, fontSize = 13.sp) },
             confirmButton = {
                 TextButton(onClick = { showDiscardDialog = false; onDismiss() }) {
-                    Text(if (s.isArabic) "تجاهل والخروج" else "Discard", color = OpalColors.Crimson, fontWeight = FontWeight.Bold)
+                    Text(if (s.isArabic) "مغادرة" else "Leave", color = OpalColors.Crimson, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDiscardDialog = false }) {
-                    Text(if (s.isArabic) "متابعة" else "Keep editing", color = OpalColors.MintSage)
+                    Text(if (s.isArabic) "إلغاء" else "Cancel", color = OpalColors.TextPrimary)
                 }
             }
         )

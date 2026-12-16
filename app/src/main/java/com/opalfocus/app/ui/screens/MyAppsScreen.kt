@@ -235,9 +235,13 @@ fun MyAppsScreen(
                             repeat(4) {
                                 Box(
                                     modifier = Modifier
-                                        .size(56.dp)
+                                        .size(58.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF101312))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color(0xFF191C1B), Color(0xFF090B0A))
+                                            )
+                                        )
                                 )
                             }
                         }

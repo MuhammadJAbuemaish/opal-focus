@@ -41,6 +41,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private var lastBrowserCheckTimestamp: Long = 0L
     private var lastGeminiTrampolineAt: Long = 0L
     private var cachedExemptPackages: Set<String> = emptySet()
+    private val hiddenPillPackagesThisVisit = HashSet<String>()
 
     private lateinit var overlayManager: BlockOverlayManager
 
@@ -52,7 +53,11 @@ class FocusAccessibilityService : AccessibilityService() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
                 cancelPendingLimitCheck()
-                if (::overlayManager.isInitialized) overlayManager.dismiss()
+                hiddenPillPackagesThisVisit.clear()
+                if (::overlayManager.isInitialized) {
+                    overlayManager.dismissFloatingPill()
+                    overlayManager.dismiss()
+                }
             }
         }
     }
@@ -295,7 +300,39 @@ class FocusAccessibilityService : AccessibilityService() {
             }
             BlockDecision.Allowed -> {
                 scheduleSingleLimitExpirationIfNeeded(pkg)
+                updateAutofocusFloatingPill(pkg, alwaysAllowedPkgs)
             }
+        }
+    }
+
+    private fun updateAutofocusFloatingPill(pkg: String, alwaysAllowedPkgs: Set<String>) {
+        if (!::overlayManager.isInitialized) return
+        val app = applicationContext as OpalFocusApp
+        val repo = app.repository
+        val config = repo.protectionConfig.value
+        if (!config.autofocusOverlayEnabled || !overlayManager.canUseOverlay()) {
+            overlayManager.dismissFloatingPill()
+            return
+        }
+        val distractingPkgs = repo.appGroups.value
+            .firstOrNull { it.id == "group_social" }
+            ?.packages
+            .orEmpty()
+        val isDistracting = pkg in distractingPkgs &&
+            pkg !in alwaysAllowedPkgs &&
+            pkg !in cachedExemptPackages
+
+        if (!isDistracting) {
+            overlayManager.dismissFloatingPill()
+            hiddenPillPackagesThisVisit.removeAll { it != pkg }
+            return
+        }
+        if (pkg in hiddenPillPackagesThisVisit) {
+            return
+        }
+        val isArabic = repo.appLanguage.value == AppLanguage.AR
+        overlayManager.showFloatingPill(pkg, isArabic) { hiddenPkg ->
+            hiddenPillPackagesThisVisit.add(hiddenPkg)
         }
     }
 
@@ -344,13 +381,19 @@ class FocusAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {
         cancelPendingLimitCheck()
         browserRecheckRunnable?.let { handler.removeCallbacks(it) }
-        if (::overlayManager.isInitialized) overlayManager.dismiss()
+        if (::overlayManager.isInitialized) {
+            overlayManager.dismissFloatingPill()
+            overlayManager.dismiss()
+        }
     }
 
     override fun onDestroy() {
         cancelPendingLimitCheck()
         browserRecheckRunnable?.let { handler.removeCallbacks(it) }
-        if (::overlayManager.isInitialized) overlayManager.dismiss()
+        if (::overlayManager.isInitialized) {
+            overlayManager.dismissFloatingPill()
+            overlayManager.dismiss()
+        }
         runCatching { unregisterReceiver(screenOffReceiver) }
         super.onDestroy()
     }

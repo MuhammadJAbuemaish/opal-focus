@@ -76,8 +76,9 @@ class UsageStatsHelper(private val context: Context) {
 
     fun getTodayTotalScreenTimeMinutes(): Int {
         val excluded = getExcludedScreenTimePackages()
+        val launchable = getLaunchablePackageSet()
         return getOrRefreshTodayStats().usageMinutesByPkg
-            .filterKeys { it !in excluded }
+            .filterKeys { pkg -> pkg !in excluded && (launchable.isEmpty() || pkg in launchable) }
             .values
             .sum()
     }
@@ -85,8 +86,9 @@ class UsageStatsHelper(private val context: Context) {
     fun getTodayTopApps(limit: Int = 12): List<AppUsageSummary> {
         val stats = getOrRefreshTodayStats()
         val excluded = getExcludedScreenTimePackages()
+        val launchable = getLaunchablePackageSet()
         return stats.usageMinutesByPkg.entries
-            .filter { it.value > 0 && it.key !in excluded }
+            .filter { (pkg, mins) -> mins > 0 && pkg !in excluded && (launchable.isEmpty() || pkg in launchable) }
             .sortedByDescending { it.value }
             .take(limit)
             .map { (pkg, mins) ->
@@ -138,6 +140,22 @@ class UsageStatsHelper(private val context: Context) {
         }
     }
 
+    @Volatile
+    private var cachedLaunchablePkgs: Set<String> = emptySet()
+
+    private fun getLaunchablePackageSet(): Set<String> {
+        val cached = cachedLaunchablePkgs
+        if (cached.isNotEmpty()) return cached
+        val intent = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
+        val set = runCatching {
+            packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+                .mapNotNull { it.activityInfo?.packageName }
+                .toSet()
+        }.getOrDefault(emptySet())
+        if (set.isNotEmpty()) cachedLaunchablePkgs = set
+        return set
+    }
+
     private fun getExcludedScreenTimePackages(): Set<String> {
         val existing = cachedExcludedUiPkgs
         if (existing.isNotEmpty()) return existing
@@ -172,8 +190,10 @@ class UsageStatsHelper(private val context: Context) {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
+        // Look back 3h before midnight to capture sessions already foreground at 00:00:00 accurately
+        val lookbackStart = (startOfDay - 3L * 3_600_000L).coerceAtLeast(0L)
         val parsed = ArrayList<ParsedUsageEvent>(256)
-        val events = usageStatsManager.queryEvents(startOfDay, now)
+        val events = usageStatsManager.queryEvents(lookbackStart, now)
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
@@ -189,7 +209,8 @@ class UsageStatsHelper(private val context: Context) {
         val computed = computeDailyStatsFromEvents(
             events = parsed,
             nowMillis = now,
-            isScreenInteractive = powerManager.isInteractive
+            isScreenInteractive = powerManager.isInteractive,
+            dayStartMillis = startOfDay
         )
         return CachedDayStats(now, computed.usageMinutesByPkg, computed.openCountsByPkg)
             .also { cachedToday = it }
@@ -209,7 +230,13 @@ class UsageStatsHelper(private val context: Context) {
             "com.android.launcher",
             "com.android.launcher3",
             "com.android.permissioncontroller",
-            "com.google.android.permissioncontroller"
+            "com.google.android.permissioncontroller",
+            "com.google.android.gms",
+            "com.android.intentresolver",
+            "com.xiaomi.joyose",
+            "com.miui.securitycenter",
+            "com.miui.securityadd",
+            "com.miui.powerkeeper"
         )
 
         /**
@@ -218,7 +245,8 @@ class UsageStatsHelper(private val context: Context) {
         fun computeDailyStatsFromEvents(
             events: List<ParsedUsageEvent>,
             nowMillis: Long,
-            isScreenInteractive: Boolean
+            isScreenInteractive: Boolean,
+            dayStartMillis: Long = 0L
         ): ComputedUsageResult {
             val totalMillis = HashMap<String, Long>()
             val openCounts = HashMap<String, Int>()
@@ -229,9 +257,11 @@ class UsageStatsHelper(private val context: Context) {
 
             fun closeActiveAt(endMillis: Long) {
                 val pkg = activePkg ?: return
-                if (endMillis > activeStartMillis) {
+                val clampedStart = maxOf(activeStartMillis, dayStartMillis)
+                val clampedEnd = minOf(endMillis, nowMillis)
+                if (clampedEnd > clampedStart) {
                     // Guard against bogus negative/huge single gaps > 6h without screen event
-                    val delta = (endMillis - activeStartMillis).coerceAtMost(6 * 3_600_000L)
+                    val delta = (clampedEnd - clampedStart).coerceAtMost(6 * 3_600_000L)
                     totalMillis[pkg] = (totalMillis[pkg] ?: 0L) + delta
                 }
                 activePkg = null
@@ -251,7 +281,7 @@ class UsageStatsHelper(private val context: Context) {
                             activePkg = pkg
                             activeStartMillis = ts
                         }
-                        if (lastCountedPkg != pkg) {
+                        if (ts >= dayStartMillis && lastCountedPkg != pkg) {
                             openCounts[pkg] = (openCounts[pkg] ?: 0) + 1
                             lastCountedPkg = pkg
                         }

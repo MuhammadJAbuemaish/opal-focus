@@ -334,6 +334,15 @@ fun ProtectionScreen(
                         viewModel.updateProtectionConfig(config.copy(showTimerNotification = next))
                     }
                 )
+                ToggleRow(
+                    title = if (s.isArabic) "مؤشر التركيز العائم (Autofocus)" else "Autofocus Floating Overlay",
+                    subtitle = if (s.isArabic) "عرض عداد وقت عائم فوق التطبيقات المشتتة مع سحب للإخفاء" else "Live draggable session timer over distracting apps",
+                    checked = config.autofocusOverlayEnabled,
+                    enabled = true,
+                    onCheckedChange = { next ->
+                        viewModel.updateProtectionConfig(config.copy(autofocusOverlayEnabled = next))
+                    }
+                )
 
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

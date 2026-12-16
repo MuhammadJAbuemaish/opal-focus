@@ -215,6 +215,7 @@ class FocusRepository(
             .putString(KEY_PIN, config.pinCode)
             .putBoolean(KEY_TIMER_NOTIF, config.showTimerNotification)
             .putLong(KEY_MAINTENANCE_UNTIL, config.maintenanceUnlockUntilMillis)
+            .putBoolean(KEY_AUTOFOCUS_OVERLAY, config.autofocusOverlayEnabled)
             .putBoolean(KEY_BLOCK_ADULT_WEB, config.blockAdultWebsites)
             .putString(KEY_NEVER_ALLOWED_PKGS, config.neverAllowedPackages.joinToString(","))
             .putString(KEY_BLOCKED_DOMAINS, config.blockedDomains.joinToString(","))
@@ -367,6 +368,7 @@ class FocusRepository(
         pinCode = prefs.getString(KEY_PIN, null),
         showTimerNotification = prefs.getBoolean(KEY_TIMER_NOTIF, true),
         maintenanceUnlockUntilMillis = prefs.getLong(KEY_MAINTENANCE_UNTIL, 0L),
+        autofocusOverlayEnabled = prefs.getBoolean(KEY_AUTOFOCUS_OVERLAY, true),
         blockAdultWebsites = prefs.getBoolean(KEY_BLOCK_ADULT_WEB, false),
         neverAllowedPackages = prefs.getString(KEY_NEVER_ALLOWED_PKGS, "")
             .orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
@@ -381,6 +383,7 @@ class FocusRepository(
         private const val KEY_PIN = "pin_code"
         private const val KEY_TIMER_NOTIF = "timer_notification"
         private const val KEY_MAINTENANCE_UNTIL = "maintenance_until"
+        private const val KEY_AUTOFOCUS_OVERLAY = "autofocus_overlay_enabled"
         private const val KEY_BLOCK_ADULT_WEB = "block_adult_web"
         private const val KEY_NEVER_ALLOWED_PKGS = "never_allowed_pkgs"
         private const val KEY_BLOCKED_DOMAINS = "blocked_domains"

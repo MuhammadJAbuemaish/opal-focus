@@ -367,7 +367,8 @@ fun OpalEditRuleSheet(
         hardMode != (initialRule.difficulty == DifficultyLevel.DEEP_FOCUS)
 
     OpalSafeBottomSheet(
-        onBackPressed = { if (hasChanges) showDiscardDialog = true else onDismiss() }
+        onBackPressed = { showDiscardDialog = true },
+        fillHeightFraction = 0.89f
     ) {
         Column(
             modifier = Modifier
@@ -388,9 +389,7 @@ fun OpalEditRuleSheet(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .clickable {
-                            if (hasChanges) showDiscardDialog = true else onDismiss()
-                        }
+                        .clickable { showDiscardDialog = true }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Close, contentDescription = s.cancel, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))

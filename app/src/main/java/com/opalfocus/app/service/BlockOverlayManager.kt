@@ -14,6 +14,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -50,6 +51,12 @@ class BlockOverlayManager(
     private var dismissRunnable: Runnable? = null
     private var gemAnimator: ObjectAnimator? = null
 
+    private var floatingPillView: View? = null
+    private var floatingHideTargetView: View? = null
+    private var floatingPillPkg: String? = null
+    private var floatingPillStartMillis: Long = 0L
+    private var floatingTickerRunnable: Runnable? = null
+
     fun canUseOverlay(): Boolean = Settings.canDrawOverlays(context)
 
     fun isShowing(): Boolean = currentOverlay != null
@@ -66,6 +73,7 @@ class BlockOverlayManager(
         blockedAttemptsToday: Int,
         hasPinLock: Boolean = false
     ) {
+        dismissFloatingPill()
         dismiss()
 
         val root = object : FrameLayout(context) {
@@ -489,6 +497,221 @@ class BlockOverlayManager(
         val r = Runnable { dismiss() }
         dismissRunnable = r
         handler.postDelayed(r, 260L)
+    }
+
+    /**
+     * Exact Opal "Autofocus Overlay" draggable session pill (e.g. [◆ 1:08] with "Drag here to hide" target).
+     */
+    fun showFloatingPill(
+        packageName: String,
+        isArabic: Boolean,
+        onHideForSession: (String) -> Unit
+    ) {
+        if (!canUseOverlay() || currentOverlay != null) return
+        if (floatingPillView != null && floatingPillPkg == packageName) return
+        dismissFloatingPill()
+
+        val dm = context.resources.displayMetrics
+        val screenW = dm.widthPixels
+        val screenH = dm.heightPixels
+        val statusPad = getSystemBarHeight("status_bar_height", dp(28))
+
+        val pillParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(16)
+            y = statusPad + dp(10)
+        }
+
+        val pillRoot = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(11), dp(6), dp(13), dp(6))
+            elevation = dp(8).toFloat()
+            background = GradientDrawable().apply {
+                cornerRadius = dp(50).toFloat()
+                setColor(0xEB1D2126.toInt())
+                setStroke(dp(1), 0x38FFFFFF)
+            }
+        }
+
+        val iconView = ImageView(context).apply {
+            setImageResource(R.drawable.ic_launcher_art)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFF0A0D12.toInt())
+            }
+            clipToOutline = true
+        }
+        pillRoot.addView(iconView, LinearLayout.LayoutParams(dp(19), dp(19)).apply {
+            marginEnd = dp(7)
+        })
+
+        val timeText = TextView(context).apply {
+            text = "0:00"
+            setTextColor(Color.WHITE)
+            textSize = 13.5f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        pillRoot.addView(timeText)
+
+        var downRawX = 0f
+        var downRawY = 0f
+        var startParamX = 0
+        var startParamY = 0
+        var hidePromptShown = false
+
+        fun showHideZoneOverlay(highlighted: Boolean) {
+            if (floatingHideTargetView != null) {
+                val circle = floatingHideTargetView?.findViewWithTag<View>("hideCircle")
+                circle?.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(if (highlighted) 0xFF334155.toInt() else 0xD814171B.toInt())
+                    setStroke(dp(if (highlighted) 2 else 1), if (highlighted) 0xCCFFFFFF.toInt() else 0x55FFFFFF)
+                }
+                return
+            }
+            val dropScrim = FrameLayout(context).apply {
+                setBackgroundColor(0x66000000)
+            }
+            val dropCol = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            val circleBtn = TextView(context).apply {
+                tag = "hideCircle"
+                text = "✕"
+                setTextColor(Color.WHITE)
+                textSize = 18f
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0xD814171B.toInt())
+                    setStroke(dp(1), 0x55FFFFFF)
+                }
+            }
+            val hintLabel = TextView(context).apply {
+                text = if (isArabic) "اسحب هنا للإخفاء" else "Drag here to hide"
+                setTextColor(Color.WHITE)
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, dp(8), 0, 0)
+            }
+            dropCol.addView(circleBtn, LinearLayout.LayoutParams(dp(56), dp(56)))
+            dropCol.addView(hintLabel)
+            dropScrim.addView(
+                dropCol,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                ).apply { bottomMargin = getSystemBarHeight("navigation_bar_height", dp(24)) + dp(28) }
+            )
+            val scrimParams = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            )
+            runCatching {
+                windowManager.addView(dropScrim, scrimParams)
+                floatingHideTargetView = dropScrim
+            }
+        }
+
+        fun removeHideZoneOverlay() {
+            val scrim = floatingHideTargetView ?: return
+            floatingHideTargetView = null
+            runCatching { windowManager.removeViewImmediate(scrim) }
+        }
+
+        pillRoot.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = ev.rawX
+                    downRawY = ev.rawY
+                    startParamX = pillParams.x
+                    startParamY = pillParams.y
+                    hidePromptShown = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (ev.rawX - downRawX).toInt()
+                    val dy = (ev.rawY - downRawY).toInt()
+                    if (!hidePromptShown && (kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6))) {
+                        hidePromptShown = true
+                    }
+                    pillParams.x = (startParamX + dx).coerceIn(dp(8), (screenW - dp(96)).coerceAtLeast(dp(8)))
+                    pillParams.y = (startParamY + dy).coerceIn(statusPad + dp(4), (screenH - dp(72)).coerceAtLeast(statusPad + dp(4)))
+                    runCatching { windowManager.updateViewLayout(pillRoot, pillParams) }
+                    if (hidePromptShown) {
+                        val inHideZone = ev.rawY >= screenH * 0.78f
+                        showHideZoneOverlay(inHideZone)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val droppedInHideZone = hidePromptShown && ev.rawY >= screenH * 0.78f
+                    removeHideZoneOverlay()
+                    if (droppedInHideZone) {
+                        val hiddenPkg = floatingPillPkg
+                        dismissFloatingPill()
+                        if (hiddenPkg != null) onHideForSession(hiddenPkg)
+                    } else if (hidePromptShown) {
+                        val snapRight = (pillParams.x + pillRoot.width / 2) > (screenW / 2)
+                        pillParams.x = if (snapRight) (screenW - pillRoot.width - dp(14)).coerceAtLeast(dp(14)) else dp(14)
+                        runCatching { windowManager.updateViewLayout(pillRoot, pillParams) }
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        runCatching {
+            windowManager.addView(pillRoot, pillParams)
+            floatingPillView = pillRoot
+            floatingPillPkg = packageName
+            floatingPillStartMillis = System.currentTimeMillis()
+            val ticker = object : Runnable {
+                override fun run() {
+                    if (floatingPillView == null) return
+                    val elapsedSec = ((System.currentTimeMillis() - floatingPillStartMillis) / 1000L).coerceAtLeast(0L)
+                    val h = elapsedSec / 3600L
+                    val m = (elapsedSec % 3600L) / 60L
+                    val sec = elapsedSec % 60L
+                    timeText.text = if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, sec)
+                    else String.format(Locale.US, "%d:%02d", m, sec)
+                    handler.postDelayed(this, 1000L)
+                }
+            }
+            floatingTickerRunnable = ticker
+            handler.post(ticker)
+        }
+    }
+
+    fun dismissFloatingPill() {
+        floatingTickerRunnable?.let { handler.removeCallbacks(it) }
+        floatingTickerRunnable = null
+        floatingPillPkg = null
+        floatingHideTargetView?.let { scrim ->
+            floatingHideTargetView = null
+            runCatching { windowManager.removeViewImmediate(scrim) }
+        }
+        val pill = floatingPillView ?: return
+        floatingPillView = null
+        runCatching { windowManager.removeViewImmediate(pill) }
     }
 
     private fun getSystemBarHeight(resourceName: String, fallbackPx: Int): Int {
