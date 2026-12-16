@@ -50,14 +50,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -107,6 +105,8 @@ import com.opalfocus.app.ui.components.formatUsageTodayLabel
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import kotlinx.coroutines.delay
+import java.util.Calendar
+import java.util.UUID
 
 /**
  * Exact match to Opal's "Apps" / "My apps" tab:
@@ -131,7 +131,10 @@ fun MyAppsScreen(
     var detailGroup by remember { mutableStateOf<AppGroup?>(null) }
     var editingGroup by remember { mutableStateOf<AppGroup?>(null) }
     var inspectingRule by remember { mutableStateOf<ScheduleRule?>(null) }
-    var editingRule by remember { mutableStateOf<ScheduleRule?>(null) }
+    var editingRulePair by remember { mutableStateOf<Pair<ScheduleRule, Boolean>?>(null) }
+    var showRuleTypeChooser by remember { mutableStateOf(false) }
+    var showSessionCreatorSheet by remember { mutableStateOf(false) }
+    var editingLimitPair by remember { mutableStateOf<Pair<AppLimitRule?, String>?>(null) }
     var showDailyLimitsSheet by remember { mutableStateOf(false) }
     var showNeverAllowedSheet by remember { mutableStateOf(false) }
     var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -343,7 +346,7 @@ fun MyAppsScreen(
                     }
                     OpalAddRuleBoxCard(
                         isArabic = s.isArabic,
-                        onClick = onOpenAllRules,
+                        onClick = { showRuleTypeChooser = true },
                         modifier = Modifier
                             .width(166.dp)
                             .height(166.dp)
@@ -436,26 +439,102 @@ fun MyAppsScreen(
             },
             onEditClick = {
                 inspectingRule = null
-                editingRule = rule
+                editingRulePair = rule to false
             }
         )
     }
 
-    editingRule?.let { rule ->
+    editingRulePair?.let { (rule, isNew) ->
         OpalEditRuleSheet(
             initialRule = rule,
-            isNewRule = false,
+            isNewRule = isNew,
             installedApps = installedApps,
             appGroups = appGroups,
-            onDismiss = { editingRule = null },
+            onDismiss = { editingRulePair = null },
             onSave = { updated ->
                 runGuarded { viewModel.saveSchedule(updated) }
-                editingRule = null
+                editingRulePair = null
             },
-            onPauseOrDelete = {
-                runGuarded { viewModel.deleteSchedule(rule.id) }
-                editingRule = null
+            onPauseOrDelete = if (!isNew) {
+                {
+                    runGuarded { viewModel.deleteSchedule(rule.id) }
+                    editingRulePair = null
+                }
+            } else null
+        )
+    }
+
+    if (showRuleTypeChooser) {
+        OpalRuleTypeChooserSheet(
+            isArabic = s.isArabic,
+            onDismiss = { showRuleTypeChooser = false },
+            onPickSession = {
+                showRuleTypeChooser = false
+                showSessionCreatorSheet = true
+            },
+            onPickSchedule = {
+                showRuleTypeChooser = false
+                val cal = Calendar.getInstance()
+                val startNowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+                val endLaterMin = (startNowMin + 120) % 1440
+                editingRulePair = ScheduleRule(
+                    id = UUID.randomUUID().toString(),
+                    name = if (s.isArabic) "قاعدة تركيز" else "Focus Rule",
+                    blockMode = BlockMode.BLOCK_LIST,
+                    targetPackages = emptySet(),
+                    difficulty = DifficultyLevel.DEEP_FOCUS,
+                    startMinuteOfDay = startNowMin,
+                    endMinuteOfDay = endLaterMin,
+                    daysOfWeek = setOf(1, 2, 3, 4, 5, 6, 7),
+                    isEnabled = true
+                ) to true
+            },
+            onPickTimeLimit = {
+                showRuleTypeChooser = false
+                editingLimitPair = null to "TIME"
+            },
+            onPickOpenLimit = {
+                showRuleTypeChooser = false
+                editingLimitPair = null to "OPEN"
             }
+        )
+    }
+
+    if (showSessionCreatorSheet) {
+        OpalSessionRuleSheet(
+            installedApps = installedApps,
+            appGroups = appGroups,
+            onDismiss = { showSessionCreatorSheet = false },
+            onCommit = { name, durationMin, packages, hardMode ->
+                viewModel.startSession(
+                    name = name,
+                    durationMinutes = durationMin,
+                    blockMode = BlockMode.BLOCK_LIST,
+                    packages = packages,
+                    difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL
+                )
+                showSessionCreatorSheet = false
+            }
+        )
+    }
+
+    editingLimitPair?.let { (existingLimit, mode) ->
+        OpalLimitRuleSheet(
+            initialLimit = existingLimit,
+            initialFocusMode = mode,
+            installedApps = installedApps,
+            appGroups = appGroups,
+            onDismiss = { editingLimitPair = null },
+            onSave = { limit ->
+                runGuarded { viewModel.saveAppLimit(limit) }
+                editingLimitPair = null
+            },
+            onDelete = if (existingLimit != null) {
+                {
+                    runGuarded { viewModel.deleteAppLimit(existingLimit.id) }
+                    editingLimitPair = null
+                }
+            } else null
         )
     }
 

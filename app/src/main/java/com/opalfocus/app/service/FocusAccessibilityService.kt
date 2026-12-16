@@ -110,7 +110,8 @@ class FocusAccessibilityService : AccessibilityService() {
                 ?: activeRoot?.packageName?.toString()?.takeIf { it.isNotBlank() }
         } ?: return
 
-        val isBrowserContent = eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+        val isBrowserContent = (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) &&
             rawPkg in WebBlocker.BROWSER_PACKAGES
         if (!isWindowState && !isWindowsChanged && !isBrowserContent) return
 
@@ -331,7 +332,23 @@ class FocusAccessibilityService : AccessibilityService() {
             return
         }
         val isArabic = repo.appLanguage.value == AppLanguage.AR
-        overlayManager.showFloatingPill(pkg, isArabic) { hiddenPkg ->
+        val now = System.currentTimeMillis()
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        val isoDay = RuleEvaluator.calendarDayToIso(cal.get(java.util.Calendar.DAY_OF_WEEK))
+        val matchingLimitSec = repo.appLimits.value.filter {
+            it.isEnabled && now >= it.snoozedUntilMillis && isoDay in it.daysOfWeek && pkg in it.targetPackages
+        }.mapNotNull { lim ->
+            when {
+                lim.perOpenLimitMinutes > 0 -> lim.perOpenLimitMinutes * 60L
+                lim.dailyTimeLimitMinutes > 0 -> {
+                    val used = repo.usageHelper.getTodayUsageMinutes(pkg)
+                    ((lim.dailyTimeLimitMinutes - used).coerceAtLeast(1)) * 60L
+                }
+                else -> null
+            }
+        }.minOrNull()
+        val countdownSeconds = matchingLimitSec ?: 5 * 60L
+        overlayManager.showFloatingPill(pkg, isArabic, countdownSeconds) { hiddenPkg ->
             hiddenPillPackagesThisVisit.add(hiddenPkg)
         }
     }

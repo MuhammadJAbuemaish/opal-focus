@@ -434,7 +434,7 @@ fun RulesScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OpalRuleTypeChooserSheet(
+internal fun OpalRuleTypeChooserSheet(
     isArabic: Boolean,
     onDismiss: () -> Unit,
     onPickSession: () -> Unit,
@@ -542,7 +542,7 @@ private fun RuleTypeSquareCard(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun OpalSessionRuleSheet(
+internal fun OpalSessionRuleSheet(
     installedApps: List<com.opalfocus.app.domain.model.InstalledAppInfo>,
     appGroups: List<AppGroup>,
     onDismiss: () -> Unit,
@@ -745,7 +745,7 @@ private fun OpalSessionRuleSheet(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun OpalLimitRuleSheet(
+internal fun OpalLimitRuleSheet(
     initialLimit: AppLimitRule?,
     initialFocusMode: String,
     installedApps: List<com.opalfocus.app.domain.model.InstalledAppInfo>,
