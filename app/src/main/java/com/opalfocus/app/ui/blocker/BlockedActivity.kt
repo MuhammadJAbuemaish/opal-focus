@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,7 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opalfocus.app.OpalFocusApp
 import com.opalfocus.app.domain.model.DifficultyLevel
+import com.opalfocus.app.ui.components.InstalledAppIcon
+import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalGemVisual
+import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.PillBadge
 import com.opalfocus.app.ui.theme.OpalColors
 import com.opalfocus.app.ui.theme.OpalFocusTheme
@@ -54,7 +54,6 @@ class BlockedActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Pressing system Back goes to Launcher Home rather than returning to the blocked app
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 goHome()
@@ -64,7 +63,6 @@ class BlockedActivity : ComponentActivity() {
         val app = applicationContext as OpalFocusApp
         val repo = app.repository
 
-        val reasonTitle = intent.getStringExtra(EXTRA_REASON_TITLE) ?: "Stay Focused"
         val reasonSubtitle = intent.getStringExtra(EXTRA_REASON_SUBTITLE) ?: "This app is currently blocked."
         val ruleName = intent.getStringExtra(EXTRA_RULE_NAME) ?: "OpalFocus"
         val difficulty = runCatching {
@@ -80,8 +78,8 @@ class BlockedActivity : ComponentActivity() {
             OpalFocusTheme(language = language) {
                 val todayStats by repo.todayStats.collectAsState()
                 BlockedScreenContent(
+                    targetPackage = targetPackage,
                     appName = targetAppLabel,
-                    reasonTitle = reasonTitle,
                     reasonSubtitle = reasonSubtitle,
                     ruleName = ruleName,
                     difficulty = difficulty,
@@ -130,8 +128,8 @@ class BlockedActivity : ComponentActivity() {
 
 @Composable
 private fun BlockedScreenContent(
+    targetPackage: String,
     appName: String,
-    reasonTitle: String,
     reasonSubtitle: String,
     ruleName: String,
     difficulty: DifficultyLevel,
@@ -170,7 +168,7 @@ private fun BlockedScreenContent(
     val accentColor = if (difficulty == DifficultyLevel.DEEP_FOCUS || isSettingsGuard) {
         OpalColors.Crimson
     } else {
-        OpalColors.CyanEmerald
+        OpalColors.ElectricBlue
     }
 
     Box(
@@ -178,7 +176,7 @@ private fun BlockedScreenContent(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Color(0xFF05070D), Color(0xFF0C1426), Color(0xFF05070D))
+                    colors = listOf(Color(0xFF000000), Color(0xFF0A0D16), Color(0xFF000000))
                 )
             )
             .padding(24.dp),
@@ -189,17 +187,27 @@ private fun BlockedScreenContent(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxWidth()
         ) {
-            OpalGemVisual(size = 96.dp, accentColor = accentColor)
-            Spacer(Modifier.height(18.dp))
+            if (!isSettingsGuard && targetPackage.isNotBlank()) {
+                InstalledAppIcon(
+                    packageName = targetPackage,
+                    fallbackLabel = appName,
+                    size = 64.dp,
+                    cornerRadius = 18.dp
+                )
+                Spacer(Modifier.height(14.dp))
+            } else {
+                OpalGemVisual(size = 92.dp, accentColor = accentColor)
+                Spacer(Modifier.height(16.dp))
+            }
 
             PillBadge(
-                text = if (isSettingsGuard) "ANTI-UNINSTALL GUARD" else ruleName.uppercase(),
+                text = if (isSettingsGuard) "PROTECTION GUARD" else ruleName.uppercase(),
                 color = accentColor
             )
             Spacer(Modifier.height(14.dp))
 
             Text(
-                text = "$appName is locked",
+                text = "$appName is blocked",
                 color = OpalColors.TextPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
@@ -216,7 +224,7 @@ private fun BlockedScreenContent(
             if (unlockAtMillis > 0L && remainingMillis > 0L) {
                 Spacer(Modifier.height(22.dp))
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = OpalColors.Surface,
                     border = BorderStroke(1.dp, OpalColors.CardBorder)
                 ) {
@@ -229,7 +237,7 @@ private fun BlockedScreenContent(
                         Text(
                             text = formatDuration(remainingMillis),
                             color = OpalColors.TextPrimary,
-                            fontSize = 30.sp,
+                            fontSize = 32.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -238,24 +246,19 @@ private fun BlockedScreenContent(
 
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "Today: $blockedAttemptsToday distractions blocked • $savedMinutesToday min saved",
-                color = OpalColors.CyanEmerald,
+                text = "Today: $blockedAttemptsToday blocked • $savedMinutesToday min saved",
+                color = OpalColors.TextSecondary,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center
             )
 
             Spacer(Modifier.height(28.dp))
-            Button(
+            OpalCapsuleButton(
                 onClick = onBackToFocus,
-                colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = "Back to Focus",
-                    color = Color(0xFF031914),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -278,7 +281,7 @@ private fun BlockedScreenContent(
                 } else {
                     Spacer(Modifier.height(8.dp))
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = OpalColors.Surface,
                         border = BorderStroke(1.dp, OpalColors.CardBorder),
                         modifier = Modifier.fillMaxWidth()
@@ -311,7 +314,7 @@ private fun BlockedScreenContent(
                                 (difficulty == DifficultyLevel.NORMAL ||
                                     typedPhrase.trim().equals("I CHOOSE TO BREAK FOCUS", ignoreCase = true))
                             Spacer(Modifier.height(10.dp))
-                            OutlinedButton(
+                            OpalOutlinedCapsuleButton(
                                 onClick = onTakeBreak,
                                 enabled = canProceed,
                                 modifier = Modifier.fillMaxWidth()

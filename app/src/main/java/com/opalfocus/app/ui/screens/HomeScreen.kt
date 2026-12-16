@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,11 +24,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -53,13 +52,16 @@ import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.GemTier
 import com.opalfocus.app.ui.OpalViewModel
+import com.opalfocus.app.ui.components.AppIconCluster
 import com.opalfocus.app.ui.components.AppPickerDialog
 import com.opalfocus.app.ui.components.DifficultySelector
 import com.opalfocus.app.ui.components.FocusScoreGauge
 import com.opalfocus.app.ui.components.LanguagePillSwitcher
 import com.opalfocus.app.ui.components.OpalAuroraBackground
+import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalCard
 import com.opalfocus.app.ui.components.OpalGemVisual
+import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.PillBadge
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
@@ -101,10 +103,10 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Top Opal Header: Title + Streak + Language Switcher
+            // Minimalist Opal Top Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -113,21 +115,20 @@ fun HomeScreen(
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "OpalFocus",
+                            text = "opal",
                             color = OpalColors.TextPrimary,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp
                         )
                         Spacer(Modifier.width(8.dp))
                         PillBadge(text = s.proUnlockedBadge, color = OpalColors.Amethyst)
                     }
-                    Spacer(Modifier.height(2.dp))
                     val tierName = if (s.isArabic) gemTier.titleAr else gemTier.titleEn
                     Text(
                         text = "$tierName • $totalGems 💎",
-                        color = OpalColors.CyanEmerald,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        color = OpalColors.TextSecondary,
+                        fontSize = 12.sp
                     )
                 }
 
@@ -136,9 +137,9 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(50),
-                        color = OpalColors.Surface,
-                        border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.45f))
+                        shape = CircleShape,
+                        color = OpalColors.SurfaceElevated,
+                        border = BorderStroke(1.dp, OpalColors.CardBorder)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -153,7 +154,7 @@ fun HomeScreen(
                             Spacer(Modifier.width(3.dp))
                             Text(
                                 text = "${streak}d",
-                                color = OpalColors.Amber,
+                                color = OpalColors.TextPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -166,11 +167,11 @@ fun HomeScreen(
                 }
             }
 
-            // Setup Alert Banner
+            // Setup Alert Banner (Sleek dark amber glass, never loud)
             if (!permissions.allRecommendedReady) {
                 OpalCard(
-                    borderColor = OpalColors.Amber.copy(alpha = 0.55f),
-                    containerColor = OpalColors.Amber.copy(alpha = 0.08f)
+                    borderColor = OpalColors.Amber.copy(alpha = 0.45f),
+                    containerColor = Color(0xFF17130A)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Warning, contentDescription = null, tint = OpalColors.Amber)
@@ -189,20 +190,19 @@ fun HomeScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Button(
+                    Spacer(Modifier.height(12.dp))
+                    OpalCapsuleButton(
                         onClick = onGoToProtection,
-                        colors = ButtonDefaults.buttonColors(containerColor = OpalColors.Amber),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.Shield, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Shield, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(s.setupBannerBtn, color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text(s.setupBannerBtn, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            // Opal Hero Card: Focus Score + Glowing Gem + Daily Stats
+            // Opal Hero Status Card: Focus Score + Glowing Gem
             OpalCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -214,28 +214,45 @@ fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.weight(1f)
                     ) {
-                        OpalGemVisual(size = 82.dp)
+                        OpalGemVisual(size = 86.dp)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "${s.screenTimeToday}: ${screenTimeMinutes}m",
+                            text = "${todayStats.blockedAttempts} ${s.blockedCountToday}",
                             color = OpalColors.TextSecondary,
                             fontSize = 12.sp
                         )
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    StatMini("${todayStats.focusMinutes}m", s.focusedToday)
-                    StatMini("${todayStats.blockedAttempts}", s.blockedCountToday)
-                    StatMini("${todayStats.savedMinutes}m", s.savedToday)
-                    StatMini("+${todayStats.gemsEarned}", "💎")
+            }
+
+            // 2-Column Opal Metrics Grid (Screen Time Today vs Time Saved)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OpalCard(modifier = Modifier.weight(1f)) {
+                    Text(s.screenTimeToday, color = OpalColors.TextSecondary, fontSize = 12.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = formatHrsMins(screenTimeMinutes),
+                        color = OpalColors.TextPrimary,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                OpalCard(modifier = Modifier.weight(1f)) {
+                    Text(s.focusedToday, color = OpalColors.TextSecondary, fontSize = 12.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = formatHrsMins(todayStats.focusMinutes),
+                        color = OpalColors.CyanEmerald,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
 
-            // Active Session OR Quick Block Card
+            // Active Session OR Quick Start Focus Session Card
             val currentSession = activeSession
             if (currentSession != null && currentSession.isActive &&
                 currentSession.endTimeMillis > System.currentTimeMillis()
@@ -244,7 +261,7 @@ fun HomeScreen(
                     sessionName = currentSession.name,
                     difficulty = currentSession.difficulty,
                     blockMode = currentSession.blockMode,
-                    appCount = currentSession.targetPackages.size,
+                    targetPackages = currentSession.targetPackages,
                     endTimeMillis = currentSession.endTimeMillis,
                     breakEndMillis = currentSession.breakEndMillis,
                     onTakeBreak = { viewModel.takeBreak() },
@@ -255,19 +272,20 @@ fun HomeScreen(
                     Text(
                         text = s.startBlockNow,
                         color = OpalColors.TextPrimary,
-                        fontSize = 18.sp,
+                        fontSize = 19.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     OutlinedTextField(
                         value = sessionName,
                         onValueChange = { sessionName = it },
                         label = { Text(s.sessionNameLabel) },
                         singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
 
                     Text(
                         text = s.durationLabel(durationMinutes),
@@ -281,7 +299,11 @@ fun HomeScreen(
                             FilterChip(
                                 selected = durationMinutes == preset,
                                 onClick = { durationMinutes = preset },
-                                label = { Text("${preset}m") }
+                                label = { Text("${preset}m") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = OpalColors.PrimaryWhite,
+                                    selectedLabelColor = Color.Black
+                                )
                             )
                         }
                     }
@@ -290,8 +312,9 @@ fun HomeScreen(
                         onValueChange = { durationMinutes = it.toInt().coerceIn(5, 240) },
                         valueRange = 5f..240f,
                         colors = SliderDefaults.colors(
-                            thumbColor = OpalColors.CyanEmerald,
-                            activeTrackColor = OpalColors.CyanEmerald
+                            thumbColor = OpalColors.PrimaryWhite,
+                            activeTrackColor = OpalColors.PrimaryWhite,
+                            inactiveTrackColor = OpalColors.CardBorder
                         )
                     )
 
@@ -299,20 +322,27 @@ fun HomeScreen(
                         FilterChip(
                             selected = blockMode == BlockMode.BLOCK_LIST,
                             onClick = { blockMode = BlockMode.BLOCK_LIST },
-                            label = { Text(s.blockSelectedMode) }
+                            label = { Text(s.blockSelectedMode) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = OpalColors.PrimaryWhite,
+                                selectedLabelColor = Color.Black
+                            )
                         )
                         FilterChip(
                             selected = blockMode == BlockMode.ALLOW_ONLY,
                             onClick = { blockMode = BlockMode.ALLOW_ONLY },
-                            label = { Text(s.allowOnlyMode) }
+                            label = { Text(s.allowOnlyMode) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = OpalColors.PrimaryWhite,
+                                selectedLabelColor = Color.Black
+                            )
                         )
                     }
 
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(
+                    Spacer(Modifier.height(12.dp))
+                    OpalOutlinedCapsuleButton(
                         onClick = { showAppPicker = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, OpalColors.CardBorder)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.Apps, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -325,14 +355,19 @@ fun HomeScreen(
                         )
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    if (selectedPackages.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        AppIconCluster(packages = selectedPackages, maxVisible = 7)
+                    }
+
+                    Spacer(Modifier.height(14.dp))
                     DifficultySelector(
                         selected = difficulty,
                         onSelect = { difficulty = it }
                     )
 
-                    Spacer(Modifier.height(16.dp))
-                    Button(
+                    Spacer(Modifier.height(18.dp))
+                    OpalCapsuleButton(
                         onClick = {
                             viewModel.startSession(
                                 name = sessionName,
@@ -343,17 +378,12 @@ fun HomeScreen(
                             )
                         },
                         enabled = selectedPackages.isNotEmpty(),
-                        colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color(0xFF031914))
+                        Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = s.startBlockNow,
-                            color = Color(0xFF031914),
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -361,7 +391,7 @@ fun HomeScreen(
                 }
             }
 
-            // Rule Boxes Preview on Home (Opal-style)
+            // Active Rule Boxes Preview on Home
             OpalCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -375,37 +405,40 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold
                     )
                     TextButton(onClick = onGoToBlocks) {
-                        Text(s.navBlocks, color = OpalColors.CyanEmerald, fontSize = 13.sp)
+                        Text(s.navBlocks, color = OpalColors.TextSecondary, fontSize = 13.sp)
                     }
                 }
                 val enabledSchedules = schedules.filter { it.isEnabled }
                 if (enabledSchedules.isEmpty()) {
                     Text(s.noActiveBlocks, color = OpalColors.TextMuted, fontSize = 12.sp)
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         enabledSchedules.take(3).forEach { rule ->
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 color = OpalColors.SurfaceElevated,
                                 border = BorderStroke(1.dp, OpalColors.CardBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier.padding(14.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(rule.name, color = OpalColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                        Spacer(Modifier.height(2.dp))
                                         Text(
-                                            text = "${String.format(Locale.US, "%02d:%02d", rule.startMinuteOfDay / 60, rule.startMinuteOfDay % 60)} - ${String.format(Locale.US, "%02d:%02d", rule.endMinuteOfDay / 60, rule.endMinuteOfDay % 60)} • ${rule.targetPackages.size} apps",
+                                            text = "${String.format(Locale.US, "%02d:%02d", rule.startMinuteOfDay / 60, rule.startMinuteOfDay % 60)} - ${String.format(Locale.US, "%02d:%02d", rule.endMinuteOfDay / 60, rule.endMinuteOfDay % 60)}",
                                             color = OpalColors.TextSecondary,
-                                            fontSize = 11.sp
+                                            fontSize = 12.sp
                                         )
+                                        Spacer(Modifier.height(8.dp))
+                                        AppIconCluster(packages = rule.targetPackages, maxVisible = 5)
                                     }
                                     PillBadge(
                                         text = rule.difficulty.name.replace('_', ' '),
-                                        color = if (rule.difficulty == DifficultyLevel.DEEP_FOCUS) OpalColors.Crimson else OpalColors.CyanEmerald
+                                        color = if (rule.difficulty == DifficultyLevel.DEEP_FOCUS) OpalColors.Crimson else OpalColors.ElectricBlue
                                     )
                                 }
                             }
@@ -436,7 +469,7 @@ private fun ActiveSessionCard(
     sessionName: String,
     difficulty: DifficultyLevel,
     blockMode: BlockMode,
-    appCount: Int,
+    targetPackages: Set<String>,
     endTimeMillis: Long,
     breakEndMillis: Long,
     onTakeBreak: () -> Unit,
@@ -454,10 +487,10 @@ private fun ActiveSessionCard(
     }
 
     val isOnBreak = System.currentTimeMillis() < breakEndMillis
-    val accent = if (difficulty == DifficultyLevel.DEEP_FOCUS) OpalColors.Crimson else OpalColors.CyanEmerald
+    val accent = if (difficulty == DifficultyLevel.DEEP_FOCUS) OpalColors.Crimson else OpalColors.ElectricBlue
 
     OpalCard(
-        borderColor = accent.copy(alpha = 0.7f),
+        borderColor = accent.copy(alpha = 0.6f),
         containerColor = OpalColors.SurfaceElevated
     ) {
         Row(
@@ -481,19 +514,18 @@ private fun ActiveSessionCard(
         val formatted = String.format(Locale.US, "%02d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60)
         Text(
             text = formatted,
-            color = accent,
-            fontSize = 36.sp,
+            color = OpalColors.TextPrimary,
+            fontSize = 38.sp,
             fontWeight = FontWeight.Bold
         )
+        Spacer(Modifier.height(6.dp))
         Text(
-            text = if (blockMode == BlockMode.ALLOW_ONLY) {
-                "${s.allowOnlyMode} • $appCount apps"
-            } else {
-                "${s.blockSelectedMode} • $appCount apps"
-            },
+            text = if (blockMode == BlockMode.ALLOW_ONLY) s.allowOnlyMode else s.blockSelectedMode,
             color = OpalColors.TextSecondary,
-            fontSize = 13.sp
+            fontSize = 12.sp
         )
+        Spacer(Modifier.height(8.dp))
+        AppIconCluster(packages = targetPackages, maxVisible = 6)
         Spacer(Modifier.height(14.dp))
 
         if (difficulty == DifficultyLevel.DEEP_FOCUS) {
@@ -508,7 +540,7 @@ private fun ActiveSessionCard(
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onTakeBreak, modifier = Modifier.weight(1f)) {
+                OpalOutlinedCapsuleButton(onClick = onTakeBreak, modifier = Modifier.weight(1f)) {
                     Text(s.takeBreak5m)
                 }
                 TextButton(onClick = onEndEarly, modifier = Modifier.weight(1f)) {
@@ -519,10 +551,8 @@ private fun ActiveSessionCard(
     }
 }
 
-@Composable
-private fun StatMini(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = value, color = OpalColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(text = label, color = OpalColors.TextMuted, fontSize = 11.sp)
-    }
+private fun formatHrsMins(mins: Int): String {
+    val h = mins / 60
+    val m = mins % 60
+    return if (h > 0) "${h}h ${m}m" else "${m}m"
 }

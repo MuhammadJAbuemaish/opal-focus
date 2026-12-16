@@ -9,29 +9,42 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.opalfocus.app.domain.model.AppLanguage
 
+/**
+ * Opal-exact Black Glassmorphism design tokens:
+ * - Pure OLED black canvas (#000000 / #050507)
+ * - Frosted translucent dark glass surfaces with hairline 10% white border
+ * - Crisp Pure White (#FFFFFF) primary capsule actions (never loud green buttons)
+ * - Cool grey subtitles (#9E9EA8)
+ * - Soft iridescent Cyan/Blue/Amethyst reserved strictly for the Opal Gem & active badges
+ */
 object OpalColors {
-    val Background = Color(0xFF05070C)
-    val Surface = Color(0xFF0C1220)
-    val SurfaceElevated = Color(0xFF141D33)
-    val CardBorder = Color(0xFF1E2B48)
+    val Background = Color(0xFF000000)
+    val Surface = Color(0xFF101116)
+    val SurfaceElevated = Color(0xFF1A1B22)
+    val GlassFill = Color(0x14FFFFFF)
+    val CardBorder = Color(0x1FFFFFFF)
 
-    val CyanEmerald = Color(0xFF2BF0BD)
-    val DeepTeal = Color(0xFF0C7B6B)
-    val Amethyst = Color(0xFF8C6EFF)
-    val Crimson = Color(0xFFFF5A79)
+    // Primary interactive accent is crisp Opal White on pure black, with electric blue/mint only for subtle indicators
+    val PrimaryWhite = Color(0xFFFFFFFF)
+    val PrimaryOnWhite = Color(0xFF050507)
+
+    val ElectricBlue = Color(0xFF4F8EFF)
+    val CyanEmerald = Color(0xFF38E8C6)
+    val Amethyst = Color(0xFF9D7BFF)
+    val Crimson = Color(0xFFFF5C7A)
     val Amber = Color(0xFFFFC857)
 
-    val TextPrimary = Color(0xFFF4F7FF)
-    val TextSecondary = Color(0xFF9AA8C7)
-    val TextMuted = Color(0xFF64748B)
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFFBCBBC0)
+    val TextMuted = Color(0xFF767680)
 }
 
 private val OpalDarkScheme = darkColorScheme(
-    primary = OpalColors.CyanEmerald,
-    onPrimary = Color(0xFF031914),
-    secondary = OpalColors.Amethyst,
+    primary = OpalColors.PrimaryWhite,
+    onPrimary = OpalColors.PrimaryOnWhite,
+    secondary = OpalColors.ElectricBlue,
     onSecondary = Color.White,
-    tertiary = OpalColors.Amber,
+    tertiary = OpalColors.Amethyst,
     background = OpalColors.Background,
     onBackground = OpalColors.TextPrimary,
     surface = OpalColors.Surface,

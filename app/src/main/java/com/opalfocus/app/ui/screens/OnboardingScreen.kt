@@ -2,7 +2,6 @@ package com.opalfocus.app.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,17 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -48,11 +44,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opalfocus.app.service.PermissionHelper
 import com.opalfocus.app.ui.OpalViewModel
+import com.opalfocus.app.ui.components.AppIconCluster
 import com.opalfocus.app.ui.components.AppPickerDialog
 import com.opalfocus.app.ui.components.LanguagePillSwitcher
 import com.opalfocus.app.ui.components.OpalAuroraBackground
+import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalCard
 import com.opalfocus.app.ui.components.OpalGemVisual
+import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.PillBadge
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
@@ -88,7 +87,6 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                 .padding(20.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Progress + Language Pill
             Column {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -109,15 +107,14 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                 Spacer(Modifier.height(10.dp))
                 LinearProgressIndicator(
                     progress = { (step + 1) / 4f },
-                    color = OpalColors.CyanEmerald,
+                    color = OpalColors.PrimaryWhite,
                     trackColor = OpalColors.SurfaceElevated,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(5.dp)
+                        .height(4.dp)
                 )
             }
 
-            // Step Body
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -128,7 +125,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
             ) {
                 when (step) {
                     0 -> {
-                        OpalGemVisual(size = 110.dp)
+                        OpalGemVisual(size = 114.dp)
                         Spacer(Modifier.height(20.dp))
                         PillBadge(text = s.proUnlockedBadge, color = OpalColors.Amethyst)
                         Spacer(Modifier.height(14.dp))
@@ -181,7 +178,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                         OpalCard {
                             Text(
                                 text = s.onboardHoursPerDay(habitHours),
-                                color = OpalColors.CyanEmerald,
+                                color = OpalColors.TextPrimary,
                                 fontSize = 28.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -191,15 +188,15 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                                 onValueChange = { habitHours = it.roundToInt().coerceIn(1, 14) },
                                 valueRange = 1f..14f,
                                 colors = SliderDefaults.colors(
-                                    thumbColor = OpalColors.CyanEmerald,
-                                    activeTrackColor = OpalColors.CyanEmerald
+                                    thumbColor = OpalColors.PrimaryWhite,
+                                    activeTrackColor = OpalColors.PrimaryWhite
                                 )
                             )
                             Spacer(Modifier.height(8.dp))
                             val approxYears = ((habitHours * 0.5f * 50f) / 24f).roundToInt().coerceAtLeast(1)
                             Text(
                                 text = s.onboardYearsSaved(approxYears),
-                                color = OpalColors.Amber,
+                                color = OpalColors.CyanEmerald,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -238,14 +235,21 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                                                 selectedPackages + group.packages
                                             }
                                         },
-                                        label = { Text("${group.name} (${group.packages.size})") }
+                                        label = { Text("${group.name} (${group.packages.size})") },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = OpalColors.PrimaryWhite,
+                                            selectedLabelColor = Color.Black
+                                        )
                                     )
                                 }
                             }
+                            if (selectedPackages.isNotEmpty()) {
+                                Spacer(Modifier.height(12.dp))
+                                AppIconCluster(packages = selectedPackages, maxVisible = 7)
+                            }
                             Spacer(Modifier.height(14.dp))
-                            OutlinedButton(
+                            OpalOutlinedCapsuleButton(
                                 onClick = { showAppPicker = true },
-                                border = BorderStroke(1.dp, OpalColors.CardBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(s.selectAppsToBlock(selectedPackages.size))
@@ -292,17 +296,17 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                         if (!permissions.accessibilityEnabled) {
                             OpalCard(
                                 borderColor = OpalColors.Amber.copy(alpha = 0.5f),
-                                containerColor = OpalColors.Amber.copy(alpha = 0.08f)
+                                containerColor = Color(0xFF17130A)
                             ) {
                                 Text(
                                     text = s.onboardRestrictedNote,
                                     color = OpalColors.TextPrimary,
                                     fontSize = 11.sp
                                 )
-                                Spacer(Modifier.height(8.dp))
-                                OutlinedButton(
+                                Spacer(Modifier.height(10.dp))
+                                OpalOutlinedCapsuleButton(
                                     onClick = { PermissionHelper.openAppInfoSettings(context) },
-                                    border = BorderStroke(1.dp, OpalColors.Amber),
+                                    borderColor = OpalColors.Amber.copy(alpha = 0.6f),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(s.openAppInfoRestrictedBtn, color = OpalColors.Amber, fontSize = 12.sp)
@@ -313,17 +317,17 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                 }
             }
 
-            // Bottom Navigation Buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (step > 0) {
-                    OutlinedButton(
+                    OpalOutlinedCapsuleButton(
                         onClick = { step-- },
-                        border = BorderStroke(1.dp, OpalColors.CardBorder),
-                        modifier = Modifier.weight(0.4f).height(52.dp)
+                        modifier = Modifier
+                            .weight(0.4f)
+                            .height(52.dp)
                     ) {
                         Text(s.back)
                     }
@@ -336,7 +340,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                     }
                 }
 
-                Button(
+                OpalCapsuleButton(
                     onClick = {
                         if (step < 3) {
                             step++
@@ -344,15 +348,12 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                             viewModel.completeOnboarding(selectedPackages)
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald),
-                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .weight(0.6f)
                         .height(52.dp)
                 ) {
                     Text(
                         text = if (step < 3) s.next else s.finishSetup,
-                        color = Color(0xFF031914),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -404,7 +405,10 @@ private fun OnboardPermRow(
             modifier = Modifier.weight(1f)
         )
         if (!granted) {
-            OutlinedButton(onClick = onClick) {
+            OpalOutlinedCapsuleButton(
+                onClick = onClick,
+                modifier = Modifier.height(34.dp)
+            ) {
                 Text(s.enableBtn, fontSize = 11.sp)
             }
         } else {

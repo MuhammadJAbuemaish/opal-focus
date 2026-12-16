@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -21,12 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opalfocus.app.domain.model.DailyStats
 import com.opalfocus.app.ui.OpalViewModel
+import com.opalfocus.app.ui.components.InstalledAppIcon
 import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalCard
 import com.opalfocus.app.ui.theme.LocalStrings
@@ -45,13 +48,13 @@ fun AnalyticsScreen(viewModel: OpalViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
                 text = s.reportsTitle,
                 color = OpalColors.TextPrimary,
-                fontSize = 24.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.Bold
             )
 
@@ -62,7 +65,7 @@ fun AnalyticsScreen(viewModel: OpalViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    MetricCol(s.screenTimeToday, formatMins(screenTimeMinutes), OpalColors.Amber)
+                    MetricCol(s.screenTimeToday, formatMins(screenTimeMinutes), OpalColors.TextPrimary)
                     MetricCol(s.focusedToday, formatMins(todayStats.focusMinutes), OpalColors.CyanEmerald)
                     MetricCol(s.savedToday, formatMins(todayStats.savedMinutes), OpalColors.Amethyst)
                 }
@@ -90,7 +93,7 @@ fun AnalyticsScreen(viewModel: OpalViewModel) {
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
                 if (topApps.isEmpty()) {
                     Text(
                         text = s.grantUsageHint,
@@ -99,29 +102,38 @@ fun AnalyticsScreen(viewModel: OpalViewModel) {
                     )
                 } else {
                     val maxMin = topApps.maxOfOrNull { it.totalMinutes }?.coerceAtLeast(1) ?: 1
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         topApps.forEach { app ->
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(app.appName, color = OpalColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                    Text(
-                                        text = "${formatMins(app.totalMinutes)} • ${app.openCount}x",
-                                        color = OpalColors.TextSecondary,
-                                        fontSize = 12.sp
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                InstalledAppIcon(
+                                    packageName = app.packageName,
+                                    fallbackLabel = app.appName,
+                                    size = 36.dp,
+                                    cornerRadius = 10.dp
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(app.appName, color = OpalColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text(
+                                            text = "${formatMins(app.totalMinutes)} • ${app.openCount}x",
+                                            color = OpalColors.TextSecondary,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                    Spacer(Modifier.height(5.dp))
+                                    LinearProgressIndicator(
+                                        progress = { (app.totalMinutes.toFloat() / maxMin).coerceIn(0.05f, 1f) },
+                                        color = OpalColors.PrimaryWhite,
+                                        trackColor = OpalColors.SurfaceElevated,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
                                     )
                                 }
-                                Spacer(Modifier.height(4.dp))
-                                LinearProgressIndicator(
-                                    progress = { (app.totalMinutes.toFloat() / maxMin).coerceIn(0.05f, 1f) },
-                                    color = OpalColors.CyanEmerald,
-                                    trackColor = OpalColors.SurfaceElevated,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                )
                             }
                         }
                     }
@@ -140,16 +152,16 @@ private fun WeeklyBarChart(stats: List<DailyStats>) {
             .height(140.dp)
     ) {
         val barSlot = size.width / stats.size.coerceAtLeast(1)
-        val barWidth = (barSlot * 0.45f).coerceAtMost(32.dp.toPx())
+        val barWidth = (barSlot * 0.42f).coerceAtMost(28.dp.toPx())
         stats.forEachIndexed { idx, item ->
             val ratio = (item.focusMinutes.toFloat() / maxVal).coerceIn(0.06f, 1f)
             val barH = size.height * ratio
             val x = idx * barSlot + (barSlot - barWidth) / 2f
             drawRoundRect(
-                color = OpalColors.CyanEmerald,
+                brush = Brush.verticalGradient(listOf(OpalColors.PrimaryWhite, OpalColors.ElectricBlue)),
                 topLeft = Offset(x, size.height - barH),
                 size = Size(barWidth, barH),
-                cornerRadius = CornerRadius(8f, 8f)
+                cornerRadius = CornerRadius(10f, 10f)
             )
         }
     }

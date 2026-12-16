@@ -20,10 +20,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -48,7 +45,9 @@ import com.opalfocus.app.service.PermissionHelper
 import com.opalfocus.app.ui.OpalViewModel
 import com.opalfocus.app.ui.components.LanguagePillSwitcher
 import com.opalfocus.app.ui.components.OpalAuroraBackground
+import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalCard
+import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.PillBadge
 import com.opalfocus.app.ui.components.PinVerifyDialog
 import com.opalfocus.app.ui.theme.LocalStrings
@@ -93,7 +92,7 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
@@ -104,7 +103,7 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
                 Text(
                     text = s.profileTitle,
                     color = OpalColors.TextPrimary,
-                    fontSize = 24.sp,
+                    fontSize = 26.sp,
                     fontWeight = FontWeight.Bold
                 )
                 PillBadge(
@@ -131,20 +130,19 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
                         onSelect = { viewModel.setLanguage(it) }
                     )
                 }
-                Spacer(Modifier.height(10.dp))
-                OutlinedButton(
+                Spacer(Modifier.height(12.dp))
+                OpalOutlinedCapsuleButton(
                     onClick = { viewModel.reopenOnboarding() },
-                    border = BorderStroke(1.dp, OpalColors.CardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(s.replayGuideBtn, fontSize = 12.sp)
+                    Text(s.replayGuideBtn, fontSize = 13.sp)
                 }
             }
 
             if (strictLockNow) {
                 OpalCard(
                     borderColor = OpalColors.Crimson.copy(alpha = 0.7f),
-                    containerColor = OpalColors.Crimson.copy(alpha = 0.1f)
+                    containerColor = Color(0xFF1A0B10)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Lock, contentDescription = null, tint = OpalColors.Crimson)
@@ -194,10 +192,10 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
                         color = OpalColors.Amber,
                         fontSize = 11.sp
                     )
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedButton(
+                    Spacer(Modifier.height(8.dp))
+                    OpalOutlinedCapsuleButton(
                         onClick = { PermissionHelper.openAppInfoSettings(context) },
-                        border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.55f)),
+                        borderColor = OpalColors.Amber.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(s.openAppInfoRestrictedBtn, color = OpalColors.Amber, fontSize = 12.sp)
@@ -220,10 +218,10 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
                     onClick = { PermissionHelper.requestIgnoreBatteryOptimizations(context) }
                 )
                 if (PermissionHelper.isXiaomiOrMiui()) {
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedButton(
+                    Spacer(Modifier.height(8.dp))
+                    OpalOutlinedCapsuleButton(
                         onClick = { PermissionHelper.openMiuiAutostartSettings(context) },
-                        border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.5f)),
+                        borderColor = OpalColors.Amber.copy(alpha = 0.5f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(s.miuiAutostartBtn, color = OpalColors.Amber, fontSize = 12.sp)
@@ -278,36 +276,36 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
                     }
                 )
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    OpalOutlinedCapsuleButton(
                         onClick = { guardMutation { showSetPinDialog = true } },
                         enabled = !strictLockNow,
-                        border = BorderStroke(1.dp, OpalColors.CardBorder),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(if (config.pinCode.isNullOrBlank()) s.setPinBtn else s.changePinBtn)
+                        Text(if (config.pinCode.isNullOrBlank()) s.setPinBtn else s.changePinBtn, fontSize = 13.sp)
                     }
                     if (!config.pinCode.isNullOrBlank()) {
-                        OutlinedButton(
+                        OpalOutlinedCapsuleButton(
                             onClick = {
                                 guardMutation { viewModel.updateProtectionConfig(config.copy(pinCode = null)) }
                             },
                             enabled = !strictLockNow,
+                            borderColor = OpalColors.Crimson.copy(alpha = 0.5f),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(s.removePinBtn, color = OpalColors.Crimson)
+                            Text(s.removePinBtn, color = OpalColors.Crimson, fontSize = 13.sp)
                         }
                     }
                 }
 
                 if (config.antiUninstallAlwaysOn && !strictLockNow) {
                     Spacer(Modifier.height(10.dp))
-                    OutlinedButton(
+                    OpalOutlinedCapsuleButton(
                         onClick = {
                             guardMutation { viewModel.repo.grantMaintenanceWindow(5) }
                         },
-                        border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.5f)),
+                        borderColor = OpalColors.Amber.copy(alpha = 0.5f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(s.maintenanceBtn, color = OpalColors.Amber, fontSize = 12.sp)
@@ -333,7 +331,7 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
                 )
             },
             confirmButton = {
-                Button(
+                OpalCapsuleButton(
                     onClick = {
                         if (newPin.length >= 4) {
                             viewModel.updateProtectionConfig(config.copy(pinCode = newPin))
@@ -341,9 +339,9 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
                         }
                     },
                     enabled = newPin.length >= 4,
-                    colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald)
+                    modifier = Modifier.height(42.dp)
                 ) {
-                    Text(s.save, color = Color(0xFF031914), fontWeight = FontWeight.Bold)
+                    Text(s.save, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -392,7 +390,10 @@ private fun PermissionRow(
         }
         if (!granted) {
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = onClick) {
+            OpalOutlinedCapsuleButton(
+                onClick = onClick,
+                modifier = Modifier.height(36.dp)
+            ) {
                 Text(s.enableBtn, fontSize = 12.sp)
             }
         }
@@ -422,7 +423,10 @@ private fun ToggleRow(
             checked = checked,
             enabled = enabled,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = OpalColors.CyanEmerald)
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.Black,
+                checkedTrackColor = OpalColors.PrimaryWhite
+            )
         )
     }
 }

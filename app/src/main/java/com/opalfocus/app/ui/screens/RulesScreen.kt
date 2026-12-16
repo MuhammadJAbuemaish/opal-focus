@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -25,13 +25,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
@@ -58,10 +58,13 @@ import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.ScheduleRule
 import com.opalfocus.app.ui.OpalViewModel
+import com.opalfocus.app.ui.components.AppIconCluster
 import com.opalfocus.app.ui.components.AppPickerDialog
 import com.opalfocus.app.ui.components.DifficultySelector
 import com.opalfocus.app.ui.components.OpalAuroraBackground
+import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalCard
+import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.PillBadge
 import com.opalfocus.app.ui.components.PinVerifyDialog
 import com.opalfocus.app.ui.theme.LocalStrings
@@ -109,8 +112,10 @@ fun RulesScreen(viewModel: OpalViewModel) {
                         else -> showCreateGroup = true
                     }
                 },
-                containerColor = OpalColors.CyanEmerald,
-                contentColor = Color(0xFF031914)
+                shape = CircleShape,
+                containerColor = OpalColors.PrimaryWhite,
+                contentColor = Color.Black,
+                modifier = Modifier.padding(bottom = 86.dp)
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
             }
@@ -121,12 +126,12 @@ fun RulesScreen(viewModel: OpalViewModel) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 Text(
                     text = s.blocksTitle,
                     color = OpalColors.TextPrimary,
-                    fontSize = 24.sp,
+                    fontSize = 28.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
@@ -134,18 +139,18 @@ fun RulesScreen(viewModel: OpalViewModel) {
                     color = OpalColors.TextSecondary,
                     fontSize = 12.sp
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
                 TabRow(
                     selectedTabIndex = selectedTab,
                     containerColor = OpalColors.Surface,
-                    contentColor = OpalColors.CyanEmerald
+                    contentColor = OpalColors.PrimaryWhite
                 ) {
                     Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text(s.tabSchedules) })
                     Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text(s.tabLimits) })
                     Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text(s.tabGroups) })
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
                 Column(
                     modifier = Modifier
@@ -155,7 +160,6 @@ fun RulesScreen(viewModel: OpalViewModel) {
                 ) {
                     when (selectedTab) {
                         0 -> {
-                            // One-tap Opal Pro Box Templates
                             Text(s.quickTemplatesTitle, color = OpalColors.TextSecondary, fontSize = 12.sp)
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -210,12 +214,12 @@ fun RulesScreen(viewModel: OpalViewModel) {
                                     RuleEvaluator.hasAnyActiveRule(now, null, listOf(rule))
 
                                 OpalCard(
-                                    borderColor = if (isActiveNow) OpalColors.CyanEmerald.copy(alpha = 0.65f) else OpalColors.CardBorder
+                                    borderColor = if (isActiveNow) OpalColors.ElectricBlue.copy(alpha = 0.7f) else OpalColors.CardBorder
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalAlignment = Alignment.Top
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Row(
@@ -225,14 +229,22 @@ fun RulesScreen(viewModel: OpalViewModel) {
                                                 Text(
                                                     text = rule.name,
                                                     color = OpalColors.TextPrimary,
-                                                    fontSize = 16.sp,
+                                                    fontSize = 17.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 if (isActiveNow) {
                                                     PillBadge(text = s.activeNowBadge, color = OpalColors.CyanEmerald)
                                                 }
                                             }
-                                            Spacer(Modifier.height(6.dp))
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = "${formatMinute(rule.startMinuteOfDay)} – ${formatMinute(rule.endMinuteOfDay)} • ${daysSummary(rule.daysOfWeek, s.everydayLabel)}",
+                                                color = OpalColors.TextSecondary,
+                                                fontSize = 12.sp
+                                            )
+                                            Spacer(Modifier.height(10.dp))
+                                            AppIconCluster(packages = rule.targetPackages, maxVisible = 6)
+                                            Spacer(Modifier.height(10.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 PillBadge(
                                                     text = rule.difficulty.name.replace('_', ' '),
@@ -240,29 +252,21 @@ fun RulesScreen(viewModel: OpalViewModel) {
                                                 )
                                                 PillBadge(
                                                     text = if (rule.blockMode == BlockMode.ALLOW_ONLY) s.allowOnlyMode else s.blockSelectedMode,
-                                                    color = OpalColors.CyanEmerald
+                                                    color = OpalColors.ElectricBlue
                                                 )
                                             }
-                                            Spacer(Modifier.height(6.dp))
-                                            Text(
-                                                text = "${formatMinute(rule.startMinuteOfDay)} – ${formatMinute(rule.endMinuteOfDay)} • ${rule.targetPackages.size} apps",
-                                                color = OpalColors.TextSecondary,
-                                                fontSize = 12.sp
-                                            )
-                                            Text(
-                                                text = daysSummary(rule.daysOfWeek, s.everydayLabel),
-                                                color = OpalColors.TextMuted,
-                                                fontSize = 11.sp
-                                            )
                                         }
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(horizontalAlignment = Alignment.End) {
                                             Switch(
                                                 checked = rule.isEnabled,
                                                 enabled = !lockedByStrict,
                                                 onCheckedChange = { next ->
                                                     runGuarded { viewModel.toggleSchedule(rule.id, next) }
                                                 },
-                                                colors = SwitchDefaults.colors(checkedTrackColor = OpalColors.CyanEmerald)
+                                                colors = SwitchDefaults.colors(
+                                                    checkedThumbColor = Color.Black,
+                                                    checkedTrackColor = OpalColors.PrimaryWhite
+                                                )
                                             )
                                             if (!lockedByStrict) {
                                                 IconButton(onClick = { runGuarded { viewModel.deleteSchedule(rule.id) } }) {
@@ -290,13 +294,18 @@ fun RulesScreen(viewModel: OpalViewModel) {
                                             Spacer(Modifier.height(4.dp))
                                             val timeTxt = if (limit.dailyTimeLimitMinutes > 0) "${limit.dailyTimeLimitMinutes} min/day" else "No time cap"
                                             val openTxt = if (limit.dailyOpenLimit > 0) "${limit.dailyOpenLimit} opens/day" else "Unlimited opens"
-                                            Text("$timeTxt • $openTxt • ${limit.targetPackages.size} apps", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                                            Text("$timeTxt • $openTxt", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                                            Spacer(Modifier.height(8.dp))
+                                            AppIconCluster(packages = limit.targetPackages, maxVisible = 6)
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Switch(
                                                 checked = limit.isEnabled,
                                                 onCheckedChange = { next -> runGuarded { viewModel.toggleAppLimit(limit.id, next) } },
-                                                colors = SwitchDefaults.colors(checkedTrackColor = OpalColors.CyanEmerald)
+                                                colors = SwitchDefaults.colors(
+                                                    checkedThumbColor = Color.Black,
+                                                    checkedTrackColor = OpalColors.PrimaryWhite
+                                                )
                                             )
                                             IconButton(onClick = { runGuarded { viewModel.deleteAppLimit(limit.id) } }) {
                                                 Icon(Icons.Default.Delete, contentDescription = null, tint = OpalColors.TextMuted)
@@ -315,17 +324,18 @@ fun RulesScreen(viewModel: OpalViewModel) {
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(group.name, color = OpalColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                            Text("${group.packages.size} apps", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                                            Spacer(Modifier.height(8.dp))
+                                            AppIconCluster(packages = group.packages, maxVisible = 6)
                                         }
-                                        PillBadge(text = group.iconKey.uppercase(), color = OpalColors.Amethyst)
+                                        PillBadge(text = "${group.packages.size} apps", color = OpalColors.Amethyst)
                                     }
                                 }
                             }
                         }
                     }
-                    Spacer(Modifier.height(72.dp))
+                    Spacer(Modifier.height(104.dp))
                 }
             }
         }
@@ -447,9 +457,8 @@ private fun CreateScheduleDialog(
                     )
                 }
 
-                OutlinedButton(
+                OpalOutlinedCapsuleButton(
                     onClick = { showPicker = true },
-                    border = BorderStroke(1.dp, OpalColors.CardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Apps, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -468,7 +477,7 @@ private fun CreateScheduleDialog(
             }
         },
         confirmButton = {
-            Button(
+            OpalCapsuleButton(
                 onClick = {
                     onSave(
                         ScheduleRule(
@@ -485,9 +494,9 @@ private fun CreateScheduleDialog(
                     )
                 },
                 enabled = packages.isNotEmpty() && (startHour * 60 + startMin != endHour * 60 + endMin),
-                colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald)
+                modifier = Modifier.height(42.dp)
             ) {
-                Text(s.save, color = Color(0xFF031914), fontWeight = FontWeight.Bold)
+                Text(s.save, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -550,14 +559,14 @@ private fun CreateAppLimitDialog(
                     }
                 }
 
-                OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                OpalOutlinedCapsuleButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Apps (${packages.size})")
                 }
                 DifficultySelector(selected = difficulty, onSelect = { difficulty = it })
             }
         },
         confirmButton = {
-            Button(
+            OpalCapsuleButton(
                 onClick = {
                     onSave(
                         AppLimitRule(
@@ -572,9 +581,9 @@ private fun CreateAppLimitDialog(
                     )
                 },
                 enabled = packages.isNotEmpty() && (timeLimitMin > 0 || openLimit > 0),
-                colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald)
+                modifier = Modifier.height(42.dp)
             ) {
-                Text(s.save, color = Color(0xFF031914), fontWeight = FontWeight.Bold)
+                Text(s.save, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -616,13 +625,13 @@ private fun CreateAppGroupDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s.sessionNameLabel) }, singleLine = true)
-                OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                OpalOutlinedCapsuleButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Apps (${packages.size})")
                 }
             }
         },
         confirmButton = {
-            Button(
+            OpalCapsuleButton(
                 onClick = {
                     onSave(
                         AppGroup(
@@ -634,9 +643,9 @@ private fun CreateAppGroupDialog(
                     )
                 },
                 enabled = packages.isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald)
+                modifier = Modifier.height(42.dp)
             ) {
-                Text(s.save, color = Color(0xFF031914), fontWeight = FontWeight.Bold)
+                Text(s.save, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
