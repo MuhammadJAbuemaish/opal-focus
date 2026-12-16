@@ -64,6 +64,9 @@ class FocusRepository(
     private val _onboardingCompleted = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_DONE, false))
     val onboardingCompleted: StateFlow<Boolean> = _onboardingCompleted.asStateFlow()
 
+    private val _userName = MutableStateFlow(prefs.getString(KEY_USER_NAME, "").orEmpty())
+    val userName: StateFlow<String> = _userName.asStateFlow()
+
     init {
         refreshAll()
     }
@@ -230,7 +233,16 @@ class FocusRepository(
         prefs.edit().putString(KEY_LANGUAGE, language.code).apply()
     }
 
-    fun completeOnboarding(initialBlockedPackages: Set<String>?) {
+    fun updateUserName(name: String) {
+        val clean = name.trim().take(40)
+        _userName.value = clean
+        prefs.edit().putString(KEY_USER_NAME, clean).apply()
+    }
+
+    fun completeOnboarding(initialBlockedPackages: Set<String>?, userName: String? = null) {
+        if (!userName.isNullOrBlank()) {
+            updateUserName(userName)
+        }
         if (!initialBlockedPackages.isNullOrEmpty()) {
             val existing = _appGroups.value.firstOrNull { it.id == "group_social" }
             if (existing != null) {
@@ -368,6 +380,7 @@ class FocusRepository(
         private const val KEY_LAST_STREAK_DATE = "last_streak_date"
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
+        private const val KEY_USER_NAME = "user_display_name"
 
         fun todayKey(): String =
             SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

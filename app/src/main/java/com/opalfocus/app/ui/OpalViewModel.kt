@@ -37,6 +37,7 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     val currentStreak = repo.currentStreak
     val appLanguage = repo.appLanguage
     val onboardingCompleted = repo.onboardingCompleted
+    val userName = repo.userName
 
     private val _permissionStatus = MutableStateFlow(PermissionHelper.getStatus(app))
     val permissionStatus: StateFlow<PermissionStatus> = _permissionStatus.asStateFlow()
@@ -98,6 +99,8 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     fun updateProtectionConfig(config: ProtectionConfig) = repo.updateProtectionConfig(config)
 
     fun setLanguage(language: AppLanguage) = repo.setLanguage(language)
-    fun completeOnboarding(selectedApps: Set<String>?) = repo.completeOnboarding(selectedApps)
+    fun updateUserName(name: String) = repo.updateUserName(name)
+    fun completeOnboarding(selectedApps: Set<String>?, userName: String? = null) =
+        repo.completeOnboarding(selectedApps, userName)
     fun reopenOnboarding() = repo.reopenOnboarding()
 }

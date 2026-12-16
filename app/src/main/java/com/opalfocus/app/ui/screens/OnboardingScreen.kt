@@ -42,6 +42,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -96,9 +98,11 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
     val appGroups by viewModel.appGroups.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
     val topUsedApps by viewModel.topUsedApps.collectAsState()
+    val savedUserName by viewModel.userName.collectAsState()
 
-    var step by remember { mutableIntStateOf(0) } // 0: Reveal Story, 1: Questions+Years, 2: Permissions, 3: Biggest Distractions
+    var step by remember { mutableIntStateOf(0) } // 0: Reveal Story, 1: Profile+Habit+Years, 2: Permissions, 3: Biggest Distractions
     var storyStage by remember { mutableIntStateOf(0) } // 0..4 tap-to-reveal
+    var userNameInput by remember(savedUserName) { mutableStateOf(savedUserName) }
     var selectedGoal by remember { mutableStateOf("Focus better") }
     var habitHours by remember { mutableIntStateOf(5) }
     var selectedScreenGuess by remember { mutableStateOf("I don't know") }
@@ -282,6 +286,35 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
 
                         OpalGemVisual(size = 74.dp)
                         Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = if (s.isArabic) "ما اسمك؟ (اختياري)" else "What's your name? (optional)",
+                            color = OpalColors.TextPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = userNameInput,
+                            onValueChange = { if (it.length <= 40) userNameInput = it },
+                            placeholder = {
+                                Text(
+                                    text = if (s.isArabic) "اكتب اسمك لعرضه في ملف الإنجازات" else "Your name for your Focus Profile",
+                                    color = OpalColors.TextMuted,
+                                    fontSize = 13.sp
+                                )
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = OpalColors.TextPrimary,
+                                unfocusedTextColor = OpalColors.TextPrimary,
+                                focusedBorderColor = OpalColors.MintSage,
+                                unfocusedBorderColor = OpalColors.CardBorder
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(16.dp))
                         Text(
                             text = if (s.isArabic) "ما الأكثر أهمية بالنسبة لك؟" else "What matters most to you?",
                             color = OpalColors.TextPrimary,
@@ -563,7 +596,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                                 viewModel.refreshPermissionsAndUsage()
                                 step = 3
                             }
-                            else -> viewModel.completeOnboarding(selectedPackages)
+                            else -> viewModel.completeOnboarding(selectedPackages, userNameInput)
                         }
                     },
                     modifier = Modifier
