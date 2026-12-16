@@ -134,6 +134,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
     var showAppPicker by remember { mutableStateOf(false) }
     var showDurationSheet by remember { mutableStateOf(false) }
     var showLeaveEarlySheet by remember { mutableStateOf(false) }
+    var selectedPresetForSheet by remember { mutableStateOf<TimerPresetCardData?>(null) }
 
     val forYouPresets = remember(s.isArabic) {
         listOf(
@@ -473,14 +474,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             startLabel = s.startBtn,
                             onStart = {
                                 durationMinutes = preset.durationMinutes
-                                val targetPkgs = selectedPackages.ifEmpty { defaultDistractingPackages }
-                                viewModel.startSession(
-                                    name = preset.title,
-                                    durationMinutes = preset.durationMinutes,
-                                    blockMode = blockMode,
-                                    packages = targetPkgs,
-                                    difficulty = difficulty
-                                )
+                                selectedPresetForSheet = preset
                             }
                         )
                     }
@@ -504,14 +498,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             startLabel = preset.subtitle,
                             onStart = {
                                 durationMinutes = preset.durationMinutes
-                                val targetPkgs = selectedPackages.ifEmpty { defaultDistractingPackages }
-                                viewModel.startSession(
-                                    name = preset.title,
-                                    durationMinutes = preset.durationMinutes,
-                                    blockMode = blockMode,
-                                    packages = targetPkgs,
-                                    difficulty = difficulty
-                                )
+                                selectedPresetForSheet = preset
                             }
                         )
                     }
@@ -617,6 +604,146 @@ fun TimerScreen(viewModel: OpalViewModel) {
                     }
                 }
                 Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+
+    val activePreset = selectedPresetForSheet
+    if (activePreset != null) {
+        ModalBottomSheet(
+            onDismissRequest = { selectedPresetForSheet = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Color(0xFF121413)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = activePreset.imageRes),
+                        contentDescription = activePreset.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(activePreset.title, color = OpalColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = RuleEvaluator.formatDurationLabel(activePreset.durationMinutes, s.isArabic),
+                            color = OpalColors.MintSage,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF232624),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .clickable { selectedPresetForSheet = null }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Close, contentDescription = s.cancel, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+
+                // Opal "Block Apps" vs "Allow Only" selector (Pro unlocked free)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FilterChip(
+                        selected = blockMode == BlockMode.BLOCK_LIST,
+                        onClick = { blockMode = BlockMode.BLOCK_LIST },
+                        label = { Text(s.blockSelectedMode, fontSize = 13.sp) },
+                        modifier = Modifier.weight(1f),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = OpalColors.MintPillBg,
+                            selectedLabelColor = OpalColors.MintSage
+                        )
+                    )
+                    FilterChip(
+                        selected = blockMode == BlockMode.ALLOW_ONLY,
+                        onClick = { blockMode = BlockMode.ALLOW_ONLY },
+                        label = { Text(s.allowOnlyMode, fontSize = 13.sp) },
+                        modifier = Modifier.weight(1f),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = OpalColors.MintPillBg,
+                            selectedLabelColor = OpalColors.MintSage
+                        )
+                    )
+                }
+
+                val targetPkgs = selectedPackages.ifEmpty { defaultDistractingPackages }
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = OpalColors.SurfaceElevated,
+                    border = BorderStroke(1.dp, OpalColors.CardBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { showAppPicker = true }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (blockMode == BlockMode.BLOCK_LIST) {
+                                    if (s.isArabic) "التطبيقات المحظورة" else "Blocked apps"
+                                } else {
+                                    if (s.isArabic) "التطبيقات المسموح بها فقط" else "Essentials allowed only"
+                                },
+                                color = OpalColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (blockMode == BlockMode.ALLOW_ONLY) {
+                                    if (s.isArabic) "حظر كل شيء ما عدا ${targetPkgs.size} تطبيقات" else "Block everything except ${targetPkgs.size} apps"
+                                } else {
+                                    if (s.isArabic) "${targetPkgs.size} تطبيقات محددة للحظر" else "${targetPkgs.size} distracting apps selected"
+                                },
+                                color = OpalColors.TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Icon(Icons.Default.Shield, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                OpalHoldToConfirmButton(
+                    idleText = if (s.isArabic) "اضغط مطولاً للبدء" else "Hold to start",
+                    holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
+                    doneText = if (s.isArabic) "تم" else "Done",
+                    accentColor = OpalColors.MintSage,
+                    baseColor = Color(0xFF1A221E),
+                    textColor = OpalColors.PrimaryWhite,
+                    holdDurationMs = 1300,
+                    onConfirmed = {
+                        selectedPresetForSheet = null
+                        viewModel.startSession(
+                            name = activePreset.title,
+                            durationMinutes = activePreset.durationMinutes,
+                            blockMode = blockMode,
+                            packages = selectedPackages.ifEmpty { defaultDistractingPackages },
+                            difficulty = difficulty
+                        )
+                    }
+                )
+                Spacer(Modifier.height(10.dp))
             }
         }
     }

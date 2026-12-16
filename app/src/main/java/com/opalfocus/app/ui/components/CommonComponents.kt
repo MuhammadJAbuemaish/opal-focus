@@ -881,12 +881,14 @@ fun OpalHoldToConfirmButton(
     baseColor: Color = Color(0xFF1F2220),
     textColor: Color = OpalColors.TextPrimary,
     holdDurationMs: Int = 1400,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    doneText: String = "Done"
 ) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val progress = remember { Animatable(0f) }
     var isHolding by remember { mutableStateOf(false) }
+    var showDone by remember { mutableStateOf(false) }
 
     val scale by animateFloatAsState(
         targetValue = if (isHolding) 0.975f else 1f,
@@ -927,7 +929,10 @@ fun OpalHoldToConfirmButton(
                                 }
                             }
                             isHolding = false
+                            showDone = true
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            delay(180L)
+                            showDone = false
                             progress.snapTo(0f)
                             onConfirmed()
                         }
@@ -966,13 +971,22 @@ fun OpalHoldToConfirmButton(
             modifier = Modifier.padding(horizontal = 20.dp)
         ) {
             AnimatedContent(
-                targetState = isHolding,
+                targetState = when {
+                    showDone -> 2
+                    isHolding -> 1
+                    else -> 0
+                },
                 transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
                 label = "holdLabelFade"
-            ) { holding ->
+            ) { state ->
+                val label = when (state) {
+                    2 -> doneText
+                    1 -> holdingText
+                    else -> idleText
+                }
                 Text(
-                    text = if (holding) holdingText else idleText,
-                    color = if (holding && progress.value > 0.55f) Color.Black else textColor,
+                    text = label,
+                    color = if (state != 0 && progress.value > 0.55f) Color.Black else textColor,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
