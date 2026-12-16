@@ -21,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -45,10 +46,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -58,15 +61,19 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -611,7 +618,105 @@ fun DifficultySelector(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun OpalRoundedCheckbox(
+    checked: Boolean,
+    checkedColor: Color = OpalColors.PrimaryWhite,
+    onToggle: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(24.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (checked) checkedColor else Color.Transparent)
+            .border(
+                width = 1.6.dp,
+                color = if (checked) checkedColor else Color(0xFFD1D5DB),
+                shape = RoundedCornerShape(7.dp)
+            )
+            .clickable(onClick = onToggle),
+        contentAlignment = Alignment.Center
+    ) {
+        if (checked) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = Color.Black,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+fun formatUsageTodayLabel(minutes: Int, isArabic: Boolean): String {
+    if (minutes <= 0) {
+        return if (isArabic) "0 د اليوم" else "0m today"
+    }
+    val h = minutes / 60
+    val m = minutes % 60
+    return if (isArabic) {
+        when {
+            h > 0 && m > 0 -> "${h}س ${m}د اليوم"
+            h > 0 -> "${h}س اليوم"
+            else -> "${m}د اليوم"
+        }
+    } else {
+        when {
+            h > 0 && m > 0 -> "${h}h ${m}m today"
+            h > 0 -> "${h}h today"
+            else -> "${m}m today"
+        }
+    }
+}
+
+@Composable
+fun OpalAppPickerRow(
+    app: InstalledAppInfo,
+    isChecked: Boolean,
+    isArabic: Boolean,
+    checkColor: Color = OpalColors.PrimaryWhite,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        InstalledAppIcon(
+            packageName = app.packageName,
+            fallbackLabel = app.label,
+            size = 42.dp,
+            cornerRadius = 21.dp
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = app.label,
+                color = OpalColors.TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = formatUsageTodayLabel(app.todayUsageMinutes, isArabic),
+                color = OpalColors.TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 1
+            )
+        }
+        OpalRoundedCheckbox(
+            checked = isChecked,
+            checkedColor = checkColor,
+            onToggle = onToggle
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppPickerDialog(
     title: String,
@@ -639,153 +744,202 @@ fun AppPickerDialog(
             it.label.contains(search, ignoreCase = true) ||
                 it.packageName.contains(search, ignoreCase = true)
         }
-        matching.sortedByDescending { it.packageName in selected }
+        matching.sortedWith(
+            compareByDescending<InstalledAppInfo> { it.packageName in selected }
+                .thenByDescending { it.todayUsageMinutes }
+                .thenBy { it.label.lowercase() }
+        )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(dismissOnClickOutside = false)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden }
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = { /* Deliberate: require X button or Save CTA to close */ },
+        sheetState = sheetState,
+        containerColor = Color(0xFF0E100F),
+        dragHandle = null
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = OpalColors.Surface,
-            border = BorderStroke(1.dp, OpalColors.CardBorder),
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 600.dp)
+                .fillMaxHeight(0.92f)
+                .background(Brush.verticalGradient(OpalColors.SheetGlowGradient))
+                .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = title,
-                        color = OpalColors.TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (selected.isNotEmpty()) {
-                        TextButton(onClick = { selected = emptySet() }) {
-                            Text(
-                                text = if (s.isArabic) "مسح الكل" else "Clear",
-                                color = OpalColors.Crimson,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
+            // Subtle Opal centered sheet handle
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x44FFFFFF))
+            )
+            Spacer(Modifier.height(10.dp))
 
-                if (appGroups.isNotEmpty()) {
-                    Text(s.quickGroupsLabel, color = OpalColors.TextSecondary, fontSize = 12.sp)
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        appGroups.forEach { group ->
-                            val availableInGroup = remember(group.packages, installedPackageSet) {
-                                if (installedPackageSet.isEmpty()) group.packages
-                                else group.packages.intersect(installedPackageSet)
-                            }
-                            if (availableInGroup.isNotEmpty()) {
-                                val allIn = availableInGroup.all { it in selected }
-                                FilterChip(
-                                    selected = allIn,
-                                    onClick = {
-                                        selected = if (allIn) selected - availableInGroup else selected + availableInGroup
-                                    },
-                                    label = { Text("${group.name} (${availableInGroup.size})", fontSize = 11.sp) }
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    placeholder = { Text(s.searchAppsPlaceholder) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = OpalColors.MintSage,
-                        unfocusedBorderColor = OpalColors.CardBorder
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-
-                LazyColumn(
+            // Top bar: Circular X left | Centered Title | Subtle Clear right
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF232624),
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                        .size(38.dp)
+                        .align(Alignment.CenterStart)
+                        .clip(CircleShape)
+                        .clickable(onClick = onDismiss)
                 ) {
-                    items(filtered, key = { it.packageName }) { app ->
-                        val isChecked = app.packageName in selected
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
-                                    selected = if (isChecked) selected - app.packageName else selected + app.packageName
-                                }
-                                .padding(vertical = 8.dp, horizontal = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            InstalledAppIcon(
-                                packageName = app.packageName,
-                                fallbackLabel = app.label,
-                                size = 40.dp,
-                                cornerRadius = 11.dp
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(app.label, color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                Text(app.packageName, color = OpalColors.TextMuted, fontSize = 11.sp, maxLines = 1)
-                            }
-                            Checkbox(
-                                checked = isChecked,
-                                onCheckedChange = {
-                                    selected = if (isChecked) selected - app.packageName else selected + app.packageName
-                                },
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = OpalColors.MintSage,
-                                    checkmarkColor = Color.Black
-                                )
-                            )
-                        }
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = s.cancel,
+                            tint = OpalColors.TextPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
-
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Text(
+                    text = title,
+                    color = OpalColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 56.dp)
+                )
+                if (selected.isNotEmpty()) {
                     TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(0.35f)
+                        onClick = { selected = emptySet() },
+                        modifier = Modifier.align(Alignment.CenterEnd)
                     ) {
-                        Text(s.cancel, color = OpalColors.TextSecondary)
-                    }
-                    OpalCapsuleButton(
-                        onClick = { onConfirm(selected) },
-                        modifier = Modifier
-                            .weight(0.65f)
-                            .height(46.dp)
-                    ) {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("${s.save} (${selected.size})", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (s.isArabic) "مسح" else "Clear",
+                            color = OpalColors.Crimson,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
+
+            if (appGroups.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    appGroups.forEach { group ->
+                        val availableInGroup = remember(group.packages, installedPackageSet) {
+                            if (installedPackageSet.isEmpty()) group.packages
+                            else group.packages.intersect(installedPackageSet)
+                        }
+                        if (availableInGroup.isNotEmpty()) {
+                            val allIn = availableInGroup.all { it in selected }
+                            FilterChip(
+                                selected = allIn,
+                                onClick = {
+                                    selected = if (allIn) selected - availableInGroup else selected + availableInGroup
+                                },
+                                label = { Text("${group.name} (${availableInGroup.size})", fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = OpalColors.MintPillBg,
+                                    selectedLabelColor = OpalColors.MintSage
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Full-width Capsule Search Field with trailing Search icon (matches Opal UI)
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                placeholder = {
+                    Text(
+                        text = if (s.isArabic) "بحث" else "Search",
+                        color = OpalColors.TextSecondary,
+                        fontSize = 15.sp
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        tint = OpalColors.TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                },
+                singleLine = true,
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color(0xFF191C1B),
+                    unfocusedContainerColor = Color(0xFF161918),
+                    focusedBorderColor = Color(0x38FFFFFF),
+                    unfocusedBorderColor = OpalColors.CardBorder,
+                    focusedTextColor = OpalColors.TextPrimary,
+                    unfocusedTextColor = OpalColors.TextPrimary
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            // Rounded Dark Glass Container holding full-height scrollable apps list
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xFF141716),
+                border = BorderStroke(1.dp, OpalColors.CardBorder),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(filtered, key = { it.packageName }) { app ->
+                        val isChecked = app.packageName in selected
+                        OpalAppPickerRow(
+                            app = app,
+                            isChecked = isChecked,
+                            isArabic = s.isArabic,
+                            checkColor = OpalColors.PrimaryWhite,
+                            onToggle = {
+                                selected = if (isChecked) selected - app.packageName else selected + app.packageName
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Full-width bottom CTA capsule matching Opal's Add / Save button
+            val ctaText = if (s.isArabic) {
+                if (selected.isNotEmpty()) "إضافة (${selected.size})" else "إضافة"
+            } else {
+                if (selected.isNotEmpty()) "Add (${selected.size})" else "Add"
+            }
+            OpalCapsuleButton(
+                onClick = { onConfirm(selected) },
+                enabled = true,
+                containerColor = if (selected.isNotEmpty()) OpalColors.PrimaryWhite else Color(0xFF6B6D70),
+                contentColor = Color.Black,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = ctaText,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

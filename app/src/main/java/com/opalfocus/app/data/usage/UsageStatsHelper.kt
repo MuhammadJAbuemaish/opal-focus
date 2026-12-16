@@ -108,6 +108,7 @@ class UsageStatsHelper(private val context: Context) {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
         val resolveInfos = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        val usageMap = runCatching { getOrRefreshTodayStats().usageMinutesByPkg }.getOrDefault(emptyMap())
         val seen = HashSet<String>()
         val result = mutableListOf<InstalledAppInfo>()
         for (info in resolveInfos) {
@@ -115,10 +116,14 @@ class UsageStatsHelper(private val context: Context) {
             if (pkg == context.packageName || !seen.add(pkg)) continue
             val label = info.loadLabel(packageManager)?.toString()?.ifBlank { pkg } ?: pkg
             val isSystem = (info.activityInfo.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            val mins = usageMap[pkg] ?: 0
             labelCache[pkg] = label
-            result.add(InstalledAppInfo(packageName = pkg, label = label, isSystem = isSystem))
+            result.add(InstalledAppInfo(packageName = pkg, label = label, isSystem = isSystem, todayUsageMinutes = mins))
         }
-        return result.sortedBy { it.label.lowercase() }
+        return result.sortedWith(
+            compareByDescending<InstalledAppInfo> { it.todayUsageMinutes }
+                .thenBy { it.label.lowercase() }
+        )
     }
 
     fun getAppLabel(packageName: String): String {

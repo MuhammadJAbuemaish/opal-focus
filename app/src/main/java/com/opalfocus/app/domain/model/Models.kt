@@ -85,7 +85,8 @@ data class DailyStats(
 data class InstalledAppInfo(
     val packageName: String,
     val label: String,
-    val isSystem: Boolean
+    val isSystem: Boolean,
+    val todayUsageMinutes: Int = 0
 )
 
 data class AppUsageSummary(

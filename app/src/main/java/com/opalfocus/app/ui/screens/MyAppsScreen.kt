@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Language
@@ -87,6 +89,7 @@ import com.opalfocus.app.ui.components.AppIconCluster
 import com.opalfocus.app.ui.components.AppPickerDialog
 import com.opalfocus.app.ui.components.InstalledAppIcon
 import com.opalfocus.app.ui.components.LockedAppBadge
+import com.opalfocus.app.ui.components.OpalAppPickerRow
 import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalEditRuleSheet
@@ -890,43 +893,58 @@ private fun AddAppOrWebsiteSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF121413)
+        containerColor = Color(0xFF0E100F),
+        dragHandle = null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 620.dp)
+                .fillMaxHeight(0.92f)
                 .background(Brush.verticalGradient(OpalColors.SheetGlowGradient))
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (isArabic) "إضافة تطبيق أو موقع" else "Add app or website",
-                    color = OpalColors.TextPrimary,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                TextButton(onClick = {
-                    if (domainInput.isNotBlank()) commitDomain()
-                    onDismiss()
-                }) {
-                    Text(if (isArabic) "تم" else "Done", color = OpalColors.MintSage, fontWeight = FontWeight.Bold)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x44FFFFFF))
+            )
+
+            // Top bar: Circular X left | Centered Title ("Add apps & websites")
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF232624),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .align(Alignment.CenterStart)
+                        .clip(CircleShape)
+                        .clickable(onClick = onDismiss)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Close, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                    }
                 }
+                Text(
+                    text = if (isArabic) "إضافة تطبيقات ومواقع" else "Add apps & websites",
+                    color = OpalColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.Center)
+                )
             }
 
-            // 2-Tab Segmented Switcher: Apps | Websites
+            // 2-Tab Segmented Switcher matching screenshot: ✓ Apps | Websites
             Surface(
                 shape = CircleShape,
-                color = Color(0xFF1C1F1D),
+                color = Color(0xFF171A19),
                 border = BorderStroke(1.dp, OpalColors.CardBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(modifier = Modifier.padding(4.dp)) {
+                Row(modifier = Modifier.padding(3.dp)) {
                     val tabs = listOf(
                         if (isArabic) "التطبيقات" else "Apps",
                         if (isArabic) "المواقع" else "Websites"
@@ -935,21 +953,31 @@ private fun AddAppOrWebsiteSheet(
                         val selected = activeTab == idx
                         Surface(
                             shape = CircleShape,
-                            color = if (selected) OpalColors.PrimaryWhite else Color.Transparent,
+                            color = if (selected) Color(0xFF292C2B) else Color.Transparent,
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(CircleShape)
                                 .clickable { activeTab = idx }
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier.padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = OpalColors.TextPrimary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                }
                                 Text(
                                     text = label,
-                                    color = if (selected) Color.Black else OpalColors.TextSecondary,
+                                    color = if (selected) OpalColors.TextPrimary else OpalColors.TextSecondary,
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                 )
                             }
                         }
@@ -958,23 +986,40 @@ private fun AddAppOrWebsiteSheet(
             }
 
             if (activeTab == 0) {
-                OutlinedTextField(
+                androidx.compose.material3.OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    placeholder = { Text(if (isArabic) "ابحث عن تطبيق..." else "Search apps...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    placeholder = { Text(if (isArabic) "بحث" else "Search", color = OpalColors.TextSecondary, fontSize = 15.sp) },
+                    trailingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(20.dp)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CircleShape,
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color(0xFF191C1B),
+                        unfocusedContainerColor = Color(0xFF161918),
+                        focusedBorderColor = Color(0x38FFFFFF),
+                        unfocusedBorderColor = OpalColors.CardBorder,
+                        focusedTextColor = OpalColors.TextPrimary,
+                        unfocusedTextColor = OpalColors.TextPrimary
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                LazyColumn(modifier = Modifier.weight(1f, fill = false).heightIn(max = 360.dp)) {
-                    items(filteredApps, key = { it.packageName }) { app ->
-                        val blocked = app.packageName in config.neverAllowedPackages
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF141716),
+                    border = BorderStroke(1.dp, OpalColors.CardBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(filteredApps, key = { it.packageName }) { app ->
+                            val blocked = app.packageName in config.neverAllowedPackages
+                            OpalAppPickerRow(
+                                app = app,
+                                isChecked = blocked,
+                                isArabic = isArabic,
+                                checkColor = OpalColors.Crimson,
+                                onToggle = {
                                     val updated = if (blocked) {
                                         config.neverAllowedPackages - app.packageName
                                     } else {
@@ -982,37 +1027,6 @@ private fun AddAppOrWebsiteSheet(
                                     }
                                     onSaveConfig(config.copy(neverAllowedPackages = updated))
                                 }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            InstalledAppIcon(
-                                packageName = app.packageName,
-                                fallbackLabel = app.label,
-                                size = 38.dp,
-                                cornerRadius = 10.dp
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = app.label,
-                                color = OpalColors.TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Checkbox(
-                                checked = blocked,
-                                onCheckedChange = { checked ->
-                                    val updated = if (checked) {
-                                        config.neverAllowedPackages + app.packageName
-                                    } else {
-                                        config.neverAllowedPackages - app.packageName
-                                    }
-                                    onSaveConfig(config.copy(neverAllowedPackages = updated))
-                                },
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = OpalColors.Crimson,
-                                    checkmarkColor = Color.White
-                                )
                             )
                         }
                     }
@@ -1079,24 +1093,38 @@ private fun AddAppOrWebsiteSheet(
                     }
                 }
 
-                if (config.blockedDomains.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        config.blockedDomains.sorted().forEach { domain ->
-                            FilterChip(
-                                selected = true,
-                                onClick = { onSaveConfig(config.copy(blockedDomains = config.blockedDomains - domain)) },
-                                label = { Text(domain, fontSize = 12.sp) },
-                                trailingIcon = { Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFF28171B),
-                                    selectedLabelColor = OpalColors.TextPrimary
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    if (config.blockedDomains.isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            config.blockedDomains.sorted().forEach { domain ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { onSaveConfig(config.copy(blockedDomains = config.blockedDomains - domain)) },
+                                    label = { Text(domain, fontSize = 12.sp) },
+                                    trailingIcon = { Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Color(0xFF28171B),
+                                        selectedLabelColor = OpalColors.TextPrimary
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+
+            OpalCapsuleButton(
+                onClick = {
+                    if (domainInput.isNotBlank()) commitDomain()
+                    onDismiss()
+                },
+                containerColor = OpalColors.PrimaryWhite,
+                contentColor = Color.Black,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isArabic) "تم" else "Done", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(6.dp))
         }
     }
 }

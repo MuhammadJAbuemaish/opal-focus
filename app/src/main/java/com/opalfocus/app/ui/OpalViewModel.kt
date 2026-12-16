@@ -63,6 +63,7 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
             repo.usageHelper.invalidateCache()
             _todayScreenTimeMinutes.value = repo.usageHelper.getTodayTotalScreenTimeMinutes()
             _topUsedApps.value = repo.usageHelper.getTodayTopApps(15)
+            _installedApps.value = repo.usageHelper.getInstalledLaunchableApps()
             repo.refreshStats()
         }
     }
