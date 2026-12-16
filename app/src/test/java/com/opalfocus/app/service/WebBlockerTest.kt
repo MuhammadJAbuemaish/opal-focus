@@ -41,4 +41,31 @@ class WebBlockerTest {
         assertNull(disabled)
         assertEquals("pornhub", enabled)
     }
+
+    @Test
+    fun `respects domain boundaries and ignores malformed or oversized urls`() {
+        // Must NOT false-positive on "mybox.company" when "x.com" is blocked
+        val benignSimilar = WebBlocker.matchBlockedUrl(
+            urlText = "https://mybox.company/workspace",
+            blockAdultWebsites = true,
+            customBlockedDomains = setOf("x.com", "  ", "a", "reddit.com/r/all")
+        )
+        assertNull(benignSimilar)
+
+        val exactSubdomain = WebBlocker.matchBlockedUrl(
+            urlText = "https://mobile.x.com/explore",
+            blockAdultWebsites = false,
+            customBlockedDomains = setOf("x.com")
+        )
+        assertEquals("x.com", exactSubdomain)
+
+        val oversized = "https://example.com/" + "a".repeat(2500)
+        assertNull(
+            WebBlocker.matchBlockedUrl(
+                urlText = oversized,
+                blockAdultWebsites = true,
+                customBlockedDomains = setOf("example.com")
+            )
+        )
+    }
 }

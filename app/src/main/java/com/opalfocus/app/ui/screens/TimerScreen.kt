@@ -105,11 +105,30 @@ fun TimerScreen(viewModel: OpalViewModel) {
     val appGroups by viewModel.appGroups.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
 
+    val defaultDistractingPackages = remember(appGroups, installedApps) {
+        val grouped = appGroups.flatMap { it.packages }.toSet()
+        if (grouped.isNotEmpty()) {
+            grouped
+        } else {
+            installedApps
+                .asSequence()
+                .map { it.packageName }
+                .filterNot { pkg ->
+                    pkg.startsWith("com.android.") ||
+                        pkg.startsWith("com.google.android.gms") ||
+                        pkg.startsWith("com.miui.") ||
+                        pkg == "android"
+                }
+                .take(8)
+                .toSet()
+        }
+    }
+
     var durationMinutes by remember { mutableIntStateOf(30) }
     var blockMode by remember { mutableStateOf(BlockMode.BLOCK_LIST) }
     var difficulty by remember { mutableStateOf(DifficultyLevel.DEEP_FOCUS) }
-    var selectedPackages by remember(appGroups) {
-        mutableStateOf(appGroups.firstOrNull()?.packages ?: emptySet())
+    var selectedPackages by remember(defaultDistractingPackages) {
+        mutableStateOf(defaultDistractingPackages)
     }
     var showBlockConfigDialog by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
@@ -299,7 +318,18 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             color = if (currentSession.difficulty == DifficultyLevel.DEEP_FOCUS) OpalColors.Crimson else OpalColors.MintSage
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
+                    val targetCount = currentSession.targetPackages.size
+                    Text(
+                        text = if (currentSession.blockMode == BlockMode.ALLOW_ONLY) {
+                            if (s.isArabic) "وضع السماح فقط: $targetCount تطبيقات مسموحة" else "Allow only: $targetCount apps allowed"
+                        } else {
+                            if (s.isArabic) "$targetCount تطبيقات محظورة أثناء الجلسة" else "$targetCount apps blocked while you focus"
+                        },
+                        color = OpalColors.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
                     if (currentSession.difficulty == DifficultyLevel.DEEP_FOCUS) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Lock, contentDescription = null, tint = OpalColors.Crimson, modifier = Modifier.size(16.dp))
@@ -374,7 +404,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                                 name = "Focus Timer",
                                 durationMinutes = durationMinutes,
                                 blockMode = blockMode,
-                                packages = selectedPackages,
+                                packages = selectedPackages.ifEmpty { defaultDistractingPackages },
                                 difficulty = difficulty
                             )
                         }
@@ -386,7 +416,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                                 name = "Focus Timer",
                                 durationMinutes = durationMinutes,
                                 blockMode = blockMode,
-                                packages = selectedPackages,
+                                packages = selectedPackages.ifEmpty { defaultDistractingPackages },
                                 difficulty = difficulty
                             )
                         },
@@ -443,9 +473,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             startLabel = s.startBtn,
                             onStart = {
                                 durationMinutes = preset.durationMinutes
-                                val targetPkgs = selectedPackages.ifEmpty {
-                                    appGroups.flatMap { it.packages }.toSet()
-                                }
+                                val targetPkgs = selectedPackages.ifEmpty { defaultDistractingPackages }
                                 viewModel.startSession(
                                     name = preset.title,
                                     durationMinutes = preset.durationMinutes,
@@ -476,9 +504,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             startLabel = preset.subtitle,
                             onStart = {
                                 durationMinutes = preset.durationMinutes
-                                val targetPkgs = selectedPackages.ifEmpty {
-                                    appGroups.flatMap { it.packages }.toSet()
-                                }
+                                val targetPkgs = selectedPackages.ifEmpty { defaultDistractingPackages }
                                 viewModel.startSession(
                                     name = preset.title,
                                     durationMinutes = preset.durationMinutes,

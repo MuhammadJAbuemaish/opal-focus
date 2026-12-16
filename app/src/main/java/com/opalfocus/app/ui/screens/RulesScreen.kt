@@ -42,7 +42,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -565,7 +564,6 @@ private fun OpalSessionRuleSheet(
             skipPartiallyExpanded = true,
             confirmValueChange = { it != SheetValue.Hidden }
         ),
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         containerColor = Color(0xFF121413)
     ) {
         Column(
@@ -786,7 +784,12 @@ private fun OpalLimitRuleSheet(
     var showPicker by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     val hasChanges = packages != (initialLimit?.targetPackages ?: emptySet()) ||
-        name != (initialLimit?.name ?: if (isOpenMode) "Stop By" else "Time Limit")
+        name != (initialLimit?.name ?: if (isOpenMode) "Stop By" else "Time Limit") ||
+        timeLimitMin != (initialLimit?.dailyTimeLimitMinutes ?: if (isOpenMode) 0 else 45) ||
+        openLimit != (initialLimit?.dailyOpenLimit ?: if (isOpenMode) 10 else 0) ||
+        perOpenMin != (initialLimit?.perOpenLimitMinutes ?: 5) ||
+        days != (initialLimit?.daysOfWeek ?: setOf(1, 2, 3, 4, 5, 6, 7)) ||
+        hardMode != ((initialLimit?.difficulty ?: DifficultyLevel.DEEP_FOCUS) == DifficultyLevel.DEEP_FOCUS)
 
     ModalBottomSheet(
         onDismissRequest = { /* Only explicit Close/X button closes the sheet */ },
@@ -794,7 +797,6 @@ private fun OpalLimitRuleSheet(
             skipPartiallyExpanded = true,
             confirmValueChange = { it != SheetValue.Hidden }
         ),
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         containerColor = Color(0xFF121413)
     ) {
         Column(

@@ -37,7 +37,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
@@ -325,7 +324,6 @@ fun OpalEditRuleSheet(
     ModalBottomSheet(
         onDismissRequest = { /* Deliberate: tapping outside empty space must NOT close rule editor */ },
         sheetState = sheetState,
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
         containerColor = Color(0xFF121413),
         dragHandle = null
     ) {

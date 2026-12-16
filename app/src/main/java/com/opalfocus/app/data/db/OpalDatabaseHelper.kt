@@ -401,6 +401,21 @@ class OpalDatabaseHelper(private val appContext: Context) :
         writableDatabase.insertWithOnConflict("daily_stats", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    /**
+     * Keeps SQLite storage tiny over months/years by pruning completed inactive session logs older than 90 days
+     * while preserving daily stats history (< 20 KB per year).
+     */
+    fun pruneStaleSessions(nowMillis: Long = System.currentTimeMillis(), maxAgeDays: Int = 90) {
+        val cutoffMillis = nowMillis - (maxAgeDays * 86_400_000L)
+        runCatching {
+            writableDatabase.delete(
+                "focus_sessions",
+                "is_active = 0 AND end_time < ?",
+                arrayOf(cutoffMillis.toString())
+            )
+        }
+    }
+
     private fun decodeSet(raw: String): Set<String> =
         if (raw.isBlank()) emptySet() else raw.split(",").filter { it.isNotBlank() }.toSet()
 

@@ -79,6 +79,7 @@ class FocusRepository(
         _schedules.value = db.getAllSchedules()
         _appLimits.value = db.getAllAppLimits()
         _appGroups.value = db.getAllAppGroups()
+        db.pruneStaleSessions(now)
         refreshStats()
         ScheduleAlarmReceiver.scheduleNextAlarm(context, _schedules.value, _activeSession.value)
     }

@@ -69,6 +69,7 @@ object WebBlocker {
 
     /**
      * Pure evaluator suitable for unit testing.
+     * Validates host/domain boundaries so e.g. blocking "x.com" never false-positives on "mybox.company".
      */
     fun matchBlockedUrl(
         urlText: String?,
@@ -77,21 +78,50 @@ object WebBlocker {
     ): String? {
         if (urlText.isNullOrBlank()) return null
         val lower = urlText.lowercase().trim()
-        // Ignore search queries without domain/url structure unless exact domain match
+        if (lower.length > 2048) return null
+
         if (blockAdultWebsites) {
-            val hit = ADULT_DOMAIN_MARKERS.firstOrNull { it in lower }
+            val hit = ADULT_DOMAIN_MARKERS.firstOrNull { marker ->
+                containsHostOrWordBoundary(lower, marker)
+            }
             if (hit != null) return hit
         }
         for (domain in customBlockedDomains) {
-            val clean = domain.lowercase().trim()
-                .removePrefix("https://")
-                .removePrefix("http://")
-                .removePrefix("www.")
-                .substringBefore("/")
-            if (clean.length >= 3 && clean in lower) {
+            val clean = sanitizeDomain(domain)
+            if (clean != null && containsHostOrWordBoundary(lower, clean)) {
                 return clean
             }
         }
         return null
     }
+
+    fun sanitizeDomain(raw: String): String? {
+        val clean = raw.lowercase().trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("www.")
+            .substringBefore("/")
+            .substringBefore("?")
+            .substringBefore("#")
+            .trim()
+        if (clean.length < 3 || clean.length > 253 || clean.any { it.isWhitespace() }) return null
+        return clean
+    }
+
+    private fun containsHostOrWordBoundary(text: String, token: String): Boolean {
+        var startIndex = 0
+        while (startIndex <= text.length - token.length) {
+            val idx = text.indexOf(token, startIndex)
+            if (idx < 0) return false
+            val beforeOk = idx == 0 || !isDomainChar(text[idx - 1])
+            val afterPos = idx + token.length
+            val afterOk = afterPos == text.length || !isDomainChar(text[afterPos])
+            if (beforeOk && afterOk) return true
+            startIndex = idx + 1
+        }
+        return false
+    }
+
+    private fun isDomainChar(c: Char): Boolean =
+        (c in 'a'..'z') || (c in '0'..'9') || c == '-'
 }
