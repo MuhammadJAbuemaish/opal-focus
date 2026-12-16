@@ -352,6 +352,7 @@ fun OpalEditRuleSheet(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showResumeConfirm by remember { mutableStateOf(false) }
     var showPauseDurationSheet by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
     var pickingStartTime by remember { mutableStateOf<Boolean?>(null) }
 
     val hasChanges = name != initialRule.name ||

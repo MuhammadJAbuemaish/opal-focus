@@ -789,6 +789,7 @@ private fun NeverAllowedHiddenBox(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NeverAllowedSheet(
     config: ProtectionConfig,
