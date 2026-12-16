@@ -7,6 +7,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -161,34 +167,43 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        when (subRoute) {
-            SubRoute.MILESTONES -> MilestonesScreen(
-                viewModel = viewModel,
-                onBack = { subRoute = SubRoute.NONE },
-                onOpenSettings = { subRoute = SubRoute.SETTINGS }
-            )
-            SubRoute.SETTINGS -> ProtectionScreen(
-                viewModel = viewModel,
-                onBack = { subRoute = SubRoute.MILESTONES }
-            )
-            SubRoute.ALL_RULES -> RulesScreen(
-                viewModel = viewModel,
-                onBack = { subRoute = SubRoute.NONE }
-            )
-            SubRoute.NONE -> {
-                when (currentTab) {
-                    0 -> HomeScreen(
-                        viewModel = viewModel,
-                        onOpenMilestones = { subRoute = SubRoute.MILESTONES },
-                        onOpenSettings = { subRoute = SubRoute.SETTINGS },
-                        onOpenMyApps = { currentTab = 1 },
-                        onOpenTimer = { currentTab = 2 }
-                    )
-                    1 -> MyAppsScreen(
-                        viewModel = viewModel,
-                        onOpenAllRules = { subRoute = SubRoute.ALL_RULES }
-                    )
-                    else -> TimerScreen(viewModel = viewModel)
+        AnimatedContent(
+            targetState = subRoute to currentTab,
+            transitionSpec = {
+                (fadeIn(animationSpec = tween(220)) + scaleIn(initialScale = 0.985f, animationSpec = tween(220))) togetherWith
+                    fadeOut(animationSpec = tween(160))
+            },
+            label = "mainNavigationTransition"
+        ) { (activeSubRoute, activeTab) ->
+            when (activeSubRoute) {
+                SubRoute.MILESTONES -> MilestonesScreen(
+                    viewModel = viewModel,
+                    onBack = { subRoute = SubRoute.NONE },
+                    onOpenSettings = { subRoute = SubRoute.SETTINGS }
+                )
+                SubRoute.SETTINGS -> ProtectionScreen(
+                    viewModel = viewModel,
+                    onBack = { subRoute = SubRoute.MILESTONES }
+                )
+                SubRoute.ALL_RULES -> RulesScreen(
+                    viewModel = viewModel,
+                    onBack = { subRoute = SubRoute.NONE }
+                )
+                SubRoute.NONE -> {
+                    when (activeTab) {
+                        0 -> HomeScreen(
+                            viewModel = viewModel,
+                            onOpenMilestones = { subRoute = SubRoute.MILESTONES },
+                            onOpenSettings = { subRoute = SubRoute.SETTINGS },
+                            onOpenMyApps = { currentTab = 1 },
+                            onOpenTimer = { currentTab = 2 }
+                        )
+                        1 -> MyAppsScreen(
+                            viewModel = viewModel,
+                            onOpenAllRules = { subRoute = SubRoute.ALL_RULES }
+                        )
+                        else -> TimerScreen(viewModel = viewModel)
+                    }
                 }
             }
         }

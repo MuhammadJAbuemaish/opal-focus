@@ -118,6 +118,7 @@ class FocusRepository(
         }
     }
 
+    @Synchronized
     fun endActiveSessionEarly() {
         val current = _activeSession.value ?: return
         if (!current.isActive) return
@@ -145,6 +146,7 @@ class FocusRepository(
         return true
     }
 
+    @Synchronized
     fun checkAndExpireSessionIfNeeded() {
         val current = _activeSession.value ?: return
         if (current.isActive && System.currentTimeMillis() >= current.endTimeMillis) {
@@ -295,6 +297,7 @@ class FocusRepository(
         refreshStats()
     }
 
+    @Synchronized
     fun awardFocusMinutes(minutes: Int) {
         val key = todayKey()
         val current = db.getDailyStats(key)

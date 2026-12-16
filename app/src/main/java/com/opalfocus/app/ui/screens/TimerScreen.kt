@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1022,7 +1023,8 @@ private fun OpalRetroLcdClockBezel(
     ) {
         Canvas(
             modifier = Modifier
-                .width(310.dp)
+                .fillMaxWidth()
+                .widthIn(max = 310.dp)
                 .height(148.dp)
         ) {
             drawCircle(
@@ -1044,7 +1046,9 @@ private fun OpalRetroLcdClockBezel(
                 Brush.verticalGradient(listOf(Color(0xFF3B4044), Color(0xFF171A1C)))
             ),
             shadowElevation = 18.dp,
-            modifier = Modifier.width(280.dp)
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .widthIn(max = 286.dp)
         ) {
             Box(
                 modifier = Modifier
