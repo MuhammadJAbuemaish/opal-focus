@@ -201,9 +201,9 @@ private fun BlockedScreenContent(
             }
 
             Text(
-                text = "Opal",
+                text = "OpalFocus",
                 color = OpalColors.TextPrimary,
-                fontSize = 30.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(10.dp))
@@ -215,15 +215,15 @@ private fun BlockedScreenContent(
             Spacer(Modifier.height(14.dp))
 
             Text(
-                text = if (isSettingsGuard) "$appName Protected by Opal" else "$appName Was Blocked by Opal",
+                text = if (isSettingsGuard) "$appName Protected by OpalFocus" else "$appName Was Blocked by OpalFocus",
                 color = OpalColors.TextPrimary,
-                fontSize = 25.sp,
+                fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "To unblock this app, open Opal -> My apps.\nYou don't need more time, just fewer distractions.",
+                text = "Today you saved ${savedMinutesToday}m across $blockedAttemptsToday blocked opens.\nYou don't need more time, just fewer distractions.",
                 color = OpalColors.TextSecondary,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
@@ -270,16 +270,6 @@ private fun BlockedScreenContent(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
-            }
-            val actContext = androidx.compose.ui.platform.LocalContext.current
-            TextButton(onClick = {
-                val launch = actContext.packageManager.getLaunchIntentForPackage(actContext.packageName)
-                if (launch != null) {
-                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    actContext.startActivity(launch)
-                }
-            }) {
-                Text("Open Opal", color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
 
             if (difficulty == DifficultyLevel.DEEP_FOCUS || isSettingsGuard) {

@@ -122,9 +122,9 @@ class BlockOverlayManager(
             0xFFB8F2D0.toInt()
         }
         val brandView = TextView(context).apply {
-            text = "Opal"
+            text = "OpalFocus"
             setTextColor(Color.WHITE)
-            textSize = 30f
+            textSize = 28f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
@@ -154,17 +154,17 @@ class BlockOverlayManager(
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(16) })
 
-        // Headline: "[AppName] Was Blocked by Opal"
+        // Headline: "[AppName] Was Blocked by OpalFocus"
         val titleView = TextView(context).apply {
             text = if (isArabic) {
-                "تم حظر $appLabel بواسطة Opal"
+                "تم حظر $appLabel بواسطة OpalFocus"
             } else if (decision.isSettingsGuard) {
-                "$appLabel Protected by Opal"
+                "$appLabel Protected by OpalFocus"
             } else {
-                "$appLabel Was Blocked by Opal"
+                "$appLabel Was Blocked by OpalFocus"
             }
             setTextColor(Color.WHITE)
-            textSize = 25f
+            textSize = 24f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
@@ -175,9 +175,9 @@ class BlockOverlayManager(
 
         val subtitleView = TextView(context).apply {
             text = if (isArabic) {
-                "لفتح التطبيق، افتح Opal ← تطبيقاتي\n${decision.reasonSubtitle}"
+                "وفّرت $savedMinutesToday دقيقة اليوم • وفّر وقتك وقلّل المشتتات.\n${decision.reasonSubtitle}"
             } else {
-                "To unblock this app, open Opal -> My apps.\nYou don't need more time, just fewer distractions."
+                "Today you saved ${savedMinutesToday}m across $blockedAttemptsToday blocked opens.\nYou don't need more time, just fewer distractions."
             }
             setTextColor(0xFF9E9FA4.toInt())
             textSize = 14f
@@ -272,29 +272,6 @@ class BlockOverlayManager(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
-
-        val openOpalBtn = TextView(context).apply {
-            text = if (isArabic) "فتح تطبيق Opal" else "Open Opal"
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(dp(20), dp(12), dp(20), dp(6))
-            setOnClickListener {
-                dismiss()
-                runCatching {
-                    val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                    if (launch != null) {
-                        launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        context.startActivity(launch)
-                    }
-                }
-            }
-        }
-        container.addView(openOpalBtn, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(8) })
 
         if (decision.difficulty == DifficultyLevel.DEEP_FOCUS || decision.isSettingsGuard) {
             val lockNote = TextView(context).apply {
