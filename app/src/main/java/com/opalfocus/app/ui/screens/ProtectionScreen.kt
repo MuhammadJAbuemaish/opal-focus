@@ -81,9 +81,13 @@ fun ProtectionScreen(
 
     var showSetPinDialog by remember { mutableStateOf(false) }
     var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var showStrictLockInfoDialog by remember { mutableStateOf(false) }
 
-    fun guardMutation(action: () -> Unit) {
-        if (strictLockNow) return
+    fun guardMutation(allowDuringStrict: Boolean = false, action: () -> Unit) {
+        if (strictLockNow && !allowDuringStrict) {
+            showStrictLockInfoDialog = true
+            return
+        }
         if (!config.pinCode.isNullOrBlank()) {
             pendingPinAction = action
         } else {
@@ -256,27 +260,34 @@ fun ProtectionScreen(
                     title = s.toggleAlwaysOnGuard,
                     subtitle = s.toggleAlwaysOnGuardSub,
                     checked = config.antiUninstallAlwaysOn,
-                    enabled = !strictLockNow,
+                    enabled = true,
                     onCheckedChange = { next ->
-                        guardMutation { viewModel.updateProtectionConfig(config.copy(antiUninstallAlwaysOn = next)) }
+                        // Strengthening (OFF -> ON) is always allowed; turning OFF is locked during Hard Mode
+                        guardMutation(allowDuringStrict = next) {
+                            viewModel.updateProtectionConfig(config.copy(antiUninstallAlwaysOn = next))
+                        }
                     }
                 )
                 ToggleRow(
                     title = s.toggleSettingsGuard,
                     subtitle = s.toggleSettingsGuardSub,
                     checked = config.blockSettingsDuringActiveRules,
-                    enabled = !strictLockNow,
+                    enabled = true,
                     onCheckedChange = { next ->
-                        guardMutation { viewModel.updateProtectionConfig(config.copy(blockSettingsDuringActiveRules = next)) }
+                        guardMutation(allowDuringStrict = next) {
+                            viewModel.updateProtectionConfig(config.copy(blockSettingsDuringActiveRules = next))
+                        }
                     }
                 )
                 ToggleRow(
                     title = s.toggleClockGuard,
                     subtitle = s.toggleClockGuardSub,
                     checked = config.blockDateTimeTamper,
-                    enabled = !strictLockNow,
+                    enabled = true,
                     onCheckedChange = { next ->
-                        guardMutation { viewModel.updateProtectionConfig(config.copy(blockDateTimeTamper = next)) }
+                        guardMutation(allowDuringStrict = next) {
+                            viewModel.updateProtectionConfig(config.copy(blockDateTimeTamper = next))
+                        }
                     }
                 )
                 ToggleRow(
@@ -292,8 +303,11 @@ fun ProtectionScreen(
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OpalOutlinedCapsuleButton(
-                        onClick = { guardMutation { showSetPinDialog = true } },
-                        enabled = !strictLockNow,
+                        onClick = {
+                            val settingFirstPin = config.pinCode.isNullOrBlank()
+                            guardMutation(allowDuringStrict = settingFirstPin) { showSetPinDialog = true }
+                        },
+                        enabled = true,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(if (config.pinCode.isNullOrBlank()) s.setPinBtn else s.changePinBtn, fontSize = 13.sp)
@@ -301,9 +315,11 @@ fun ProtectionScreen(
                     if (!config.pinCode.isNullOrBlank()) {
                         OpalOutlinedCapsuleButton(
                             onClick = {
-                                guardMutation { viewModel.updateProtectionConfig(config.copy(pinCode = null)) }
+                                guardMutation(allowDuringStrict = false) {
+                                    viewModel.updateProtectionConfig(config.copy(pinCode = null))
+                                }
                             },
-                            enabled = !strictLockNow,
+                            enabled = true,
                             borderColor = OpalColors.Crimson.copy(alpha = 0.5f),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -326,10 +342,10 @@ fun ProtectionScreen(
                 }
             }
 
-            // About & Creator Attribution Card
+            // About & Creator Attribution Card (sole location for attribution per user request)
             OpalCard {
                 Text(
-                    text = if (s.isArabic) "عن تطبيق OpalFocus" else "About OpalFocus",
+                    text = if (s.isArabic) "حول تطبيق Opal Focus" else "About Opal Focus",
                     color = OpalColors.TextPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
@@ -337,9 +353,9 @@ fun ProtectionScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = if (s.isArabic) {
-                        "اتعمل عشان يعينك على اغتنام وقتك وتقليل المشتتات."
+                        "صُمّم هذا التطبيق لمساعدتك على اغتنام وقتك وتقليل المشتتات الرقمية."
                     } else {
-                        "Built to help you make the most of your time and reduce distractions."
+                        "Built to help you make the most of your time and reduce digital distractions."
                     },
                     color = OpalColors.TextSecondary,
                     fontSize = 13.sp
@@ -425,6 +441,39 @@ fun ProtectionScreen(
             onVerified = {
                 pendingPinAction = null
                 action()
+            }
+        )
+    }
+
+    if (showStrictLockInfoDialog) {
+        AlertDialog(
+            onDismissRequest = { showStrictLockInfoDialog = false },
+            containerColor = OpalColors.Surface,
+            title = {
+                Text(
+                    text = if (s.isArabic) "الحماية مقفلة مؤقتاً" else "Shields locked",
+                    color = OpalColors.TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (s.isArabic) {
+                        "لا يمكن إضعاف الحماية أو إزالة رمز PIN أثناء تفعيل جلسة أو جدول بالوضع الصارم (Hard Mode). يمكنك تفعيل حماية إضافية، أو الانتظار حتى انتهاء القفل."
+                    } else {
+                        "You can enable stronger shields anytime, but disabling shields or removing your PIN is locked while a Hard Mode session or schedule is active."
+                    },
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = { showStrictLockInfoDialog = false },
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Text(if (s.isArabic) "حسناً" else "OK", fontWeight = FontWeight.Bold)
+                }
             }
         )
     }

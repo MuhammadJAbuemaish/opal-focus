@@ -136,13 +136,13 @@ fun MilestonesScreen(
                 }
             }
 
-            // Opal Profile Identity & Summary Stats
+            // Opal Focus Summary Stats (neutral for all users; attribution lives solely in About)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = if (s.isArabic) "محمد جلال" else "Muhammad Jalal",
+                    text = if (s.isArabic) "ملف التركيز" else "Focus Profile",
                     color = OpalColors.TextPrimary,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold
@@ -150,9 +150,9 @@ fun MilestonesScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = if (s.isArabic) {
-                        "طُوّر بـ Antigravity • لاغتنام وقتك وتقليل المشتتات"
+                        "إحصائيات تركيزك وإنجازاتك اليومية"
                     } else {
-                        "Built with Antigravity • Reclaim your time"
+                        "Your daily focus progress & milestones"
                     },
                     color = OpalColors.MintSage.copy(alpha = 0.85f),
                     fontSize = 12.sp,

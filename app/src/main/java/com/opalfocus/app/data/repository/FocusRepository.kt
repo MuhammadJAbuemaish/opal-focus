@@ -211,6 +211,18 @@ class FocusRepository(
             .putString(KEY_NEVER_ALLOWED_PKGS, config.neverAllowedPackages.joinToString(","))
             .putString(KEY_BLOCKED_DOMAINS, config.blockedDomains.joinToString(","))
             .apply()
+
+        val active = _activeSession.value
+        val now = System.currentTimeMillis()
+        if (active != null && active.isActive && now < active.endTimeMillis) {
+            runCatching {
+                if (config.showTimerNotification) {
+                    FocusTimerService.start(context, active)
+                } else {
+                    FocusTimerService.stop(context)
+                }
+            }
+        }
     }
 
     fun setLanguage(language: AppLanguage) {
