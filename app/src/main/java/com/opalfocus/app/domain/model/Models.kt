@@ -142,6 +142,7 @@ sealed interface BlockDecision {
         val difficulty: DifficultyLevel,
         val unlockAtMillis: Long,
         val targetPackage: String,
-        val isSettingsGuard: Boolean = false
+        val isSettingsGuard: Boolean = false,
+        val customTargetLabel: String? = null
     ) : BlockDecision
 }

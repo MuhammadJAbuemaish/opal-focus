@@ -358,39 +358,64 @@ fun AppCategoryBox(
             ),
             modifier = Modifier.size(126.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Brush.verticalGradient(OpalColors.CardSurfaceGradient))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+            if (shown.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(OpalColors.CardSurfaceGradient))
+                        .padding(14.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    CategorySlotIcon(shown.getOrNull(0))
-                    CategorySlotIcon(shown.getOrNull(1))
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CategorySlotIcon(shown.getOrNull(2))
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF232624)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (extra > 0) "+$extra" else "+",
+                            text = "+",
                             color = OpalColors.TextPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 20.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(OpalColors.CardSurfaceGradient))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        CategorySlotIcon(shown.getOrNull(0))
+                        if (shown.size >= 2) {
+                            CategorySlotIcon(shown[1])
+                        } else {
+                            CategoryPlusPill(extra = 0)
+                        }
+                    }
+                    if (shown.size >= 2) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (shown.size >= 3) {
+                                CategorySlotIcon(shown[2])
+                                CategoryPlusPill(extra = extra)
+                            } else {
+                                CategoryPlusPill(extra = 0)
+                                Spacer(Modifier.size(40.dp))
+                            }
+                        }
+                    } else {
+                        Spacer(Modifier.size(40.dp))
                     }
                 }
             }
@@ -402,6 +427,24 @@ fun AppCategoryBox(
 }
 
 @Composable
+private fun CategoryPlusPill(extra: Int) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF232624)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (extra > 0) "+$extra" else "+",
+            color = OpalColors.TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
 private fun CategorySlotIcon(pkg: String?) {
     if (pkg != null) {
         InstalledAppIcon(
@@ -409,13 +452,6 @@ private fun CategorySlotIcon(pkg: String?) {
             fallbackLabel = pkg.substringAfterLast('.'),
             size = 40.dp,
             cornerRadius = 11.dp
-        )
-    } else {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(Color(0xFF1D201E))
         )
     }
 }
@@ -576,9 +612,9 @@ fun DifficultySelector(
             fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.height(8.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             DifficultyLevel.entries.forEach { level ->
                 val isSelected = selected == level
@@ -587,19 +623,42 @@ fun DifficultySelector(
                     DifficultyLevel.TIMEOUT -> s.diffTimeout to OpalColors.Amber
                     DifficultyLevel.DEEP_FOCUS -> s.diffDeepFocus to OpalColors.Crimson
                 }
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { onSelect(level) },
-                    label = { Text(label, fontSize = 12.sp) },
-                    leadingIcon = if (level == DifficultyLevel.DEEP_FOCUS) {
-                        { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                    } else null,
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = accent.copy(alpha = 0.20f),
-                        selectedLabelColor = accent,
-                        selectedLeadingIconColor = accent
-                    )
-                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) accent.copy(alpha = 0.18f) else Color(0xFF181B1A),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) accent.copy(alpha = 0.65f) else OpalColors.CardBorder
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelect(level) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (level == DifficultyLevel.DEEP_FOCUS) {
+                            Icon(
+                                Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = if (isSelected) accent else OpalColors.TextSecondary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = label,
+                            color = if (isSelected) accent else OpalColors.TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
         val hint = when (selected) {
@@ -1121,18 +1180,17 @@ fun OpalHoldToConfirmButton(
     var isHolding by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
 
-    val tremorTransition = rememberInfiniteTransition(label = "holdTremor")
-    val tremorOsc by tremorTransition.animateFloat(
-        initialValue = -1f,
+    val shimmerShift by rememberInfiniteTransition(label = "holdShimmer").animateFloat(
+        initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(42, easing = LinearEasing), RepeatMode.Reverse),
-        label = "holdTremorX"
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        label = "holdGradientShift"
     )
 
     val scale by animateFloatAsState(
         targetValue = when {
             showDone -> 1.015f
-            isHolding -> 0.975f
+            isHolding -> 0.985f
             else -> 1f
         },
         animationSpec = tween(120),
@@ -1141,7 +1199,7 @@ fun OpalHoldToConfirmButton(
     val borderCol by animateColorAsState(
         targetValue = when {
             showDone -> Color.White
-            isHolding -> Color.White.copy(alpha = 0.85f)
+            isHolding -> Color(0xFF67E8F9).copy(alpha = 0.95f)
             else -> accentColor.copy(alpha = 0.65f)
         },
         animationSpec = tween(150),
@@ -1170,18 +1228,15 @@ fun OpalHoldToConfirmButton(
             .fillMaxWidth()
             .height(54.dp)
             .graphicsLayer {
+                // Button stays rock-solid in place (0 translationX); feedback comes via haptic vibration + luminous sweep
                 scaleX = scale
                 scaleY = scale
-                if (isHolding) {
-                    val amp = 1.6f + progress.value * 3.2f
-                    translationX = tremorOsc * amp
-                }
             }
             .clip(CircleShape)
             .background(idleGradient)
             .border(
                 width = if (isHolding || showDone) 2.dp else 1.5.dp,
-                brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), borderCol)),
+                brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), borderCol)),
                 shape = CircleShape
             )
             .alpha(if (enabled) 1f else 0.45f)
@@ -1225,19 +1280,17 @@ fun OpalHoldToConfirmButton(
         contentAlignment = Alignment.Center
     ) {
         if (progress.value > 0f) {
+            val fillColors = if (shimmerShift > 0.5f) {
+                listOf(Color(0xFFCFFAFE), Color(0xFFE0E7FF), Color.White)
+            } else {
+                listOf(Color(0xFFE0F2FE), Color.White, Color(0xFFDCFCE7))
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxWidth(progress.value.coerceIn(0f, 1f))
                     .fillMaxHeight()
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                Color(0xFFE8FAEF),
-                                Color.White
-                            )
-                        )
-                    )
+                    .background(Brush.horizontalGradient(fillColors))
             )
         }
         Row(

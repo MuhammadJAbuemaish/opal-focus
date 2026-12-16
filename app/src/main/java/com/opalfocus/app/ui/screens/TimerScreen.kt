@@ -1,5 +1,6 @@
 package com.opalfocus.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
@@ -89,6 +90,7 @@ import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalDurationWheelDialog
 import com.opalfocus.app.ui.components.OpalHoldToConfirmButton
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
+import com.opalfocus.app.ui.components.OpalSafeBottomSheet
 import com.opalfocus.app.ui.components.PillBadge
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
@@ -120,7 +122,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
     val installedApps by viewModel.installedApps.collectAsState()
 
     val defaultDistractingPackages = remember(appGroups, installedApps) {
-        val grouped = appGroups.flatMap { it.packages }.toSet()
+        val grouped = appGroups.filter { it.id != "group_always_allowed" }.flatMap { it.packages }.toSet()
         if (grouped.isNotEmpty()) {
             grouped
         } else {
@@ -137,12 +139,22 @@ fun TimerScreen(viewModel: OpalViewModel) {
                 .toSet()
         }
     }
+    val defaultAlwaysAllowedPackages = remember(appGroups, installedApps) {
+        val allowed = appGroups.firstOrNull { it.id == "group_always_allowed" }?.packages.orEmpty()
+        if (allowed.isNotEmpty()) allowed
+        else installedApps.asSequence().map { it.packageName }.filter {
+            it == "com.whatsapp" || it.contains("dialer") || it.contains("messaging")
+        }.toSet()
+    }
 
     var durationMinutes by remember { mutableIntStateOf(30) }
     var blockMode by remember { mutableStateOf(BlockMode.BLOCK_LIST) }
     var difficulty by remember { mutableStateOf(DifficultyLevel.NORMAL) }
     var selectedPackages by remember(defaultDistractingPackages) {
         mutableStateOf(defaultDistractingPackages)
+    }
+    var allowedOnlyPackages by remember(defaultAlwaysAllowedPackages) {
+        mutableStateOf(defaultAlwaysAllowedPackages)
     }
     var showBlockConfigDialog by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
@@ -268,6 +280,11 @@ fun TimerScreen(viewModel: OpalViewModel) {
             label = "timerRunningState"
         ) { runningNow ->
             if (runningNow && currentSession != null) {
+                BackHandler(
+                    enabled = !showLeaveEarlySheet && !showBreathingBreakDialog && pendingPinAction == null
+                ) {
+                    showLeaveEarlySheet = true
+                }
                 // Full-Screen Dimmed Opal Focus Canvas (matches Opal running session screen)
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (activePresetArtRes != null) {
@@ -498,7 +515,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                                     name = if (s.isArabic) "جلسة تركيز" else "Focus Timer",
                                     durationMinutes = durationMinutes,
                                     blockMode = blockMode,
-                                    packages = selectedPackages.ifEmpty { defaultDistractingPackages },
+                                    packages = if (blockMode == BlockMode.ALLOW_ONLY) allowedOnlyPackages else selectedPackages.ifEmpty { defaultDistractingPackages },
                                     difficulty = difficulty
                                 )
                             }
@@ -510,7 +527,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                                     name = if (s.isArabic) "جلسة تركيز" else "Focus Timer",
                                     durationMinutes = durationMinutes,
                                     blockMode = blockMode,
-                                    packages = selectedPackages.ifEmpty { defaultDistractingPackages },
+                                    packages = if (blockMode == BlockMode.ALLOW_ONLY) allowedOnlyPackages else selectedPackages.ifEmpty { defaultDistractingPackages },
                                     difficulty = difficulty
                                 )
                             },
@@ -622,13 +639,23 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             label = { Text(s.allowOnlyMode, fontSize = 12.sp) }
                         )
                     }
+                    Text(
+                        text = if (blockMode == BlockMode.ALLOW_ONLY) {
+                            if (s.isArabic) "يحظر جميع التطبيقات ويسمح فقط بما تحدده بالأسفل." else "Blocks every app on your phone except the essentials you allow below."
+                        } else {
+                            if (s.isArabic) "يحظر التطبيقات التي تحددها بالأسفل ويترك الباقي متاحاً." else "Blocks only your selected distracting apps and leaves others open."
+                        },
+                        color = OpalColors.TextMuted,
+                        fontSize = 11.sp
+                    )
                     OpalOutlinedCapsuleButton(
                         onClick = { showAppPicker = true },
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        val activeList = if (blockMode == BlockMode.ALLOW_ONLY) allowedOnlyPackages else selectedPackages
                         Text(
-                            if (blockMode == BlockMode.BLOCK_LIST) s.selectAppsToBlock(selectedPackages.size)
-                            else s.selectAppsToAllow(selectedPackages.size)
+                            if (blockMode == BlockMode.BLOCK_LIST) s.selectAppsToBlock(activeList.size)
+                            else s.selectAppsToAllow(activeList.size)
                         )
                     }
                     DifficultySelector(selected = difficulty, onSelect = { difficulty = it })
@@ -647,13 +674,17 @@ fun TimerScreen(viewModel: OpalViewModel) {
 
     if (showAppPicker) {
         AppPickerDialog(
-            title = s.blockAppsBtn,
+            title = if (blockMode == BlockMode.ALLOW_ONLY) s.allowOnlyMode else s.blockAppsBtn,
             installedApps = installedApps,
             appGroups = appGroups,
-            initialSelected = selectedPackages,
+            initialSelected = if (blockMode == BlockMode.ALLOW_ONLY) allowedOnlyPackages else selectedPackages,
             onDismiss = { showAppPicker = false },
             onConfirm = {
-                selectedPackages = it
+                if (blockMode == BlockMode.ALLOW_ONLY) {
+                    allowedOnlyPackages = it
+                } else {
+                    selectedPackages = it
+                }
                 showAppPicker = false
             }
         )
@@ -677,10 +708,8 @@ fun TimerScreen(viewModel: OpalViewModel) {
 
     val activePreset = selectedPresetForSheet
     if (activePreset != null) {
-        ModalBottomSheet(
-            onDismissRequest = { selectedPresetForSheet = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color(0xFF121413)
+        OpalSafeBottomSheet(
+            onBackPressed = { selectedPresetForSheet = null }
         ) {
             Column(
                 modifier = Modifier
@@ -751,7 +780,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                     )
                 }
 
-                val targetPkgs = selectedPackages.ifEmpty { defaultDistractingPackages }
+                val targetPkgs = if (blockMode == BlockMode.ALLOW_ONLY) allowedOnlyPackages else selectedPackages.ifEmpty { defaultDistractingPackages }
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = OpalColors.SurfaceElevated,
@@ -843,7 +872,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             name = activePreset.title,
                             durationMinutes = activePreset.durationMinutes,
                             blockMode = blockMode,
-                            packages = selectedPackages.ifEmpty { defaultDistractingPackages },
+                            packages = if (blockMode == BlockMode.ALLOW_ONLY) allowedOnlyPackages else selectedPackages.ifEmpty { defaultDistractingPackages },
                             difficulty = difficulty
                         )
                     }
@@ -854,16 +883,14 @@ fun TimerScreen(viewModel: OpalViewModel) {
     }
 
     if (showLeaveEarlySheet && currentSession != null) {
-        ModalBottomSheet(
-            onDismissRequest = { showLeaveEarlySheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Color(0xFF141012)
+        OpalSafeBottomSheet(
+            onBackPressed = { showLeaveEarlySheet = false }
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        Brush.verticalGradient(listOf(Color(0xFF2B1319), Color(0xFF131112)))
+                        Brush.verticalGradient(listOf(Color(0xFF191D26), Color(0xFF111317)))
                     )
                     .padding(horizontal = 22.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -873,7 +900,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                     modifier = Modifier
                         .size(56.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF28191E)),
+                        .background(Color(0xFF202530)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -926,7 +953,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                         holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
                         doneText = if (s.isArabic) "تم" else "Done",
                         accentColor = OpalColors.Crimson,
-                        baseColor = Color(0xFF7B2B3D),
+                        baseColor = Color(0xFF232936),
                         textColor = Color.White,
                         holdDurationMs = 1500,
                         onConfirmed = {
@@ -1015,7 +1042,7 @@ private fun OpalRetroLcdClockBezel(
                 Brush.verticalGradient(listOf(Color(0xFF3B4044), Color(0xFF171A1C)))
             ),
             shadowElevation = 18.dp,
-            modifier = Modifier.width(260.dp)
+            modifier = Modifier.width(280.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -1031,7 +1058,7 @@ private fun OpalRetroLcdClockBezel(
                         brush = Brush.verticalGradient(listOf(Color(0x44FFFFFF), Color(0x22000000))),
                         shape = RoundedCornerShape(22.dp)
                     )
-                    .padding(vertical = 22.dp, horizontal = 24.dp),
+                    .padding(vertical = 22.dp, horizontal = 18.dp),
                 contentAlignment = Alignment.Center
             ) {
                 val totalSec = (remainingMillis / 1000L).coerceAtLeast(0L)
@@ -1046,10 +1073,16 @@ private fun OpalRetroLcdClockBezel(
                 Text(
                     text = clockText,
                     color = Color(0xFF0D1316),
-                    fontSize = if (hrs > 0) 36.sp else 46.sp,
+                    fontSize = when {
+                        hrs >= 100 -> 28.sp
+                        hrs > 0 -> 35.sp
+                        else -> 46.sp
+                    },
                     fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Monospace,
-                    letterSpacing = 2.sp
+                    letterSpacing = if (hrs >= 100) 1.sp else 2.sp,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }

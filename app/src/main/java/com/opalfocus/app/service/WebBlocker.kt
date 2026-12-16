@@ -30,7 +30,16 @@ object WebBlocker {
         "com.vivaldi.browser",
         "com.UCMobile.intl",
         "com.uc.browser.en",
-        "com.google.android.googlequicksearchbox"
+        "com.google.android.googlequicksearchbox",
+        "com.miui.browser",
+        "com.heytap.browser",
+        "com.oplus.browser",
+        "com.yandex.browser",
+        "com.opera.touch",
+        "com.ecosia.android",
+        "org.mozilla.focus",
+        "mark.via.gp",
+        "org.chromium.webview_shell"
     )
 
     private val DIRECT_URL_NODE_IDS = listOf(
@@ -48,7 +57,10 @@ object WebBlocker {
         "org.mozilla.fenix:id/mozac_browser_toolbar_url_view",
         "com.google.android.googlequicksearchbox:id/search_plate",
         "com.google.android.googlequicksearchbox:id/googleapp_search_box",
-        "com.google.android.googlequicksearchbox:id/omnibox_text"
+        "com.google.android.googlequicksearchbox:id/omnibox_text",
+        "com.android.chrome:id/location_bar_status",
+        "com.opera.browser:id/url_field",
+        "com.duckduckgo.mobile.android:id/omnibarTextInput"
     )
 
     private val URL_VIEW_IDS = listOf(
@@ -141,12 +153,13 @@ object WebBlocker {
                 for (n in found) {
                     val txt = n.text?.toString()?.trim()
                     if (!txt.isNullOrBlank()) signals.add(txt)
+                    val desc = n.contentDescription?.toString()?.trim()
+                    if (!desc.isNullOrBlank() && ("." in desc || "http" in desc.lowercase())) {
+                        signals.add(desc)
+                    }
                 }
             }
         }
-
-        scanDirectIds(rootNode)
-        if (signals.isEmpty()) scanDirectIds(eventSource)
 
         fun scanTreeBfs(start: AccessibilityNodeInfo?, maxNodes: Int) {
             if (start == null) return
@@ -162,12 +175,15 @@ object WebBlocker {
                 val desc = node.contentDescription?.toString()?.trim().orEmpty()
 
                 val isUrlNode = URL_VIEW_IDS.any { it in viewId } ||
+                    "url" in viewId ||
+                    "omnibox" in viewId ||
+                    "address" in viewId ||
                     "edittext" in cls ||
                     "webview" in cls
                 if (isUrlNode || "." in txt || "http" in txt.lowercase()) {
                     if (txt.isNotBlank()) signals.add(txt)
                 }
-                if ("webview" in cls && desc.isNotBlank()) {
+                if (("webview" in cls || isUrlNode || "." in desc || "http" in desc.lowercase()) && desc.isNotBlank()) {
                     signals.add(desc)
                 }
                 for (i in 0 until node.childCount) {
@@ -176,16 +192,19 @@ object WebBlocker {
             }
         }
 
-        if (signals.isEmpty()) {
-            scanTreeBfs(eventSource, 45)
-            scanTreeBfs(rootNode, 240)
-            if (signals.isEmpty() && windows.isNotEmpty()) {
-                for (win in windows.take(5)) {
-                    val pkg = win.root?.packageName?.toString().orEmpty()
-                    if (pkg in BROWSER_PACKAGES) {
-                        scanDirectIds(win.root)
-                        if (signals.isEmpty()) scanTreeBfs(win.root, 120)
-                    }
+        // Always gather direct omnibox IDs AND BFS across active root, event source, and interactive windows
+        // so non-matching search hints never mask real URLs/WebViews elsewhere in the window tree.
+        scanDirectIds(rootNode)
+        scanDirectIds(eventSource)
+        scanTreeBfs(eventSource, 70)
+        scanTreeBfs(rootNode, 240)
+        if (windows.isNotEmpty()) {
+            for (win in windows.take(5)) {
+                val winRoot = win.root ?: continue
+                val pkg = winRoot.packageName?.toString().orEmpty()
+                if (pkg in BROWSER_PACKAGES) {
+                    scanDirectIds(winRoot)
+                    scanTreeBfs(winRoot, 140)
                 }
             }
         }
@@ -243,6 +262,8 @@ object WebBlocker {
             .substringBefore("/")
             .substringBefore("?")
             .substringBefore("#")
+            .substringBefore(":")
+            .trimStart('.')
             .trim()
         if (clean.length < 3 || clean.length > 253 || clean.any { it.isWhitespace() }) return null
         return clean

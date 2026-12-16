@@ -197,13 +197,18 @@ object RuleEvaluator {
                     timeExceeded -> "Daily limit reached ($usedMinutes / ${limit.dailyTimeLimitMinutes} min)."
                     else -> "Daily open limit reached ($opensToday / ${limit.dailyOpenLimit} opens)."
                 }
+                val lockUntil = if (timeExceeded && limit.perOpenLimitMinutes > 0 && limit.dailyOpenLimit == 0) {
+                    nowMillis + limit.perOpenLimitMinutes * 60_000L
+                } else {
+                    nextMidnightMillis(nowMillis)
+                }
                 candidates.add(
                     BlockDecision.Blocked(
                         reasonTitle = "Daily Limit Reached",
                         reasonSubtitle = subtitle,
                         ruleName = limit.name,
                         difficulty = limit.difficulty,
-                        unlockAtMillis = nextMidnightMillis(nowMillis),
+                        unlockAtMillis = lockUntil,
                         targetPackage = packageName
                     )
                 )

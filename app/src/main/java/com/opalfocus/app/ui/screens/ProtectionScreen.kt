@@ -168,7 +168,7 @@ fun ProtectionScreen(
                             .fillMaxWidth()
                             .background(
                                 androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    listOf(Color(0xFF261018), Color(0xFF130B0F))
+                                    listOf(Color(0xFF161D2B), Color(0xFF10131A))
                                 )
                             )
                             .padding(horizontal = 16.dp, vertical = 14.dp),

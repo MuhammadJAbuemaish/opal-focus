@@ -31,8 +31,9 @@ object OpalColors {
     val CyanEmerald = Color(0xFF9EE8BF)
     val ElectricBlue = Color(0xFF70B8FF)
     val Amethyst = Color(0xFFA78BFA)
-    val Crimson = Color(0xFFFF5C7A)
-    val Amber = Color(0xFFFFC857)
+    // Harmonious cool Aurora Indigo replacing harsh red across Strict/Hard Mode & Guards
+    val Crimson = Color(0xFF9FB8FF)
+    val Amber = Color(0xFFE2C887)
 
     val TextPrimary = Color(0xFFFFFFFF)
     val TextSecondary = Color(0xFF9E9FA4)
@@ -61,6 +62,11 @@ private val OpalDarkScheme = darkColorScheme(
     onSurface = OpalColors.TextPrimary,
     surfaceVariant = OpalColors.SurfaceElevated,
     onSurfaceVariant = OpalColors.TextSecondary,
+    surfaceContainerLowest = Color(0xFF0A0C0E),
+    surfaceContainerLow = Color(0xFF111418),
+    surfaceContainer = Color(0xFF15191E),
+    surfaceContainerHigh = Color(0xFF1A1F26),
+    surfaceContainerHighest = Color(0xFF21262E),
     error = OpalColors.Crimson,
     outline = OpalColors.CardBorder
 )

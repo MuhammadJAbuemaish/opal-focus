@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,12 +21,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Hexagon
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,7 +40,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -114,9 +120,14 @@ private fun OpalRoot(
 private fun OpalMainScaffold(viewModel: OpalViewModel) {
     val s = LocalStrings.current
     val context = LocalContext.current
+    val activeSession by viewModel.activeSession.collectAsState()
     var currentTab by remember { mutableIntStateOf(0) }
     var subRoute by remember { mutableStateOf(SubRoute.NONE) }
     var lastBackPressMillis by remember { mutableStateOf(0L) }
+
+    val timerSessionFullscreen = subRoute == SubRoute.NONE &&
+        currentTab == 2 &&
+        activeSession?.let { it.isActive && it.endTimeMillis > System.currentTimeMillis() } == true
 
     BackHandler {
         when {
@@ -140,7 +151,7 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
     }
 
     val tabs = listOf(
-        NavTab(s.navHome, Icons.Default.Hexagon),
+        NavTab(s.navHome, Icons.Default.GridView),
         NavTab(s.navMyApps, Icons.Default.GridView),
         NavTab(s.navTimer, Icons.Default.Timer)
     )
@@ -182,54 +193,92 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
             }
         }
 
-        // Exact Opal 3-Tab Bottom Navigation Bar ("Home" | "My apps" | "Timer")
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Color(0xF0050506))
-                .navigationBarsPadding()
-        ) {
-            HorizontalDivider(color = Color(0xFF1A1C1B), thickness = 1.dp)
-            Row(
+        // Exact Opal 3-Tab Bottom Navigation Bar ("Home" | "My apps" | "Timer") — hidden cleanly when active Timer is full-screen
+        if (!timerSessionFullscreen) {
+            Column(
                 modifier = Modifier
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0x00050506),
+                                Color(0xEB07090B),
+                                Color(0xFF050506)
+                            )
+                        )
+                    )
+                    .navigationBarsPadding()
             ) {
-                tabs.forEachIndexed { index, tab ->
-                    val selected = subRoute == SubRoute.NONE && currentTab == index
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                subRoute = SubRoute.NONE
-                                currentTab = index
-                            }
-                            .padding(horizontal = 12.dp, vertical = 2.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (selected) OpalColors.MintPillBg else Color.Transparent
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        val selected = subRoute == SubRoute.NONE && currentTab == index
+                        val tint = if (selected) OpalColors.MintSage else OpalColors.TextMuted
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    subRoute = SubRoute.NONE
+                                    currentTab = index
+                                }
+                                .padding(horizontal = 12.dp, vertical = 2.dp)
                         ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tab.label,
-                                tint = if (selected) OpalColors.MintSage else OpalColors.TextMuted,
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) Color(0xFF1F2723) else Color.Transparent,
                                 modifier = Modifier
-                                    .padding(horizontal = 18.dp, vertical = 6.dp)
-                                    .size(21.dp)
+                                    .width(62.dp)
+                                    .height(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (index == 0) {
+                                        // Opal-style organic pentagon ring outline
+                                        Canvas(modifier = Modifier.size(20.dp)) {
+                                            val w = size.width
+                                            val h = size.height
+                                            val ringPath = Path().apply {
+                                                moveTo(w * 0.50f, h * 0.08f)
+                                                cubicTo(w * 0.85f, h * 0.12f, w * 0.94f, h * 0.36f, w * 0.88f, h * 0.62f)
+                                                cubicTo(w * 0.82f, h * 0.86f, w * 0.64f, h * 0.94f, w * 0.42f, h * 0.92f)
+                                                cubicTo(w * 0.16f, h * 0.90f, w * 0.08f, h * 0.66f, w * 0.10f, h * 0.42f)
+                                                cubicTo(w * 0.12f, h * 0.18f, w * 0.28f, h * 0.06f, w * 0.50f, h * 0.08f)
+                                                close()
+                                            }
+                                            drawPath(
+                                                path = ringPath,
+                                                color = tint,
+                                                style = Stroke(
+                                                    width = if (selected) 2.5.dp.toPx() else 2.1.dp.toPx(),
+                                                    cap = StrokeCap.Round,
+                                                    join = StrokeJoin.Round
+                                                )
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            imageVector = tab.icon,
+                                            contentDescription = tab.label,
+                                            tint = tint,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = tab.label,
+                                color = tint,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
                         }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = tab.label,
-                            color = if (selected) OpalColors.MintSage else OpalColors.TextMuted,
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                        )
                     }
                 }
             }

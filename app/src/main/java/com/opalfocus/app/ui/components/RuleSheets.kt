@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -99,17 +102,12 @@ fun OpalRuleDetailSheet(
 
     val (statusPill, pillProgress) = RuleEvaluator.computeSchedulePillProgress(now, rule)
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = Color(0xFF121413),
-        dragHandle = null
+    OpalSafeBottomSheet(
+        onBackPressed = onDismiss
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(OpalColors.SheetGlowGradient))
                 .padding(horizontal = 22.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -351,10 +349,10 @@ fun OpalEditRuleSheet(
 
     var editingTitle by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
-    var pickingStartTime by remember { mutableStateOf<Boolean?>(null) }
-    var showDiscardDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showResumeConfirm by remember { mutableStateOf(false) }
+    var showPauseDurationSheet by remember { mutableStateOf(false) }
+    var pickingStartTime by remember { mutableStateOf<Boolean?>(null) }
 
     val hasChanges = name != initialRule.name ||
         startMinOfDay != initialRule.startMinuteOfDay ||
@@ -655,29 +653,15 @@ fun OpalEditRuleSheet(
 
             if (!isNewRule && onPauseOrDelete != null) {
                 if (isEnabled) {
-                    OpalHoldToConfirmButton(
-                        idleText = if (s.isArabic) "اضغط مطولاً لإيقاف القاعدة" else "Hold to pause rule",
-                        holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
-                        accentColor = OpalColors.Crimson,
-                        baseColor = Color(0xFF1F1416),
-                        textColor = OpalColors.Crimson,
-                        holdDurationMs = 1100,
-                        onConfirmed = {
-                            isEnabled = false
-                            onSave(
-                                initialRule.copy(
-                                    name = name.ifBlank { "Custom Rule" },
-                                    blockMode = blockMode,
-                                    targetPackages = packages,
-                                    difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
-                                    startMinuteOfDay = startMinOfDay,
-                                    endMinuteOfDay = endMinOfDay,
-                                    daysOfWeek = days,
-                                    isEnabled = false
-                                )
-                            )
-                        }
-                    )
+                    OpalOutlinedCapsuleButton(
+                        onClick = { showPauseDurationSheet = true },
+                        borderColor = Color(0x38FFFFFF),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Pause, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (s.isArabic) "إيقاف القاعدة مؤقتاً" else "Pause rule", color = OpalColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
                     TextButton(
                         onClick = { showDeleteConfirm = true },
                         modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -700,13 +684,65 @@ fun OpalEditRuleSheet(
                         TextButton(onClick = { showDeleteConfirm = true }) {
                             Icon(Icons.Default.Delete, contentDescription = null, tint = OpalColors.TextMuted, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(if (s.isArabic) "حذف" else "Delete", color = OpalColors.TextMuted, fontSize = 14.sp)
+                            Text(if (s.isArabic) "حذف القاعدة" else "Delete rule", color = OpalColors.TextMuted, fontSize = 14.sp)
                         }
                     }
                 }
             }
             Spacer(Modifier.height(10.dp))
         }
+    }
+
+    if (showPauseDurationSheet && onPauseOrDelete != null) {
+        OpalSetPauseDurationSheet(
+            isArabic = s.isArabic,
+            onDismiss = { showPauseDurationSheet = false },
+            onPauseSelected = { daysMode ->
+                showPauseDurationSheet = false
+                val now = System.currentTimeMillis()
+                val updated = when (daysMode) {
+                    -1 -> initialRule.copy(
+                        name = name.ifBlank { "Custom Rule" },
+                        blockMode = blockMode,
+                        targetPackages = packages,
+                        difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
+                        startMinuteOfDay = startMinOfDay,
+                        endMinuteOfDay = endMinOfDay,
+                        daysOfWeek = days,
+                        isEnabled = false,
+                        snoozedUntilMillis = 0L
+                    )
+                    0 -> initialRule.copy(
+                        name = name.ifBlank { "Custom Rule" },
+                        blockMode = blockMode,
+                        targetPackages = packages,
+                        difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
+                        startMinuteOfDay = startMinOfDay,
+                        endMinuteOfDay = endMinOfDay,
+                        daysOfWeek = days,
+                        isEnabled = true,
+                        snoozedUntilMillis = com.opalfocus.app.domain.engine.RuleEvaluator.nextMidnightMillis(now)
+                    )
+                    else -> initialRule.copy(
+                        name = name.ifBlank { "Custom Rule" },
+                        blockMode = blockMode,
+                        targetPackages = packages,
+                        difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
+                        startMinuteOfDay = startMinOfDay,
+                        endMinuteOfDay = endMinOfDay,
+                        daysOfWeek = days,
+                        isEnabled = true,
+                        snoozedUntilMillis = now + daysMode.toLong() * 86_400_000L
+                    )
+                }
+                isEnabled = false
+                onSave(updated)
+            },
+            onDeleteRule = {
+                showPauseDurationSheet = false
+                showDeleteConfirm = true
+            }
+        )
     }
 
     if (showDeleteConfirm && onPauseOrDelete != null) {
@@ -942,6 +978,114 @@ private fun TimeDropdownPill(text: String, onClick: () -> Unit) {
             Text(text, color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.width(4.dp))
             Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = OpalColors.TextSecondary, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun OpalSetPauseDurationSheet(
+    isArabic: Boolean,
+    onDismiss: () -> Unit,
+    onPauseSelected: (Int) -> Unit,
+    onDeleteRule: () -> Unit
+) {
+    // -1 = Indefinitely, 0 = For today, 1..90 = N days (exact Opal order)
+    val options = remember { listOf(-1, 0) + (1..90).toList() }
+    var selectedCode by remember { mutableIntStateOf(0) }
+
+    OpalSafeBottomSheet(onBackPressed = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF232624),
+                    modifier = Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onDismiss)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Close, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Text(
+                    text = if (isArabic) "تحديد مدة الإيقاف" else "Set pause duration",
+                    color = OpalColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.size(34.dp))
+            }
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xFF141716),
+                border = BorderStroke(1.dp, OpalColors.CardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+            ) {
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    items(options, key = { it }) { code ->
+                        val isSel = code == selectedCode
+                        val label = when (code) {
+                            -1 -> if (isArabic) "لأجل غير مسمى" else "Indefinitely"
+                            0 -> if (isArabic) "لليوم فقط" else "For today"
+                            1 -> if (isArabic) "يوم واحد" else "1 day"
+                            else -> if (isArabic) "$code يوم" else "$code days"
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isSel) Color(0xFF1F2724) else Color.Transparent)
+                                .clickable { selectedCode = code }
+                                .padding(horizontal = 18.dp, vertical = 13.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (isSel) OpalColors.MintSage else OpalColors.TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                            )
+                            if (isSel) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(OpalColors.MintSage)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            OpalCapsuleButton(
+                onClick = { onPauseSelected(selectedCode) },
+                containerColor = OpalColors.PrimaryWhite,
+                contentColor = Color.Black,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isArabic) "إيقاف القاعدة" else "Pause", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+
+            TextButton(
+                onClick = onDeleteRule,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                Icon(Icons.Default.Delete, contentDescription = null, tint = OpalColors.TextSecondary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (isArabic) "حذف القاعدة" else "Delete rule", color = OpalColors.TextSecondary, fontSize = 14.sp)
+            }
+            Spacer(Modifier.height(6.dp))
         }
     }
 }

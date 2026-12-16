@@ -21,6 +21,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.opalfocus.app.MainActivity
 import com.opalfocus.app.R
 import com.opalfocus.app.domain.model.BlockDecision
 import com.opalfocus.app.domain.model.DifficultyLevel
@@ -186,7 +187,7 @@ class BlockOverlayManager(
 
         // Sleek Rule Pill
         val isStrict = decision.difficulty == DifficultyLevel.DEEP_FOCUS || decision.isSettingsGuard
-        val accentColor = if (isStrict) 0xFFFF6B8B.toInt() else 0xFF8AB4F8.toInt()
+        val accentColor = if (isStrict) 0xFFA5B4FC.toInt() else 0xFF8AB4F8.toInt()
         val rulePill = TextView(context).apply {
             text = if (decision.isSettingsGuard) {
                 if (isArabic) "درع الحماية نشط" else "PROTECTION GUARD"
@@ -342,7 +343,7 @@ class BlockOverlayManager(
                 } else {
                     "Hard mode active — no unblocks until finished."
                 }
-                setTextColor(0xFFFF7A96.toInt())
+                setTextColor(0xFFA5B4FC.toInt())
                 textSize = 12f
                 gravity = Gravity.CENTER
                 setPadding(0, dp(16), 0, 0)
@@ -393,14 +394,20 @@ class BlockOverlayManager(
             setPadding(dp(16), dp(14), dp(16), dp(8))
             setOnClickListener {
                 runCatching {
-                    val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    val launchIntent = Intent(context, MainActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
                     }
-                    if (launchIntent != null) {
-                        context.startActivity(launchIntent)
-                    }
+                    context.startActivity(launchIntent)
                 }
-                dismiss()
+                dismissRunnable?.let { handler.removeCallbacks(it) }
+                val r = Runnable { dismiss() }
+                dismissRunnable = r
+                handler.postDelayed(r, 320L)
             }
         }
         container.addView(openAppButton, LinearLayout.LayoutParams(

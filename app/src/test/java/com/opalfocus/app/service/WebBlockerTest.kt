@@ -83,4 +83,18 @@ class WebBlockerTest {
             WebBlocker.matchBlockedUrl(arabicQuery, blockAdultWebsites = true, customBlockedDomains = emptySet())
         )
     }
+
+    @Test
+    fun `blocks manual domains like google_com across schemes subdomains and findBlockedMatch candidates`() {
+        val clean = WebBlocker.sanitizeDomain("https://www.Google.com:443/search?q=test")
+        assertEquals("google.com", clean)
+
+        // Simulates Chrome returning non-matching placeholder hint first alongside real URL node text
+        val match = WebBlocker.findBlockedMatch(
+            candidates = listOf("Search or type web address", "accounts.google.com/v3/signin"),
+            blockExplicitSites = false,
+            customBlockedDomains = setOf("google.com")
+        )
+        assertEquals("google.com", match)
+    }
 }

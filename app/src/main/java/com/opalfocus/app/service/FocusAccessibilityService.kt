@@ -34,6 +34,7 @@ class FocusAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var activeLimitTimerRunnable: Runnable? = null
+    private var browserRecheckRunnable: Runnable? = null
     private var lastBlockedPkg: String? = null
     private var lastBlockedTimestamp: Long = 0L
     private var lastForegroundPkg: String? = null
@@ -127,21 +128,20 @@ class FocusAccessibilityService : AccessibilityService() {
         if (rawPkg in WebBlocker.BROWSER_PACKAGES &&
             (config.blockAdultWebsites || config.blockedDomains.isNotEmpty())
         ) {
-            if (isWindowState || isWindowsChanged || (now - lastBrowserCheckTimestamp) >= 150L) {
-                lastBrowserCheckTimestamp = now
+            fun inspectAndBlockBrowser(src: AccessibilityNodeInfo?, root: AccessibilityNodeInfo?, eventText: String): Boolean {
                 val signals = WebBlocker.extractBrowserSignals(
-                    eventSource = event.source,
-                    rootNode = activeRoot,
-                    windows = windows
+                    eventSource = src,
+                    rootNode = root,
+                    windows = runCatching { windows }.getOrDefault(emptyList())
                 )
-                val eventTextCandidate = event.text.joinToString(" ") { it?.toString().orEmpty() }.trim()
-                val allCandidates = if (eventTextCandidate.isNotBlank()) signals + eventTextCandidate else signals
+                val allCandidates = if (eventText.isNotBlank()) signals + eventText else signals
                 val matched = WebBlocker.findBlockedMatch(
                     candidates = allCandidates,
                     blockExplicitSites = config.blockAdultWebsites,
                     customBlockedDomains = config.blockedDomains
                 )
                 if (matched != null) {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
                     triggerBlockScreen(
                         decision = BlockDecision.Blocked(
                             reasonTitle = "Website Blocked",
@@ -149,12 +149,36 @@ class FocusAccessibilityService : AccessibilityService() {
                             ruleName = "Never Allowed",
                             difficulty = DifficultyLevel.DEEP_FOCUS,
                             unlockAtMillis = 0L,
-                            targetPackage = rawPkg
+                            targetPackage = rawPkg,
+                            customTargetLabel = matched
                         ),
                         recordAttempt = true
                     )
-                    handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 90L)
+                    return true
+                }
+                return false
+            }
+
+            if (isWindowState || isWindowsChanged || (now - lastBrowserCheckTimestamp) >= 80L) {
+                lastBrowserCheckTimestamp = now
+                val eventTextCandidate = event.text.joinToString(" ") { it?.toString().orEmpty() }.trim()
+                if (inspectAndBlockBrowser(event.source, activeRoot, eventTextCandidate)) {
+                    browserRecheckRunnable?.let { handler.removeCallbacks(it) }
                     return
+                }
+                // Schedule one deferred re-check after 220ms so delayed Chrome/MIUI omnibox URL commits are caught
+                if (isWindowState || isWindowsChanged) {
+                    browserRecheckRunnable?.let { handler.removeCallbacks(it) }
+                    val delayedCheck = Runnable {
+                        if (!powerManager.isInteractive) return@Runnable
+                        val latestRoot = rootInActiveWindow ?: return@Runnable
+                        val latestPkg = latestRoot.packageName?.toString().orEmpty()
+                        if (latestPkg in WebBlocker.BROWSER_PACKAGES) {
+                            inspectAndBlockBrowser(null, latestRoot, "")
+                        }
+                    }
+                    browserRecheckRunnable = delayedCheck
+                    handler.postDelayed(delayedCheck, 220L)
                 }
             }
         }
@@ -319,11 +343,13 @@ class FocusAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         cancelPendingLimitCheck()
+        browserRecheckRunnable?.let { handler.removeCallbacks(it) }
         if (::overlayManager.isInitialized) overlayManager.dismiss()
     }
 
     override fun onDestroy() {
         cancelPendingLimitCheck()
+        browserRecheckRunnable?.let { handler.removeCallbacks(it) }
         if (::overlayManager.isInitialized) overlayManager.dismiss()
         runCatching { unregisterReceiver(screenOffReceiver) }
         super.onDestroy()
@@ -423,6 +449,7 @@ class FocusAccessibilityService : AccessibilityService() {
         }
 
         val appLabel = when {
+            !decision.customTargetLabel.isNullOrBlank() -> decision.customTargetLabel
             decision.isSettingsGuard -> "Settings"
             decision.targetPackage == GEMINI_PKG -> "Gemini"
             else -> repo.usageHelper.getAppLabel(decision.targetPackage)
