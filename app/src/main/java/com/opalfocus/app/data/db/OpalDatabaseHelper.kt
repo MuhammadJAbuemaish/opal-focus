@@ -12,8 +12,8 @@ import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.FocusSession
 import com.opalfocus.app.domain.model.ScheduleRule
 
-class OpalDatabaseHelper(context: Context) :
-    SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
+class OpalDatabaseHelper(private val appContext: Context) :
+    SQLiteOpenHelper(appContext, DB_NAME, null, DB_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -93,42 +93,43 @@ class OpalDatabaseHelper(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
+    private fun filterInstalled(packages: Set<String>): Set<String> {
+        val pm = appContext.packageManager
+        return packages.filter { pkg ->
+            runCatching { pm.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
+        }.toSet()
+    }
+
     private fun seedDefaults(db: SQLiteDatabase) {
-        val defaultGroups = listOf(
-            AppGroup(
-                id = "group_social",
-                name = "Social Media",
-                iconKey = "social",
-                packages = setOf(
-                    "com.instagram.android",
-                    "com.zhiliaoapp.musically",
-                    "com.ss.android.ugc.trill",
-                    "com.facebook.katana",
-                    "com.twitter.android",
-                    "com.snapchat.android",
-                    "com.reddit.frontpage"
-                )
-            ),
-            AppGroup(
-                id = "group_video",
-                name = "Video & Streaming",
-                iconKey = "video",
-                packages = setOf(
-                    "com.google.android.youtube",
-                    "com.netflix.mediaclient",
-                    "tv.twitch.android.app"
-                )
-            ),
-            AppGroup(
-                id = "group_messaging",
-                name = "Messaging",
-                iconKey = "chat",
-                packages = setOf(
-                    "com.whatsapp",
-                    "org.telegram.messenger",
-                    "com.discord"
-                )
+        val socialPkgs = filterInstalled(
+            setOf(
+                "com.instagram.android",
+                "com.zhiliaoapp.musically",
+                "com.ss.android.ugc.trill",
+                "com.facebook.katana",
+                "com.twitter.android",
+                "com.snapchat.android",
+                "com.reddit.frontpage"
             )
+        )
+        val videoPkgs = filterInstalled(
+            setOf(
+                "com.google.android.youtube",
+                "com.netflix.mediaclient",
+                "tv.twitch.android.app"
+            )
+        )
+        val messagingPkgs = filterInstalled(
+            setOf(
+                "com.whatsapp",
+                "org.telegram.messenger",
+                "com.discord"
+            )
+        )
+        val defaultGroups = listOf(
+            AppGroup(id = "group_social", name = "Social Media", iconKey = "social", packages = socialPkgs),
+            AppGroup(id = "group_video", name = "Video & Streaming", iconKey = "video", packages = videoPkgs),
+            AppGroup(id = "group_messaging", name = "Messaging", iconKey = "chat", packages = messagingPkgs)
         )
 
         defaultGroups.forEach { group ->
@@ -140,13 +141,15 @@ class OpalDatabaseHelper(context: Context) :
             })
         }
 
+        val combinedDefault = socialPkgs + videoPkgs
+
         // Pre-configured Opal-style default schedules: Work Time (Weekdays) & Weekend Zen (Weekends)
         val defaultSchedules = listOf(
             ScheduleRule(
                 id = "sched_work",
                 name = "Work Time",
                 blockMode = BlockMode.BLOCK_LIST,
-                targetPackages = defaultGroups[0].packages + defaultGroups[1].packages,
+                targetPackages = combinedDefault,
                 difficulty = DifficultyLevel.DEEP_FOCUS,
                 startMinuteOfDay = 9 * 60,
                 endMinuteOfDay = 17 * 60,
@@ -157,7 +160,7 @@ class OpalDatabaseHelper(context: Context) :
                 id = "sched_weekend",
                 name = "Weekend Zen",
                 blockMode = BlockMode.BLOCK_LIST,
-                targetPackages = defaultGroups[0].packages + defaultGroups[1].packages,
+                targetPackages = combinedDefault,
                 difficulty = DifficultyLevel.NORMAL,
                 startMinuteOfDay = 10 * 60,
                 endMinuteOfDay = 18 * 60,

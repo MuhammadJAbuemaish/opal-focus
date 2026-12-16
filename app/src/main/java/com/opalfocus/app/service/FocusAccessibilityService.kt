@@ -34,6 +34,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private var activeLimitTimerRunnable: Runnable? = null
     private var lastBlockedPkg: String? = null
     private var lastBlockedTimestamp: Long = 0L
+    private var lastForegroundPkg: String? = null
     private var cachedExemptPackages: Set<String> = emptySet()
 
     private val powerManager by lazy {
@@ -121,6 +122,12 @@ class FocusAccessibilityService : AccessibilityService() {
 
         // 2. Main App Blocking & Daily Limit Evaluation
         val needsUsageCheck = limits.any { it.isEnabled && pkg in it.targetPackages }
+        val switchedIntoLimitedApp = needsUsageCheck && pkg != lastForegroundPkg
+        lastForegroundPkg = pkg
+        if (switchedIntoLimitedApp) {
+            // Ensure Open Limit & Time Limit read fresh UsageEvents immediately on app entry
+            repo.usageHelper.invalidateCache()
+        }
         val decision = RuleEvaluator.evaluatePackage(
             packageName = pkg,
             nowMillis = now,
