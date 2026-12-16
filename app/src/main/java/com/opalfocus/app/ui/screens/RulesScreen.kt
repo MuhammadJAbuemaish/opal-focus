@@ -1,0 +1,599 @@
+package com.opalfocus.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.opalfocus.app.domain.engine.RuleEvaluator
+import com.opalfocus.app.domain.model.AppGroup
+import com.opalfocus.app.domain.model.AppLimitRule
+import com.opalfocus.app.domain.model.BlockMode
+import com.opalfocus.app.domain.model.DifficultyLevel
+import com.opalfocus.app.domain.model.ScheduleRule
+import com.opalfocus.app.ui.OpalViewModel
+import com.opalfocus.app.ui.components.AppPickerDialog
+import com.opalfocus.app.ui.components.DifficultySelector
+import com.opalfocus.app.ui.components.OpalCard
+import com.opalfocus.app.ui.components.PillBadge
+import com.opalfocus.app.ui.components.PinVerifyDialog
+import com.opalfocus.app.ui.theme.OpalColors
+import java.util.Locale
+import java.util.UUID
+
+@Composable
+fun RulesScreen(viewModel: OpalViewModel) {
+    val schedules by viewModel.schedules.collectAsState()
+    val appLimits by viewModel.appLimits.collectAsState()
+    val appGroups by viewModel.appGroups.collectAsState()
+    val installedApps by viewModel.installedApps.collectAsState()
+    val activeSession by viewModel.activeSession.collectAsState()
+    val config by viewModel.protectionConfig.collectAsState()
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showCreateSchedule by remember { mutableStateOf(false) }
+    var showCreateLimit by remember { mutableStateOf(false) }
+    var showCreateGroup by remember { mutableStateOf(false) }
+    var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val strictLockNow = RuleEvaluator.hasActiveStrictLock(
+        System.currentTimeMillis(),
+        activeSession,
+        schedules
+    )
+
+    fun runGuarded(action: () -> Unit) {
+        val pin = config.pinCode
+        if (!pin.isNullOrBlank()) {
+            pendingPinAction = action
+        } else {
+            action()
+        }
+    }
+
+    Scaffold(
+        containerColor = OpalColors.Background,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {
+                    when (selectedTab) {
+                        0 -> showCreateSchedule = true
+                        1 -> showCreateLimit = true
+                        else -> showCreateGroup = true
+                    }
+                },
+                containerColor = OpalColors.CyanEmerald,
+                contentColor = Color(0xFF031914)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Add Rule")
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = "Rules & Limits",
+                color = OpalColors.TextPrimary,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Unlimited schedules, daily limits & app groups — all unlocked.",
+                color = OpalColors.TextSecondary,
+                fontSize = 12.sp
+            )
+            Spacer(Modifier.height(12.dp))
+
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = OpalColors.Surface,
+                contentColor = OpalColors.CyanEmerald
+            ) {
+                Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Schedules") })
+                Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("App Limits") })
+                Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Groups") })
+            }
+            Spacer(Modifier.height(12.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (selectedTab) {
+                    0 -> {
+                        if (schedules.isEmpty()) {
+                            OpalCard {
+                                Text("No schedules yet. Tap + to automate your focus hours.", color = OpalColors.TextSecondary)
+                            }
+                        }
+                        schedules.forEach { rule ->
+                            val lockedByStrict = rule.isEnabled &&
+                                rule.difficulty == DifficultyLevel.DEEP_FOCUS &&
+                                strictLockNow
+                            OpalCard {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(rule.name, color = OpalColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                            Spacer(Modifier.width(8.dp))
+                                            PillBadge(
+                                                text = rule.difficulty.name.replace('_', ' '),
+                                                color = if (rule.difficulty == DifficultyLevel.DEEP_FOCUS) OpalColors.Crimson else OpalColors.CyanEmerald
+                                            )
+                                        }
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = "${formatMinute(rule.startMinuteOfDay)} – ${formatMinute(rule.endMinuteOfDay)} • ${rule.targetPackages.size} apps",
+                                            color = OpalColors.TextSecondary,
+                                            fontSize = 12.sp
+                                        )
+                                        Text(
+                                            text = daysSummary(rule.daysOfWeek),
+                                            color = OpalColors.TextMuted,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Switch(
+                                            checked = rule.isEnabled,
+                                            enabled = !lockedByStrict,
+                                            onCheckedChange = { next ->
+                                                runGuarded { viewModel.toggleSchedule(rule.id, next) }
+                                            },
+                                            colors = SwitchDefaults.colors(checkedTrackColor = OpalColors.CyanEmerald)
+                                        )
+                                        if (!lockedByStrict) {
+                                            IconButton(onClick = { runGuarded { viewModel.deleteSchedule(rule.id) } }) {
+                                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = OpalColors.TextMuted)
+                                            }
+                                        } else {
+                                            Icon(Icons.Default.Lock, contentDescription = "Locked", tint = OpalColors.Crimson, modifier = Modifier.padding(8.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    1 -> {
+                        if (appLimits.isEmpty()) {
+                            OpalCard {
+                                Text(
+                                    "No daily app limits yet. Tap + to cap daily minutes or daily opens for distracting apps.",
+                                    color = OpalColors.TextSecondary
+                                )
+                            }
+                        }
+                        appLimits.forEach { limit ->
+                            OpalCard {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(limit.name, color = OpalColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Spacer(Modifier.height(4.dp))
+                                        val timeTxt = if (limit.dailyTimeLimitMinutes > 0) "${limit.dailyTimeLimitMinutes} min/day" else "No time cap"
+                                        val openTxt = if (limit.dailyOpenLimit > 0) "${limit.dailyOpenLimit} opens/day" else "Unlimited opens"
+                                        Text("$timeTxt • $openTxt • ${limit.targetPackages.size} apps", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Switch(
+                                            checked = limit.isEnabled,
+                                            onCheckedChange = { next -> runGuarded { viewModel.toggleAppLimit(limit.id, next) } },
+                                            colors = SwitchDefaults.colors(checkedTrackColor = OpalColors.CyanEmerald)
+                                        )
+                                        IconButton(onClick = { runGuarded { viewModel.deleteAppLimit(limit.id) } }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = OpalColors.TextMuted)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        appGroups.forEach { group ->
+                            OpalCard {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(group.name, color = OpalColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Text("${group.packages.size} apps bundled", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                                    }
+                                    PillBadge(text = group.iconKey.uppercase(), color = OpalColors.Amethyst)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(72.dp))
+            }
+        }
+    }
+
+    if (showCreateSchedule) {
+        CreateScheduleDialog(
+            installedApps = installedApps,
+            appGroups = appGroups,
+            onDismiss = { showCreateSchedule = false },
+            onSave = { rule ->
+                viewModel.saveSchedule(rule)
+                showCreateSchedule = false
+            }
+        )
+    }
+
+    if (showCreateLimit) {
+        CreateAppLimitDialog(
+            installedApps = installedApps,
+            appGroups = appGroups,
+            onDismiss = { showCreateLimit = false },
+            onSave = { limit ->
+                viewModel.saveAppLimit(limit)
+                showCreateLimit = false
+            }
+        )
+    }
+
+    if (showCreateGroup) {
+        CreateAppGroupDialog(
+            installedApps = installedApps,
+            appGroups = appGroups,
+            onDismiss = { showCreateGroup = false },
+            onSave = { group ->
+                viewModel.saveAppGroup(group)
+                showCreateGroup = false
+            }
+        )
+    }
+
+    pendingPinAction?.let { action ->
+        PinVerifyDialog(
+            title = "Unlock Rule Modification",
+            expectedPin = config.pinCode.orEmpty(),
+            onDismiss = { pendingPinAction = null },
+            onVerified = {
+                pendingPinAction = null
+                action()
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CreateScheduleDialog(
+    installedApps: List<com.opalfocus.app.domain.model.InstalledAppInfo>,
+    appGroups: List<AppGroup>,
+    onDismiss: () -> Unit,
+    onSave: (ScheduleRule) -> Unit
+) {
+    var name by remember { mutableStateOf("Study Lock") }
+    var startHour by remember { mutableIntStateOf(18) }
+    var startMin by remember { mutableIntStateOf(0) }
+    var endHour by remember { mutableIntStateOf(22) }
+    var endMin by remember { mutableIntStateOf(0) }
+    var days by remember { mutableStateOf(setOf(1, 2, 3, 4, 5, 6, 7)) }
+    var blockMode by remember { mutableStateOf(BlockMode.BLOCK_LIST) }
+    var difficulty by remember { mutableStateOf(DifficultyLevel.DEEP_FOCUS) }
+    var packages by remember { mutableStateOf(appGroups.firstOrNull()?.packages ?: emptySet()) }
+    var showPicker by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = OpalColors.Surface,
+        title = { Text("New Recurring Schedule", color = OpalColors.TextPrimary) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
+
+                Text("Start Time: ${String.format(Locale.US, "%02d:%02d", startHour, startMin)}", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { startHour = (startHour + 1) % 24 }) { Text("+1h") }
+                    OutlinedButton(onClick = { startMin = (startMin + 15) % 60 }) { Text("+15m") }
+                }
+
+                Text("End Time: ${String.format(Locale.US, "%02d:%02d", endHour, endMin)}", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { endHour = (endHour + 1) % 24 }) { Text("+1h") }
+                    OutlinedButton(onClick = { endMin = (endMin + 15) % 60 }) { Text("+15m") }
+                }
+
+                Text("Days", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val dayLabels = listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "S")
+                    dayLabels.forEach { (iso, lbl) ->
+                        FilterChip(
+                            selected = iso in days,
+                            onClick = { days = if (iso in days && days.size > 1) days - iso else days + iso },
+                            label = { Text(lbl, fontSize = 11.sp) }
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = blockMode == BlockMode.BLOCK_LIST,
+                        onClick = { blockMode = BlockMode.BLOCK_LIST },
+                        label = { Text("Block List", fontSize = 11.sp) }
+                    )
+                    FilterChip(
+                        selected = blockMode == BlockMode.ALLOW_ONLY,
+                        onClick = { blockMode = BlockMode.ALLOW_ONLY },
+                        label = { Text("Allow Only", fontSize = 11.sp) }
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { showPicker = true },
+                    border = BorderStroke(1.dp, OpalColors.CardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Apps, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Pick Apps (${packages.size})")
+                }
+
+                DifficultySelector(selected = difficulty, onSelect = { difficulty = it })
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        ScheduleRule(
+                            id = UUID.randomUUID().toString(),
+                            name = name.ifBlank { "Custom Schedule" },
+                            blockMode = blockMode,
+                            targetPackages = packages,
+                            difficulty = difficulty,
+                            startMinuteOfDay = startHour * 60 + startMin,
+                            endMinuteOfDay = endHour * 60 + endMin,
+                            daysOfWeek = days,
+                            isEnabled = true
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald)
+            ) {
+                Text("Save", color = Color(0xFF031914), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = OpalColors.TextSecondary) }
+        }
+    )
+
+    if (showPicker) {
+        AppPickerDialog(
+            title = "Schedule Apps",
+            installedApps = installedApps,
+            appGroups = appGroups,
+            initialSelected = packages,
+            onDismiss = { showPicker = false },
+            onConfirm = {
+                packages = it
+                showPicker = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun CreateAppLimitDialog(
+    installedApps: List<com.opalfocus.app.domain.model.InstalledAppInfo>,
+    appGroups: List<AppGroup>,
+    onDismiss: () -> Unit,
+    onSave: (AppLimitRule) -> Unit
+) {
+    var name by remember { mutableStateOf("Social Cap") }
+    var timeLimitMin by remember { mutableIntStateOf(30) }
+    var openLimit by remember { mutableIntStateOf(8) }
+    var difficulty by remember { mutableStateOf(DifficultyLevel.DEEP_FOCUS) }
+    var packages by remember { mutableStateOf(appGroups.firstOrNull()?.packages ?: emptySet()) }
+    var showPicker by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = OpalColors.Surface,
+        title = { Text("New Daily App Limit", color = OpalColors.TextPrimary) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Rule Name") }, singleLine = true)
+
+                Text("Daily Time Limit: $timeLimitMin min (0 = off)", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0, 15, 30, 60).forEach { m ->
+                        FilterChip(selected = timeLimitMin == m, onClick = { timeLimitMin = m }, label = { Text("${m}m") })
+                    }
+                }
+
+                Text("Daily Open Limit: $openLimit opens (0 = off)", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0, 5, 10, 20).forEach { o ->
+                        FilterChip(selected = openLimit == o, onClick = { openLimit = o }, label = { Text("$o") })
+                    }
+                }
+
+                OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Pick Target Apps (${packages.size})")
+                }
+                DifficultySelector(selected = difficulty, onSelect = { difficulty = it })
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        AppLimitRule(
+                            id = UUID.randomUUID().toString(),
+                            name = name.ifBlank { "App Limit" },
+                            targetPackages = packages,
+                            dailyTimeLimitMinutes = timeLimitMin,
+                            dailyOpenLimit = openLimit,
+                            difficulty = difficulty,
+                            isEnabled = true
+                        )
+                    )
+                },
+                enabled = packages.isNotEmpty() && (timeLimitMin > 0 || openLimit > 0),
+                colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald)
+            ) {
+                Text("Save", color = Color(0xFF031914), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = OpalColors.TextSecondary) }
+        }
+    )
+
+    if (showPicker) {
+        AppPickerDialog(
+            title = "Select Apps to Cap",
+            installedApps = installedApps,
+            appGroups = appGroups,
+            initialSelected = packages,
+            onDismiss = { showPicker = false },
+            onConfirm = {
+                packages = it
+                showPicker = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun CreateAppGroupDialog(
+    installedApps: List<com.opalfocus.app.domain.model.InstalledAppInfo>,
+    appGroups: List<AppGroup>,
+    onDismiss: () -> Unit,
+    onSave: (AppGroup) -> Unit
+) {
+    var name by remember { mutableStateOf("Distractions") }
+    var packages by remember { mutableStateOf(emptySet<String>()) }
+    var showPicker by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = OpalColors.Surface,
+        title = { Text("New App Group", color = OpalColors.TextPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Group Name") }, singleLine = true)
+                OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Select Apps (${packages.size})")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        AppGroup(
+                            id = UUID.randomUUID().toString(),
+                            name = name.ifBlank { "Custom Group" },
+                            iconKey = "custom",
+                            packages = packages
+                        )
+                    )
+                },
+                enabled = packages.isNotEmpty(),
+                colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald)
+            ) {
+                Text("Save", color = Color(0xFF031914), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = OpalColors.TextSecondary) }
+        }
+    )
+
+    if (showPicker) {
+        AppPickerDialog(
+            title = "Group Apps",
+            installedApps = installedApps,
+            appGroups = appGroups,
+            initialSelected = packages,
+            onDismiss = { showPicker = false },
+            onConfirm = {
+                packages = it
+                showPicker = false
+            }
+        )
+    }
+}
+
+private fun formatMinute(minuteOfDay: Int): String =
+    String.format(Locale.US, "%02d:%02d", (minuteOfDay / 60) % 24, minuteOfDay % 60)
+
+private fun daysSummary(days: Set<Int>): String {
+    if (days.size == 7) return "Every day"
+    val names = mapOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun")
+    return days.sorted().mapNotNull { names[it] }.joinToString(", ")
+}

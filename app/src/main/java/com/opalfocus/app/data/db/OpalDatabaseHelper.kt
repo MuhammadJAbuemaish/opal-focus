@@ -1,0 +1,392 @@
+package com.opalfocus.app.data.db
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import com.opalfocus.app.domain.model.AppGroup
+import com.opalfocus.app.domain.model.AppLimitRule
+import com.opalfocus.app.domain.model.BlockMode
+import com.opalfocus.app.domain.model.DailyStats
+import com.opalfocus.app.domain.model.DifficultyLevel
+import com.opalfocus.app.domain.model.FocusSession
+import com.opalfocus.app.domain.model.ScheduleRule
+
+class OpalDatabaseHelper(context: Context) :
+    SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE focus_sessions (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                block_mode TEXT NOT NULL,
+                target_packages TEXT NOT NULL,
+                difficulty TEXT NOT NULL,
+                start_time INTEGER NOT NULL,
+                end_time INTEGER NOT NULL,
+                is_active INTEGER NOT NULL,
+                snooze_count INTEGER NOT NULL,
+                break_end INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE schedule_rules (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                block_mode TEXT NOT NULL,
+                target_packages TEXT NOT NULL,
+                difficulty TEXT NOT NULL,
+                start_minute INTEGER NOT NULL,
+                end_minute INTEGER NOT NULL,
+                days_of_week TEXT NOT NULL,
+                is_enabled INTEGER NOT NULL,
+                snoozed_until INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE app_limits (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                target_packages TEXT NOT NULL,
+                daily_time_limit INTEGER NOT NULL,
+                daily_open_limit INTEGER NOT NULL,
+                difficulty TEXT NOT NULL,
+                is_enabled INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE app_groups (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                icon_key TEXT NOT NULL,
+                packages TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE daily_stats (
+                date_key TEXT PRIMARY KEY,
+                focus_minutes INTEGER NOT NULL,
+                blocked_attempts INTEGER NOT NULL,
+                saved_minutes INTEGER NOT NULL,
+                gems_earned INTEGER NOT NULL,
+                focus_score INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        seedDefaults(db)
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+
+    private fun seedDefaults(db: SQLiteDatabase) {
+        val defaultGroups = listOf(
+            AppGroup(
+                id = "group_social",
+                name = "Social Media",
+                iconKey = "social",
+                packages = setOf(
+                    "com.instagram.android",
+                    "com.zhiliaoapp.musically",
+                    "com.ss.android.ugc.trill",
+                    "com.facebook.katana",
+                    "com.twitter.android",
+                    "com.snapchat.android",
+                    "com.reddit.frontpage"
+                )
+            ),
+            AppGroup(
+                id = "group_video",
+                name = "Video & Streaming",
+                iconKey = "video",
+                packages = setOf(
+                    "com.google.android.youtube",
+                    "com.netflix.mediaclient",
+                    "tv.twitch.android.app"
+                )
+            ),
+            AppGroup(
+                id = "group_messaging",
+                name = "Messaging",
+                iconKey = "chat",
+                packages = setOf(
+                    "com.whatsapp",
+                    "org.telegram.messenger",
+                    "com.discord"
+                )
+            )
+        )
+
+        defaultGroups.forEach { group ->
+            db.insert("app_groups", null, ContentValues().apply {
+                put("id", group.id)
+                put("name", group.name)
+                put("icon_key", group.iconKey)
+                put("packages", group.packages.joinToString(","))
+            })
+        }
+
+        // Pre-configured Opal-style default schedules (disabled by default until user picks apps or enables)
+        val defaultSchedules = listOf(
+            ScheduleRule(
+                id = "sched_work",
+                name = "Deep Work Hours",
+                blockMode = BlockMode.BLOCK_LIST,
+                targetPackages = defaultGroups[0].packages + defaultGroups[1].packages,
+                difficulty = DifficultyLevel.DEEP_FOCUS,
+                startMinuteOfDay = 9 * 60,
+                endMinuteOfDay = 17 * 60,
+                daysOfWeek = setOf(1, 2, 3, 4, 5),
+                isEnabled = false
+            ),
+            ScheduleRule(
+                id = "sched_sleep",
+                name = "Sleep Wind-Down",
+                blockMode = BlockMode.BLOCK_LIST,
+                targetPackages = defaultGroups[0].packages + defaultGroups[1].packages,
+                difficulty = DifficultyLevel.TIMEOUT,
+                startMinuteOfDay = 23 * 60,
+                endMinuteOfDay = 7 * 60,
+                daysOfWeek = setOf(1, 2, 3, 4, 5, 6, 7),
+                isEnabled = false
+            )
+        )
+
+        defaultSchedules.forEach { sched ->
+            upsertSchedule(db, sched)
+        }
+    }
+
+    fun getActiveSession(): FocusSession? {
+        readableDatabase.rawQuery(
+            "SELECT * FROM focus_sessions WHERE is_active = 1 ORDER BY start_time DESC LIMIT 1",
+            null
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) return null
+            return FocusSession(
+                id = cursor.getString(cursor.getColumnIndexOrThrow("id")),
+                name = cursor.getString(cursor.getColumnIndexOrThrow("name")),
+                blockMode = BlockMode.valueOf(cursor.getString(cursor.getColumnIndexOrThrow("block_mode"))),
+                targetPackages = decodeSet(cursor.getString(cursor.getColumnIndexOrThrow("target_packages"))),
+                difficulty = DifficultyLevel.valueOf(cursor.getString(cursor.getColumnIndexOrThrow("difficulty"))),
+                startTimeMillis = cursor.getLong(cursor.getColumnIndexOrThrow("start_time")),
+                endTimeMillis = cursor.getLong(cursor.getColumnIndexOrThrow("end_time")),
+                isActive = cursor.getInt(cursor.getColumnIndexOrThrow("is_active")) == 1,
+                snoozeCount = cursor.getInt(cursor.getColumnIndexOrThrow("snooze_count")),
+                breakEndMillis = cursor.getLong(cursor.getColumnIndexOrThrow("break_end"))
+            )
+        }
+    }
+
+    fun upsertSession(session: FocusSession) {
+        writableDatabase.beginTransaction()
+        try {
+            if (session.isActive) {
+                writableDatabase.execSQL("UPDATE focus_sessions SET is_active = 0 WHERE is_active = 1 AND id != ?", arrayOf(session.id))
+            }
+            val cv = ContentValues().apply {
+                put("id", session.id)
+                put("name", session.name)
+                put("block_mode", session.blockMode.name)
+                put("target_packages", session.targetPackages.joinToString(","))
+                put("difficulty", session.difficulty.name)
+                put("start_time", session.startTimeMillis)
+                put("end_time", session.endTimeMillis)
+                put("is_active", if (session.isActive) 1 else 0)
+                put("snooze_count", session.snoozeCount)
+                put("break_end", session.breakEndMillis)
+            }
+            writableDatabase.insertWithOnConflict("focus_sessions", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+            writableDatabase.setTransactionSuccessful()
+        } finally {
+            writableDatabase.endTransaction()
+        }
+    }
+
+    fun getAllSchedules(): List<ScheduleRule> {
+        val list = mutableListOf<ScheduleRule>()
+        readableDatabase.rawQuery("SELECT * FROM schedule_rules ORDER BY start_minute ASC", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(
+                    ScheduleRule(
+                        id = cursor.getString(cursor.getColumnIndexOrThrow("id")),
+                        name = cursor.getString(cursor.getColumnIndexOrThrow("name")),
+                        blockMode = BlockMode.valueOf(cursor.getString(cursor.getColumnIndexOrThrow("block_mode"))),
+                        targetPackages = decodeSet(cursor.getString(cursor.getColumnIndexOrThrow("target_packages"))),
+                        difficulty = DifficultyLevel.valueOf(cursor.getString(cursor.getColumnIndexOrThrow("difficulty"))),
+                        startMinuteOfDay = cursor.getInt(cursor.getColumnIndexOrThrow("start_minute")),
+                        endMinuteOfDay = cursor.getInt(cursor.getColumnIndexOrThrow("end_minute")),
+                        daysOfWeek = decodeIntSet(cursor.getString(cursor.getColumnIndexOrThrow("days_of_week"))),
+                        isEnabled = cursor.getInt(cursor.getColumnIndexOrThrow("is_enabled")) == 1,
+                        snoozedUntilMillis = cursor.getLong(cursor.getColumnIndexOrThrow("snoozed_until"))
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun upsertSchedule(rule: ScheduleRule) = upsertSchedule(writableDatabase, rule)
+
+    private fun upsertSchedule(db: SQLiteDatabase, rule: ScheduleRule) {
+        val cv = ContentValues().apply {
+            put("id", rule.id)
+            put("name", rule.name)
+            put("block_mode", rule.blockMode.name)
+            put("target_packages", rule.targetPackages.joinToString(","))
+            put("difficulty", rule.difficulty.name)
+            put("start_minute", rule.startMinuteOfDay)
+            put("end_minute", rule.endMinuteOfDay)
+            put("days_of_week", rule.daysOfWeek.sorted().joinToString(","))
+            put("is_enabled", if (rule.isEnabled) 1 else 0)
+            put("snoozed_until", rule.snoozedUntilMillis)
+        }
+        db.insertWithOnConflict("schedule_rules", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteSchedule(id: String) {
+        writableDatabase.delete("schedule_rules", "id = ?", arrayOf(id))
+    }
+
+    fun getAllAppLimits(): List<AppLimitRule> {
+        val list = mutableListOf<AppLimitRule>()
+        readableDatabase.rawQuery("SELECT * FROM app_limits", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(
+                    AppLimitRule(
+                        id = cursor.getString(cursor.getColumnIndexOrThrow("id")),
+                        name = cursor.getString(cursor.getColumnIndexOrThrow("name")),
+                        targetPackages = decodeSet(cursor.getString(cursor.getColumnIndexOrThrow("target_packages"))),
+                        dailyTimeLimitMinutes = cursor.getInt(cursor.getColumnIndexOrThrow("daily_time_limit")),
+                        dailyOpenLimit = cursor.getInt(cursor.getColumnIndexOrThrow("daily_open_limit")),
+                        difficulty = DifficultyLevel.valueOf(cursor.getString(cursor.getColumnIndexOrThrow("difficulty"))),
+                        isEnabled = cursor.getInt(cursor.getColumnIndexOrThrow("is_enabled")) == 1
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun upsertAppLimit(limit: AppLimitRule) {
+        val cv = ContentValues().apply {
+            put("id", limit.id)
+            put("name", limit.name)
+            put("target_packages", limit.targetPackages.joinToString(","))
+            put("daily_time_limit", limit.dailyTimeLimitMinutes)
+            put("daily_open_limit", limit.dailyOpenLimit)
+            put("difficulty", limit.difficulty.name)
+            put("is_enabled", if (limit.isEnabled) 1 else 0)
+        }
+        writableDatabase.insertWithOnConflict("app_limits", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteAppLimit(id: String) {
+        writableDatabase.delete("app_limits", "id = ?", arrayOf(id))
+    }
+
+    fun getAllAppGroups(): List<AppGroup> {
+        val list = mutableListOf<AppGroup>()
+        readableDatabase.rawQuery("SELECT * FROM app_groups", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(
+                    AppGroup(
+                        id = cursor.getString(cursor.getColumnIndexOrThrow("id")),
+                        name = cursor.getString(cursor.getColumnIndexOrThrow("name")),
+                        iconKey = cursor.getString(cursor.getColumnIndexOrThrow("icon_key")),
+                        packages = decodeSet(cursor.getString(cursor.getColumnIndexOrThrow("packages")))
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun upsertAppGroup(group: AppGroup) {
+        val cv = ContentValues().apply {
+            put("id", group.id)
+            put("name", group.name)
+            put("icon_key", group.iconKey)
+            put("packages", group.packages.joinToString(","))
+        }
+        writableDatabase.insertWithOnConflict("app_groups", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun getDailyStats(dateKey: String): DailyStats {
+        readableDatabase.rawQuery(
+            "SELECT * FROM daily_stats WHERE date_key = ?",
+            arrayOf(dateKey)
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) {
+                return DailyStats(dateKey, 0, 0, 0, 0, 75)
+            }
+            return DailyStats(
+                dateKey = cursor.getString(cursor.getColumnIndexOrThrow("date_key")),
+                focusMinutes = cursor.getInt(cursor.getColumnIndexOrThrow("focus_minutes")),
+                blockedAttempts = cursor.getInt(cursor.getColumnIndexOrThrow("blocked_attempts")),
+                savedMinutes = cursor.getInt(cursor.getColumnIndexOrThrow("saved_minutes")),
+                gemsEarned = cursor.getInt(cursor.getColumnIndexOrThrow("gems_earned")),
+                focusScore = cursor.getInt(cursor.getColumnIndexOrThrow("focus_score"))
+            )
+        }
+    }
+
+    fun getRecentStats(limit: Int = 7): List<DailyStats> {
+        val list = mutableListOf<DailyStats>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM daily_stats ORDER BY date_key DESC LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(
+                    DailyStats(
+                        dateKey = cursor.getString(cursor.getColumnIndexOrThrow("date_key")),
+                        focusMinutes = cursor.getInt(cursor.getColumnIndexOrThrow("focus_minutes")),
+                        blockedAttempts = cursor.getInt(cursor.getColumnIndexOrThrow("blocked_attempts")),
+                        savedMinutes = cursor.getInt(cursor.getColumnIndexOrThrow("saved_minutes")),
+                        gemsEarned = cursor.getInt(cursor.getColumnIndexOrThrow("gems_earned")),
+                        focusScore = cursor.getInt(cursor.getColumnIndexOrThrow("focus_score"))
+                    )
+                )
+            }
+        }
+        return list.reversed()
+    }
+
+    fun upsertDailyStats(stats: DailyStats) {
+        val cv = ContentValues().apply {
+            put("date_key", stats.dateKey)
+            put("focus_minutes", stats.focusMinutes)
+            put("blocked_attempts", stats.blockedAttempts)
+            put("saved_minutes", stats.savedMinutes)
+            put("gems_earned", stats.gemsEarned)
+            put("focus_score", stats.focusScore)
+        }
+        writableDatabase.insertWithOnConflict("daily_stats", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    private fun decodeSet(raw: String): Set<String> =
+        if (raw.isBlank()) emptySet() else raw.split(",").filter { it.isNotBlank() }.toSet()
+
+    private fun decodeIntSet(raw: String): Set<Int> =
+        if (raw.isBlank()) emptySet() else raw.split(",").mapNotNull { it.toIntOrNull() }.toSet()
+
+    companion object {
+        private const val DB_NAME = "opal_focus.db"
+        private const val DB_VERSION = 1
+    }
+}

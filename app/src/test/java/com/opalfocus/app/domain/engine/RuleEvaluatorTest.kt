@@ -1,0 +1,203 @@
+package com.opalfocus.app.domain.engine
+
+import com.opalfocus.app.domain.model.AppLimitRule
+import com.opalfocus.app.domain.model.BlockDecision
+import com.opalfocus.app.domain.model.BlockMode
+import com.opalfocus.app.domain.model.DifficultyLevel
+import com.opalfocus.app.domain.model.FocusSession
+import com.opalfocus.app.domain.model.ScheduleRule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+
+class RuleEvaluatorTest {
+
+    private val exempt = setOf("com.opalfocus.app", "com.android.systemui", "com.android.dialer")
+
+    private fun timeAt(hour: Int, minute: Int, dayOfWeek: Int = Calendar.MONDAY): Long {
+        return Calendar.getInstance().apply {
+            set(Calendar.YEAR, 2026)
+            set(Calendar.MONTH, Calendar.DECEMBER)
+            set(Calendar.DAY_OF_MONTH, 14) // Monday
+            while (get(Calendar.DAY_OF_WEEK) != dayOfWeek) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    @Test
+    fun `block list session blocks target package and allows others`() {
+        val now = timeAt(10, 0)
+        val session = FocusSession(
+            id = "s1",
+            name = "Deep Work",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startTimeMillis = now - 60_000,
+            endTimeMillis = now + 600_000
+        )
+
+        val blocked = RuleEvaluator.evaluatePackage(
+            packageName = "com.instagram.android",
+            nowMillis = now,
+            activeSession = session,
+            schedules = emptyList(),
+            appLimits = emptyList(),
+            usageMinutesProvider = { 0 },
+            openCountProvider = { 0 },
+            exemptPackages = exempt
+        )
+        assertTrue(blocked is BlockDecision.Blocked)
+
+        val allowed = RuleEvaluator.evaluatePackage(
+            packageName = "com.whatsapp",
+            nowMillis = now,
+            activeSession = session,
+            schedules = emptyList(),
+            appLimits = emptyList(),
+            usageMinutesProvider = { 0 },
+            openCountProvider = { 0 },
+            exemptPackages = exempt
+        )
+        assertEquals(BlockDecision.Allowed, allowed)
+    }
+
+    @Test
+    fun `allow only session blocks non-whitelisted apps but preserves exempt system packages`() {
+        val now = timeAt(10, 0)
+        val session = FocusSession(
+            id = "s2",
+            name = "Exam Mode",
+            blockMode = BlockMode.ALLOW_ONLY,
+            targetPackages = setOf("com.google.android.apps.docs"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startTimeMillis = now - 60_000,
+            endTimeMillis = now + 600_000
+        )
+
+        val blocked = RuleEvaluator.evaluatePackage(
+            packageName = "com.google.android.youtube",
+            nowMillis = now,
+            activeSession = session,
+            schedules = emptyList(),
+            appLimits = emptyList(),
+            usageMinutesProvider = { 0 },
+            openCountProvider = { 0 },
+            exemptPackages = exempt
+        )
+        assertTrue(blocked is BlockDecision.Blocked)
+
+        val dialer = RuleEvaluator.evaluatePackage(
+            packageName = "com.android.dialer",
+            nowMillis = now,
+            activeSession = session,
+            schedules = emptyList(),
+            appLimits = emptyList(),
+            usageMinutesProvider = { 0 },
+            openCountProvider = { 0 },
+            exemptPackages = exempt
+        )
+        assertEquals(BlockDecision.Allowed, dialer)
+    }
+
+    @Test
+    fun `overnight schedule enforces block across midnight`() {
+        val sleepRule = ScheduleRule(
+            id = "sleep",
+            name = "Sleep Wind-Down",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.zhiliaoapp.musically"),
+            difficulty = DifficultyLevel.TIMEOUT,
+            startMinuteOfDay = 23 * 60,
+            endMinuteOfDay = 7 * 60,
+            daysOfWeek = setOf(1, 2, 3, 4, 5, 6, 7),
+            isEnabled = true
+        )
+
+        val at1130pm = timeAt(23, 30, Calendar.MONDAY)
+        val at0300am = timeAt(3, 0, Calendar.TUESDAY)
+        val at1000am = timeAt(10, 0, Calendar.TUESDAY)
+
+        assertTrue(
+            RuleEvaluator.evaluatePackage(
+                "com.zhiliaoapp.musically", at1130pm, null, listOf(sleepRule), emptyList(),
+                { 0 }, { 0 }, exempt
+            ) is BlockDecision.Blocked
+        )
+        assertTrue(
+            RuleEvaluator.evaluatePackage(
+                "com.zhiliaoapp.musically", at0300am, null, listOf(sleepRule), emptyList(),
+                { 0 }, { 0 }, exempt
+            ) is BlockDecision.Blocked
+        )
+        assertEquals(
+            BlockDecision.Allowed,
+            RuleEvaluator.evaluatePackage(
+                "com.zhiliaoapp.musically", at1000am, null, listOf(sleepRule), emptyList(),
+                { 0 }, { 0 }, exempt
+            )
+        )
+    }
+
+    @Test
+    fun `daily time and open limits trigger block when exceeded`() {
+        val now = timeAt(14, 0)
+        val limit = AppLimitRule(
+            id = "lim1",
+            name = "Social Cap",
+            targetPackages = setOf("com.instagram.android"),
+            dailyTimeLimitMinutes = 30,
+            dailyOpenLimit = 5,
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            isEnabled = true
+        )
+
+        val underLimit = RuleEvaluator.evaluatePackage(
+            "com.instagram.android", now, null, emptyList(), listOf(limit),
+            { 15 }, { 3 }, exempt
+        )
+        assertEquals(BlockDecision.Allowed, underLimit)
+
+        val overTime = RuleEvaluator.evaluatePackage(
+            "com.instagram.android", now, null, emptyList(), listOf(limit),
+            { 30 }, { 2 }, exempt
+        )
+        assertTrue(overTime is BlockDecision.Blocked)
+
+        val overOpens = RuleEvaluator.evaluatePackage(
+            "com.instagram.android", now, null, emptyList(), listOf(limit),
+            { 10 }, { 6 }, exempt
+        )
+        assertTrue(overOpens is BlockDecision.Blocked)
+    }
+
+    @Test
+    fun `next schedule transition returns exact future boundary`() {
+        val now = timeAt(8, 30, Calendar.MONDAY)
+        val workRule = ScheduleRule(
+            id = "work",
+            name = "Work",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 17 * 60,
+            daysOfWeek = setOf(1),
+            isEnabled = true
+        )
+
+        val next = RuleEvaluator.computeNextScheduleTransitionMillis(now, listOf(workRule))
+        assertNotNull(next)
+        assertEquals(timeAt(9, 0, Calendar.MONDAY), next)
+        assertFalse(RuleEvaluator.hasActiveStrictLock(now, null, listOf(workRule)))
+        assertTrue(RuleEvaluator.hasActiveStrictLock(timeAt(9, 5, Calendar.MONDAY), null, listOf(workRule)))
+    }
+}

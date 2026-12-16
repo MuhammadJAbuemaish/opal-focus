@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpalFocus</string>
+    <string name="accessibility_service_label">محرك الحظر والحماية — OpalFocus</string>
+    <string name="accessibility_service_description">حظر فوري للتطبيقات وحماية من الإزالة يعتمد على الأحداث فقط (بدون فحص متكرر في الخلفية) للحفاظ على البطارية وحماية جلسات التركيز العميق.</string>
+    <string name="device_admin_label">حماية OpalFocus ضد الحذف</string>
+    <string name="device_admin_description">يمنع حذف التطبيق بشكل متسرع أثناء تفعيل الحماية أو جلسات Deep Focus.</string>
+    <string name="notification_channel_name">جلسات التركيز</string>
+    <string name="notification_channel_desc">عدّاد جلسة التركيز النشطة وتنبيهات الجداول الزمنية</string>
+</resources>
