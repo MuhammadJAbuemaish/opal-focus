@@ -140,11 +140,11 @@ class OpalDatabaseHelper(context: Context) :
             })
         }
 
-        // Pre-configured Opal-style default schedules (disabled by default until user picks apps or enables)
+        // Pre-configured Opal-style default schedules: Work Time (Weekdays) & Weekend Zen (Weekends)
         val defaultSchedules = listOf(
             ScheduleRule(
                 id = "sched_work",
-                name = "Deep Work Hours",
+                name = "Work Time",
                 blockMode = BlockMode.BLOCK_LIST,
                 targetPackages = defaultGroups[0].packages + defaultGroups[1].packages,
                 difficulty = DifficultyLevel.DEEP_FOCUS,
@@ -154,14 +154,14 @@ class OpalDatabaseHelper(context: Context) :
                 isEnabled = false
             ),
             ScheduleRule(
-                id = "sched_sleep",
-                name = "Sleep Wind-Down",
+                id = "sched_weekend",
+                name = "Weekend Zen",
                 blockMode = BlockMode.BLOCK_LIST,
                 targetPackages = defaultGroups[0].packages + defaultGroups[1].packages,
-                difficulty = DifficultyLevel.TIMEOUT,
-                startMinuteOfDay = 23 * 60,
-                endMinuteOfDay = 7 * 60,
-                daysOfWeek = setOf(1, 2, 3, 4, 5, 6, 7),
+                difficulty = DifficultyLevel.NORMAL,
+                startMinuteOfDay = 10 * 60,
+                endMinuteOfDay = 18 * 60,
+                daysOfWeek = setOf(6, 7),
                 isEnabled = false
             )
         )

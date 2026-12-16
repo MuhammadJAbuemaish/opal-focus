@@ -2,9 +2,10 @@ package com.opalfocus.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,10 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Hexagon
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,6 +32,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,11 +47,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.opalfocus.app.ui.OpalViewModel
-import com.opalfocus.app.ui.screens.AnalyticsScreen
 import com.opalfocus.app.ui.screens.HomeScreen
+import com.opalfocus.app.ui.screens.MilestonesScreen
+import com.opalfocus.app.ui.screens.MyAppsScreen
 import com.opalfocus.app.ui.screens.OnboardingScreen
 import com.opalfocus.app.ui.screens.ProtectionScreen
 import com.opalfocus.app.ui.screens.RulesScreen
+import com.opalfocus.app.ui.screens.TimerScreen
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import com.opalfocus.app.ui.theme.OpalFocusTheme
@@ -68,6 +72,13 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+private enum class SubRoute {
+    NONE,
+    MILESTONES,
+    SETTINGS,
+    ALL_RULES
 }
 
 private data class NavTab(val label: String, val icon: ImageVector)
@@ -100,72 +111,105 @@ private fun OpalRoot(
 private fun OpalMainScaffold(viewModel: OpalViewModel) {
     val s = LocalStrings.current
     var currentTab by remember { mutableIntStateOf(0) }
+    var subRoute by remember { mutableStateOf(SubRoute.NONE) }
+
+    if (subRoute != SubRoute.NONE) {
+        BackHandler {
+            subRoute = when (subRoute) {
+                SubRoute.SETTINGS -> SubRoute.MILESTONES
+                else -> SubRoute.NONE
+            }
+        }
+    }
 
     val tabs = listOf(
-        NavTab(s.navHome, Icons.Default.Diamond),
-        NavTab(s.navBlocks, Icons.Default.GridView),
-        NavTab(s.navReports, Icons.Default.BarChart),
-        NavTab(s.navProfile, Icons.Default.Person)
+        NavTab(s.navHome, Icons.Default.Hexagon),
+        NavTab(s.navMyApps, Icons.Default.GridView),
+        NavTab(s.navTimer, Icons.Default.Timer)
     )
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        when (currentTab) {
-            0 -> HomeScreen(
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        when (subRoute) {
+            SubRoute.MILESTONES -> MilestonesScreen(
                 viewModel = viewModel,
-                onGoToProtection = { currentTab = 3 },
-                onGoToBlocks = { currentTab = 1 }
+                onBack = { subRoute = SubRoute.NONE },
+                onOpenSettings = { subRoute = SubRoute.SETTINGS }
             )
-            1 -> RulesScreen(viewModel = viewModel)
-            2 -> AnalyticsScreen(viewModel = viewModel)
-            else -> ProtectionScreen(viewModel = viewModel)
+            SubRoute.SETTINGS -> ProtectionScreen(viewModel = viewModel)
+            SubRoute.ALL_RULES -> RulesScreen(
+                viewModel = viewModel,
+                onBack = { subRoute = SubRoute.NONE }
+            )
+            SubRoute.NONE -> {
+                when (currentTab) {
+                    0 -> HomeScreen(
+                        viewModel = viewModel,
+                        onOpenMilestones = { subRoute = SubRoute.MILESTONES },
+                        onOpenSettings = { subRoute = SubRoute.SETTINGS },
+                        onOpenMyApps = { currentTab = 1 },
+                        onOpenTimer = { currentTab = 2 }
+                    )
+                    1 -> MyAppsScreen(
+                        viewModel = viewModel,
+                        onOpenAllRules = { subRoute = SubRoute.ALL_RULES }
+                    )
+                    else -> TimerScreen(viewModel = viewModel)
+                }
+            }
         }
 
-        // Opal Floating Frosted Glass Pill Dock
-        Surface(
-            shape = CircleShape,
-            color = Color(0xEB111218),
-            border = BorderStroke(1.dp, OpalColors.CardBorder),
-            shadowElevation = 18.dp,
+        // Exact Opal 3-Tab Bottom Navigation Bar ("Home" | "My apps" | "Timer")
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp)
                 .fillMaxWidth()
+                .background(Color(0xF0050506))
+                .navigationBarsPadding()
         ) {
+            HorizontalDivider(color = Color(0xFF1A1C1B), thickness = 1.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabs.forEachIndexed { index, tab ->
-                    val selected = currentTab == index
-                    Surface(
-                        shape = CircleShape,
-                        color = if (selected) Color(0x1FFFFFFF) else Color.Transparent,
+                    val selected = subRoute == SubRoute.NONE && currentTab == index
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable { currentTab = index }
+                            .clickable {
+                                subRoute = SubRoute.NONE
+                                currentTab = index
+                            }
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                        Surface(
+                            shape = CircleShape,
+                            color = if (selected) OpalColors.MintPillBg else Color.Transparent
                         ) {
                             Icon(
                                 imageVector = tab.icon,
                                 contentDescription = tab.label,
-                                tint = if (selected) OpalColors.PrimaryWhite else OpalColors.TextMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = tab.label,
-                                color = if (selected) OpalColors.PrimaryWhite else OpalColors.TextMuted,
-                                fontSize = 10.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                tint = if (selected) OpalColors.MintSage else OpalColors.TextMuted,
+                                modifier = Modifier
+                                    .padding(horizontal = 18.dp, vertical = 6.dp)
+                                    .size(21.dp)
                             )
                         }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = tab.label,
+                            color = if (selected) OpalColors.MintSage else OpalColors.TextMuted,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                        )
                     }
                 }
             }

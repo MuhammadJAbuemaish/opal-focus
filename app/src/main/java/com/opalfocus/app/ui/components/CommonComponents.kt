@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.FilterChip
@@ -56,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -65,6 +69,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,7 +82,7 @@ import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 
 /**
- * Pure OLED Black canvas with subtle ambient Opal aurora glow at the top.
+ * Pure OLED Black canvas with Opal's subtle ambient dark-stone radial glow at top.
  */
 @Composable
 fun OpalAuroraBackground(
@@ -92,21 +97,18 @@ fun OpalAuroraBackground(
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0x2A4F8EFF), Color(0x149D7BFF), Color.Transparent),
-                    center = Offset(size.width * 0.5f, size.height * 0.06f),
-                    radius = size.width * 0.85f
+                    colors = listOf(Color(0x1E9EE8BF), Color(0x0E70B8FF), Color.Transparent),
+                    center = Offset(size.width * 0.5f, size.height * 0.14f),
+                    radius = size.width * 0.78f
                 ),
-                radius = size.width * 0.85f,
-                center = Offset(size.width * 0.5f, size.height * 0.06f)
+                radius = size.width * 0.78f,
+                center = Offset(size.width * 0.5f, size.height * 0.14f)
             )
         }
         content()
     }
 }
 
-/**
- * Frosted dark glass card matching Opal's translucent black aesthetic.
- */
 @Composable
 fun OpalCard(
     modifier: Modifier = Modifier,
@@ -116,7 +118,7 @@ fun OpalCard(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor)
     ) {
@@ -124,9 +126,6 @@ fun OpalCard(
     }
 }
 
-/**
- * Signature Opal Pure-White Capsule CTA Button.
- */
 @Composable
 fun OpalCapsuleButton(
     onClick: () -> Unit,
@@ -146,7 +145,7 @@ fun OpalCapsuleButton(
             disabledContainerColor = Color(0x33FFFFFF),
             disabledContentColor = Color(0x88FFFFFF)
         ),
-        modifier = modifier.height(54.dp),
+        modifier = modifier.height(52.dp),
         content = content
     )
 }
@@ -165,10 +164,10 @@ fun OpalOutlinedCapsuleButton(
         shape = CircleShape,
         border = BorderStroke(1.dp, borderColor),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = OpalColors.GlassFill,
+            containerColor = OpalColors.SurfaceElevated,
             contentColor = OpalColors.TextPrimary
         ),
-        modifier = modifier.height(48.dp),
+        modifier = modifier.height(46.dp),
         content = content
     )
 }
@@ -182,8 +181,8 @@ fun PillBadge(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        color = color.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.35f))
+        color = color.copy(alpha = 0.15f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.38f))
     ) {
         Text(
             text = text,
@@ -191,6 +190,156 @@ fun PillBadge(
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+    }
+}
+
+/**
+ * Circular locked app badge matching Opal's "Blocked apps" rings with padlock overlay.
+ */
+@Composable
+fun LockedAppBadge(
+    packageName: String,
+    label: String,
+    bottomCaption: String,
+    ringColor: Color = OpalColors.MintSage,
+    onClick: (() -> Unit)? = null
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(74.dp)
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+    ) {
+        Box(
+            modifier = Modifier
+                .size(62.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF1A1C1B))
+                .border(1.5.dp, ringColor.copy(alpha = 0.75f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            InstalledAppIcon(
+                packageName = packageName,
+                fallbackLabel = label,
+                size = 46.dp,
+                cornerRadius = 23.dp
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = label,
+            color = OpalColors.TextPrimary,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = bottomCaption,
+            color = ringColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * 2x2 Category Box grid matching Opal's "Distracting / Always allowed" boxes.
+ */
+@Composable
+fun AppCategoryBox(
+    title: String,
+    subtitle: String,
+    packages: Set<String>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shown = remember(packages) { packages.take(3) }
+    val extra = (packages.size - shown.size).coerceAtLeast(0)
+
+    Column(
+        modifier = modifier
+            .width(126.dp)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.Start
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = OpalColors.Surface,
+            border = BorderStroke(1.dp, OpalColors.CardBorder),
+            modifier = Modifier.size(126.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    CategorySlotIcon(shown.getOrNull(0))
+                    CategorySlotIcon(shown.getOrNull(1))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CategorySlotIcon(shown.getOrNull(2))
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF232624)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (extra > 0) "+$extra" else "+",
+                            color = OpalColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(title, color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(subtitle, color = OpalColors.TextMuted, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun CategorySlotIcon(pkg: String?) {
+    if (pkg != null) {
+        InstalledAppIcon(
+            packageName = pkg,
+            fallbackLabel = pkg.substringAfterLast('.'),
+            size = 40.dp,
+            cornerRadius = 11.dp
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(Color(0xFF1D201E))
         )
     }
 }
@@ -230,18 +379,21 @@ fun LanguagePillSwitcher(
     }
 }
 
+/**
+ * Opal's signature iridescent gemstone resting on a dark obsidian pedestal.
+ */
 @Composable
-fun OpalGemVisual(
+fun OpalGemHeroWithPedestal(
     modifier: Modifier = Modifier,
-    size: Dp = 84.dp,
-    accentColor: Color = OpalColors.ElectricBlue
+    size: Dp = 156.dp,
+    accentColor: Color = OpalColors.MintSage
 ) {
     val transition = rememberInfiniteTransition(label = "gem_pulse")
     val pulse by transition.animateFloat(
         initialValue = 0.88f,
-        targetValue = 1.12f,
+        targetValue = 1.08f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2400),
+            animation = tween(2600),
             repeatMode = RepeatMode.Reverse
         ),
         label = "gem_scale"
@@ -251,115 +403,98 @@ fun OpalGemVisual(
         val w = this.size.width
         val h = this.size.height
         val cx = w / 2f
-        val cy = h / 2f
+        val cy = h * 0.44f
 
+        // Soft aura behind the stone
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    accentColor.copy(alpha = 0.36f),
-                    OpalColors.Amethyst.copy(alpha = 0.16f),
+                    accentColor.copy(alpha = 0.34f),
+                    OpalColors.ElectricBlue.copy(alpha = 0.18f),
                     Color.Transparent
                 ),
                 center = Offset(cx, cy),
-                radius = (w / 2f) * pulse
+                radius = (w * 0.48f) * pulse
             ),
-            radius = (w / 2f) * pulse,
+            radius = (w * 0.48f) * pulse,
             center = Offset(cx, cy)
         )
 
-        val top = Offset(cx, h * 0.10f)
-        val right = Offset(w * 0.84f, h * 0.36f)
-        val bottomRight = Offset(w * 0.68f, h * 0.88f)
-        val bottomLeft = Offset(w * 0.32f, h * 0.88f)
-        val left = Offset(w * 0.16f, h * 0.36f)
-        val center = Offset(cx, h * 0.46f)
+        // Stone pedestal
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                listOf(Color(0xFF282B2A), Color(0xFF0E100F))
+            ),
+            topLeft = Offset(w * 0.30f, h * 0.78f),
+            size = Size(w * 0.40f, h * 0.14f),
+            cornerRadius = CornerRadius(14f, 14f)
+        )
+        drawOval(
+            color = Color(0xFF191C1B),
+            topLeft = Offset(w * 0.34f, h * 0.73f),
+            size = Size(w * 0.32f, h * 0.08f)
+        )
+
+        // Organic faceted Opal gemstone
+        val top = Offset(cx, h * 0.12f)
+        val topRight = Offset(w * 0.76f, h * 0.28f)
+        val midRight = Offset(w * 0.80f, h * 0.56f)
+        val bottom = Offset(cx, h * 0.75f)
+        val midLeft = Offset(w * 0.22f, h * 0.54f)
+        val topLeft = Offset(w * 0.28f, h * 0.26f)
+        val core = Offset(cx * 0.96f, h * 0.43f)
 
         val body = Path().apply {
             moveTo(top.x, top.y)
-            lineTo(right.x, right.y)
-            lineTo(bottomRight.x, bottomRight.y)
-            lineTo(bottomLeft.x, bottomLeft.y)
-            lineTo(left.x, left.y)
+            lineTo(topRight.x, topRight.y)
+            lineTo(midRight.x, midRight.y)
+            lineTo(bottom.x, bottom.y)
+            lineTo(midLeft.x, midLeft.y)
+            lineTo(topLeft.x, topLeft.y)
             close()
         }
         drawPath(
             path = body,
             brush = Brush.linearGradient(
-                colors = listOf(OpalColors.CyanEmerald, accentColor, OpalColors.Amethyst),
-                start = top,
-                end = bottomRight
+                colors = listOf(Color(0xFFB8F2D0), Color(0xFF63D2FF), Color(0xFF9F7BFF)),
+                start = topLeft,
+                end = midRight
             )
         )
 
-        val topLeftFacet = Path().apply {
+        val highlight = Path().apply {
             moveTo(top.x, top.y)
-            lineTo(left.x, left.y)
-            lineTo(center.x, center.y)
+            lineTo(topLeft.x, topLeft.y)
+            lineTo(core.x, core.y)
             close()
         }
-        drawPath(topLeftFacet, color = Color.White.copy(alpha = 0.28f))
+        drawPath(highlight, color = Color.White.copy(alpha = 0.36f))
 
-        val bottomRightFacet = Path().apply {
-            moveTo(center.x, center.y)
-            lineTo(right.x, right.y)
-            lineTo(bottomRight.x, bottomRight.y)
+        val warmIridescence = Path().apply {
+            moveTo(core.x, core.y)
+            lineTo(topRight.x, topRight.y)
+            lineTo(midRight.x, midRight.y)
             close()
         }
-        drawPath(bottomRightFacet, color = Color.Black.copy(alpha = 0.24f))
+        drawPath(warmIridescence, color = Color(0x44FFE082))
+
+        val shadow = Path().apply {
+            moveTo(core.x, core.y)
+            lineTo(midRight.x, midRight.y)
+            lineTo(bottom.x, bottom.y)
+            lineTo(midLeft.x, midLeft.y)
+            close()
+        }
+        drawPath(shadow, color = Color.Black.copy(alpha = 0.18f))
     }
 }
 
 @Composable
-fun FocusScoreGauge(
-    score: Int,
+fun OpalGemVisual(
     modifier: Modifier = Modifier,
-    size: Dp = 122.dp
-) {
-    val s = LocalStrings.current
-    val clamped = score.coerceIn(0, 100)
-    val sweep = (clamped / 100f) * 260f
-
-    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.size(size)) {
-            val strokeWidth = 10.dp.toPx()
-            val pad = strokeWidth / 2f
-            val arcSize = Size(this.size.width - strokeWidth, this.size.height - strokeWidth)
-            drawArc(
-                color = Color(0x1FFFFFFF),
-                startAngle = 140f,
-                sweepAngle = 260f,
-                useCenter = false,
-                topLeft = Offset(pad, pad),
-                size = arcSize,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            )
-            drawArc(
-                brush = Brush.sweepGradient(
-                    listOf(OpalColors.Amethyst, OpalColors.ElectricBlue, OpalColors.CyanEmerald)
-                ),
-                startAngle = 140f,
-                sweepAngle = sweep,
-                useCenter = false,
-                topLeft = Offset(pad, pad),
-                size = arcSize,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            )
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "$clamped%",
-                color = OpalColors.TextPrimary,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = s.focusScoreLabel,
-                color = OpalColors.TextSecondary,
-                fontSize = 11.sp
-            )
-        }
-    }
-}
+    size: Dp = 84.dp,
+    accentColor: Color = OpalColors.MintSage
+) = OpalGemHeroWithPedestal(modifier = modifier, size = size, accentColor = accentColor)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -481,7 +616,7 @@ fun AppPickerDialog(
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = OpalColors.PrimaryWhite,
+                        focusedBorderColor = OpalColors.MintSage,
                         unfocusedBorderColor = OpalColors.CardBorder
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -522,7 +657,7 @@ fun AppPickerDialog(
                                     selected = if (isChecked) selected - app.packageName else selected + app.packageName
                                 },
                                 colors = CheckboxDefaults.colors(
-                                    checkedColor = OpalColors.PrimaryWhite,
+                                    checkedColor = OpalColors.MintSage,
                                     checkmarkColor = Color.Black
                                 )
                             )

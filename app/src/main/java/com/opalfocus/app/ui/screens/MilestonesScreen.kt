@@ -1,0 +1,310 @@
+package com.opalfocus.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.opalfocus.app.domain.model.DailyStats
+import com.opalfocus.app.ui.OpalViewModel
+import com.opalfocus.app.ui.components.InstalledAppIcon
+import com.opalfocus.app.ui.components.OpalAuroraBackground
+import com.opalfocus.app.ui.components.OpalCard
+import com.opalfocus.app.ui.components.OpalGemHeroWithPedestal
+import com.opalfocus.app.ui.theme.LocalStrings
+import com.opalfocus.app.ui.theme.OpalColors
+
+private data class MilestoneStone(
+    val title: String,
+    val progressText: String,
+    val ratio: Float,
+    val unlocked: Boolean
+)
+
+/**
+ * Exact match to Opal's "Milestones" & Analytics screen (opened from top-right Pentagon icon):
+ * - Top bar: Back arrow | "Milestones" | Gear button (opens Settings & Shield)
+ * - Horizontal Gem Milestones row ("First", "Invested", "Steadfast", "Driven", "Radiant")
+ * - Smooth Area Line Chart ("AVG SCREEN TIME & FOCUS")
+ * - Most Used Apps Today with real icons
+ */
+@Composable
+fun MilestonesScreen(
+    viewModel: OpalViewModel,
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val s = LocalStrings.current
+    val streak by viewModel.currentStreak.collectAsState()
+    val todayStats by viewModel.todayStats.collectAsState()
+    val weeklyStats by viewModel.weeklyStats.collectAsState()
+    val topApps by viewModel.topUsedApps.collectAsState()
+    val totalGems by viewModel.totalGems.collectAsState()
+
+    val effectiveStreak = streak.coerceAtLeast(1)
+    val focusHours = (todayStats.focusMinutes / 60).coerceAtLeast(0)
+
+    val stones = listOf(
+        MilestoneStone("First", "${effectiveStreak.coerceAtMost(1)}/1 day", 1f, true),
+        MilestoneStone("Invested", "${effectiveStreak.coerceAtMost(3)}/3 days", (effectiveStreak / 3f).coerceIn(0.15f, 1f), effectiveStreak >= 3),
+        MilestoneStone("Steadfast", "${effectiveStreak.coerceAtMost(7)}/7 days", (effectiveStreak / 7f).coerceIn(0.1f, 1f), effectiveStreak >= 7),
+        MilestoneStone("Driven", "$focusHours/10 hrs", (todayStats.focusMinutes / 600f).coerceIn(0.08f, 1f), todayStats.focusMinutes >= 600),
+        MilestoneStone("Radiant", "$totalGems/500 💎", (totalGems / 500f).coerceIn(0.08f, 1f), totalGems >= 500)
+    )
+
+    OpalAuroraBackground {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            // Top bar: Back | Milestones | Settings Gear
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = CircleShape,
+                        color = OpalColors.SurfaceElevated,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onBack)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s.back, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(s.milestonesTitle, color = OpalColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = OpalColors.SurfaceElevated,
+                    border = BorderStroke(1.dp, OpalColors.CardBorder),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenSettings)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Settings, contentDescription = s.settingsTitle, tint = OpalColors.TextPrimary, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+
+            // Horizontal Milestones Gem Strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                stones.forEach { stone ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.width(88.dp)
+                    ) {
+                        if (stone.unlocked) {
+                            OpalGemHeroWithPedestal(size = 78.dp)
+                        } else {
+                            // Unclaimed obsidian stone rock
+                            Box(
+                                modifier = Modifier
+                                    .size(78.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color(0xFF3E4240), Color(0xFF171918))
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("🪨", fontSize = 30.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        LinearProgressIndicator(
+                            progress = { stone.ratio },
+                            color = if (stone.unlocked) OpalColors.MintSage else OpalColors.TextSecondary,
+                            trackColor = OpalColors.SurfaceElevated,
+                            modifier = Modifier
+                                .width(54.dp)
+                                .height(3.dp)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(stone.title, color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(stone.progressText, color = OpalColors.TextMuted, fontSize = 11.sp)
+                    }
+                }
+            }
+
+            // AVG SCREEN TIME Smooth Area Chart
+            OpalCard {
+                Text(s.avgScreenTimeLabel, color = OpalColors.TextMuted, fontSize = 11.sp, letterSpacing = 0.8.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "${todayStats.focusMinutes}m focused • ${todayStats.savedMinutes}m saved",
+                    color = OpalColors.MintSage,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(14.dp))
+                OpalSmoothAreaChart(weeklyStats)
+            }
+
+            // Most Used Apps Today with real icons
+            OpalCard {
+                Text(s.mostUsedTodayFallback(), color = OpalColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                if (topApps.isEmpty()) {
+                    Text(s.permUsageSub, color = OpalColors.TextMuted, fontSize = 12.sp)
+                } else {
+                    val maxMin = topApps.maxOfOrNull { it.totalMinutes }?.coerceAtLeast(1) ?: 1
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        topApps.take(8).forEach { app ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                InstalledAppIcon(
+                                    packageName = app.packageName,
+                                    fallbackLabel = app.appName,
+                                    size = 36.dp,
+                                    cornerRadius = 18.dp
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(app.appName, color = OpalColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text("${app.totalMinutes}m • ${app.openCount}x", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    LinearProgressIndicator(
+                                        progress = { (app.totalMinutes.toFloat() / maxMin).coerceIn(0.05f, 1f) },
+                                        color = OpalColors.MintSage,
+                                        trackColor = OpalColors.SurfaceElevated,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpalSmoothAreaChart(stats: List<DailyStats>) {
+    val points = if (stats.size >= 2) stats.map { it.focusMinutes.toFloat() }
+    else listOf(20f, 35f, 30f, 55f, 70f, 90f)
+
+    val maxVal = points.maxOrNull()?.coerceAtLeast(30f) ?: 60f
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(150.dp)
+    ) {
+        val stepX = size.width / (points.size - 1).coerceAtLeast(1)
+        val coords = points.mapIndexed { idx, v ->
+            val x = idx * stepX
+            val y = size.height - ((v / maxVal).coerceIn(0.08f, 0.95f) * size.height)
+            Offset(x, y)
+        }
+
+        // Grid lines
+        for (i in 1..3) {
+            val y = size.height * (i / 4f)
+            drawLine(
+                color = Color.White.copy(alpha = 0.06f),
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = 1.dp.toPx()
+            )
+        }
+
+        val linePath = Path().apply {
+            moveTo(coords.first().x, coords.first().y)
+            for (i in 1 until coords.size) {
+                val prev = coords[i - 1]
+                val curr = coords[i]
+                val cx = (prev.x + curr.x) / 2f
+                cubicTo(cx, prev.y, cx, curr.y, curr.x, curr.y)
+            }
+        }
+
+        val fillPath = Path().apply {
+            addPath(linePath)
+            lineTo(coords.last().x, size.height)
+            lineTo(coords.first().x, size.height)
+            close()
+        }
+
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(
+                listOf(OpalColors.MintSage.copy(alpha = 0.25f), Color.Transparent)
+            )
+        )
+        drawPath(
+            path = linePath,
+            color = OpalColors.MintSage.copy(alpha = 0.85f),
+            style = Stroke(
+                width = 2.5.dp.toPx(),
+                cap = StrokeCap.Round,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+            )
+        )
+    }
+}
+
+private fun com.opalfocus.app.ui.theme.OpalStrings.mostUsedTodayFallback(): String =
+    if (isArabic) "أكثر التطبيقات استخداماً اليوم" else "Most Used Apps Today"
