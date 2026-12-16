@@ -88,6 +88,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -930,25 +931,69 @@ fun OpalHoldToConfirmButton(
     var isHolding by remember { mutableStateOf(false) }
     var showDone by remember { mutableStateOf(false) }
 
+    val tremorTransition = rememberInfiniteTransition(label = "holdTremor")
+    val tremorOsc by tremorTransition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(42, easing = LinearEasing), RepeatMode.Reverse),
+        label = "holdTremorX"
+    )
+
     val scale by animateFloatAsState(
-        targetValue = if (isHolding) 0.975f else 1f,
-        animationSpec = tween(140),
+        targetValue = when {
+            showDone -> 1.015f
+            isHolding -> 0.975f
+            else -> 1f
+        },
+        animationSpec = tween(120),
         label = "holdButtonScale"
     )
     val borderCol by animateColorAsState(
-        targetValue = if (isHolding) accentColor else accentColor.copy(alpha = 0.65f),
-        animationSpec = tween(180),
+        targetValue = when {
+            showDone -> Color.White
+            isHolding -> Color.White.copy(alpha = 0.85f)
+            else -> accentColor.copy(alpha = 0.65f)
+        },
+        animationSpec = tween(150),
         label = "holdButtonBorder"
     )
+    val idleGradient = remember(baseColor, accentColor) {
+        Brush.verticalGradient(
+            listOf(
+                Color(
+                    red = (baseColor.red * 1.18f + accentColor.red * 0.14f).coerceIn(0f, 1f),
+                    green = (baseColor.green * 1.18f + accentColor.green * 0.14f).coerceIn(0f, 1f),
+                    blue = (baseColor.blue * 1.18f + accentColor.blue * 0.14f).coerceIn(0f, 1f)
+                ),
+                baseColor,
+                Color(
+                    red = (baseColor.red * 0.65f).coerceIn(0f, 1f),
+                    green = (baseColor.green * 0.65f).coerceIn(0f, 1f),
+                    blue = (baseColor.blue * 0.65f).coerceIn(0f, 1f)
+                )
+            )
+        )
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(54.dp)
-            .scale(scale)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                if (isHolding) {
+                    val amp = 1.6f + progress.value * 3.2f
+                    translationX = tremorOsc * amp
+                }
+            }
             .clip(CircleShape)
-            .background(baseColor)
-            .border(if (isHolding) 2.dp else 1.5.dp, borderCol, CircleShape)
+            .background(idleGradient)
+            .border(
+                width = if (isHolding || showDone) 2.dp else 1.5.dp,
+                brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), borderCol)),
+                shape = CircleShape
+            )
             .alpha(if (enabled) 1f else 0.45f)
             .pointerInput(enabled, holdDurationMs) {
                 if (!enabled) return@pointerInput
@@ -957,8 +1002,8 @@ fun OpalHoldToConfirmButton(
                         isHolding = true
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         val holdJob = scope.launch {
-                            val steps = 6
-                            val stepDuration = (holdDurationMs / steps).coerceAtLeast(100)
+                            val steps = 12
+                            val stepDuration = (holdDurationMs / steps).coerceAtLeast(75)
                             for (i in 1..steps) {
                                 progress.animateTo(
                                     targetValue = i / steps.toFloat(),
@@ -971,7 +1016,7 @@ fun OpalHoldToConfirmButton(
                             isHolding = false
                             showDone = true
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            delay(180L)
+                            delay(200L)
                             showDone = false
                             progress.snapTo(0f)
                             onConfirmed()
@@ -998,8 +1043,8 @@ fun OpalHoldToConfirmButton(
                     .background(
                         Brush.horizontalGradient(
                             listOf(
-                                accentColor.copy(alpha = 0.45f),
-                                accentColor.copy(alpha = 0.75f)
+                                Color(0xFFE8FAEF),
+                                Color.White
                             )
                         )
                     )
@@ -1016,7 +1061,7 @@ fun OpalHoldToConfirmButton(
                     isHolding -> 1
                     else -> 0
                 },
-                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
+                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(110)) },
                 label = "holdLabelFade"
             ) { state ->
                 val label = when (state) {
@@ -1026,7 +1071,7 @@ fun OpalHoldToConfirmButton(
                 }
                 Text(
                     text = label,
-                    color = if (state != 0 && progress.value > 0.55f) Color.Black else textColor,
+                    color = if (showDone || (state != 0 && progress.value > 0.45f)) Color.Black else textColor,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
