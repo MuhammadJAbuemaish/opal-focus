@@ -33,6 +33,24 @@ object WebBlocker {
         "com.google.android.googlequicksearchbox"
     )
 
+    private val DIRECT_URL_NODE_IDS = listOf(
+        "com.android.chrome:id/url_bar",
+        "com.android.chrome:id/search_box_text",
+        "com.chrome.beta:id/url_bar",
+        "com.chrome.dev:id/url_bar",
+        "com.brave.browser:id/url_bar",
+        "com.microsoft.emmx:id/url_bar",
+        "com.sec.android.app.sbrowser:id/location_bar_edit_text",
+        "com.mi.globalbrowser:id/url_field",
+        "com.mi.globalbrowser:id/search_box_text",
+        "com.xiaomi.browser:id/url",
+        "org.mozilla.firefox:id/mozac_browser_toolbar_url_view",
+        "org.mozilla.fenix:id/mozac_browser_toolbar_url_view",
+        "com.google.android.googlequicksearchbox:id/search_plate",
+        "com.google.android.googlequicksearchbox:id/googleapp_search_box",
+        "com.google.android.googlequicksearchbox:id/omnibox_text"
+    )
+
     private val URL_VIEW_IDS = listOf(
         "url_bar",
         "location_bar_edit_text",
@@ -88,6 +106,10 @@ object WebBlocker {
         "simpcity",
         "fapello",
         "coomer",
+        "desisex",
+        "indiansex",
+        "arabsex",
+        "sexarab",
         "porn",
         "xxx",
         "nsfw",
@@ -101,8 +123,9 @@ object WebBlocker {
     )
 
     /**
-     * Collects candidate URL / search strings from Accessibility nodes using BFS
-     * so top toolbars and address bars are inspected first.
+     * Collects candidate URL / search strings cleanly:
+     * 1. Ultra-fast <1ms direct lookup via `findAccessibilityNodeInfosByViewId` on Chrome/MIUI/Firefox/Google omniboxes.
+     * 2. BFS fallback across event source, active window, and interactive windows so top toolbars are visited first.
      */
     fun extractBrowserSignals(
         eventSource: AccessibilityNodeInfo?,
@@ -110,6 +133,20 @@ object WebBlocker {
         windows: List<AccessibilityWindowInfo> = emptyList()
     ): List<String> {
         val signals = LinkedHashSet<String>()
+
+        fun scanDirectIds(root: AccessibilityNodeInfo?) {
+            if (root == null) return
+            for (resId in DIRECT_URL_NODE_IDS) {
+                val found = runCatching { root.findAccessibilityNodeInfosByViewId(resId) }.getOrNull() ?: continue
+                for (n in found) {
+                    val txt = n.text?.toString()?.trim()
+                    if (!txt.isNullOrBlank()) signals.add(txt)
+                }
+            }
+        }
+
+        scanDirectIds(rootNode)
+        if (signals.isEmpty()) scanDirectIds(eventSource)
 
         fun scanTreeBfs(start: AccessibilityNodeInfo?, maxNodes: Int) {
             if (start == null) return
@@ -139,13 +176,16 @@ object WebBlocker {
             }
         }
 
-        scanTreeBfs(eventSource, 45)
-        scanTreeBfs(rootNode, 240)
-        if (signals.isEmpty() && windows.isNotEmpty()) {
-            for (win in windows.take(5)) {
-                val pkg = win.root?.packageName?.toString().orEmpty()
-                if (pkg in BROWSER_PACKAGES) {
-                    scanTreeBfs(win.root, 120)
+        if (signals.isEmpty()) {
+            scanTreeBfs(eventSource, 45)
+            scanTreeBfs(rootNode, 240)
+            if (signals.isEmpty() && windows.isNotEmpty()) {
+                for (win in windows.take(5)) {
+                    val pkg = win.root?.packageName?.toString().orEmpty()
+                    if (pkg in BROWSER_PACKAGES) {
+                        scanDirectIds(win.root)
+                        if (signals.isEmpty()) scanTreeBfs(win.root, 120)
+                    }
                 }
             }
         }
