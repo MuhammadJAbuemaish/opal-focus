@@ -34,6 +34,7 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     val weeklyStats = repo.weeklyStats
     val protectionConfig = repo.protectionConfig
     val totalGems = repo.totalGems
+    val totalFocusMinutes = repo.totalFocusMinutes
     val currentStreak = repo.currentStreak
     val appLanguage = repo.appLanguage
     val onboardingCompleted = repo.onboardingCompleted

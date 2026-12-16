@@ -55,6 +55,9 @@ class FocusRepository(
     private val _totalGems = MutableStateFlow(prefs.getInt(KEY_TOTAL_GEMS, 0))
     val totalGems: StateFlow<Int> = _totalGems.asStateFlow()
 
+    private val _totalFocusMinutes = MutableStateFlow(prefs.getInt(KEY_TOTAL_FOCUS_MIN, 0))
+    val totalFocusMinutes: StateFlow<Int> = _totalFocusMinutes.asStateFlow()
+
     private val _currentStreak = MutableStateFlow(prefs.getInt(KEY_STREAK, 0))
     val currentStreak: StateFlow<Int> = _currentStreak.asStateFlow()
 
@@ -306,6 +309,9 @@ class FocusRepository(
         )
         db.upsertDailyStats(updated)
         addTotalGems(gems)
+        val nextFocusTotal = _totalFocusMinutes.value + minutes
+        _totalFocusMinutes.value = nextFocusTotal
+        prefs.edit().putInt(KEY_TOTAL_FOCUS_MIN, nextFocusTotal).apply()
         updateStreakForToday(key)
         refreshStats()
     }
@@ -376,6 +382,7 @@ class FocusRepository(
         private const val KEY_NEVER_ALLOWED_PKGS = "never_allowed_pkgs"
         private const val KEY_BLOCKED_DOMAINS = "blocked_domains"
         private const val KEY_TOTAL_GEMS = "total_gems"
+        private const val KEY_TOTAL_FOCUS_MIN = "total_focus_minutes"
         private const val KEY_STREAK = "streak_days"
         private const val KEY_LAST_STREAK_DATE = "last_streak_date"
         private const val KEY_LANGUAGE = "app_language"

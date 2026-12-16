@@ -23,6 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -85,19 +88,21 @@ fun MilestonesScreen(
     val weeklyStats by viewModel.weeklyStats.collectAsState()
     val topApps by viewModel.topUsedApps.collectAsState()
     val totalGems by viewModel.totalGems.collectAsState()
+    val totalFocusMinutes by viewModel.totalFocusMinutes.collectAsState()
     val userName by viewModel.userName.collectAsState()
     var editingProfileName by remember { mutableStateOf(false) }
     var draftProfileName by remember(userName) { mutableStateOf(userName) }
 
     val effectiveStreak = streak.coerceAtLeast(1)
-    val focusHours = (todayStats.focusMinutes / 60).coerceAtLeast(0)
+    val cumulativeFocusMin = maxOf(totalFocusMinutes, todayStats.focusMinutes)
+    val focusHoursText = String.format(java.util.Locale.US, "%.1f", cumulativeFocusMin / 60f)
 
     val stones = listOf(
         MilestoneStone("First", "${effectiveStreak.coerceAtMost(1)}/1 day", 1f, true),
         MilestoneStone("Invested", "${effectiveStreak.coerceAtMost(3)}/3 days", (effectiveStreak / 3f).coerceIn(0.15f, 1f), effectiveStreak >= 3),
         MilestoneStone("Steadfast", "${effectiveStreak.coerceAtMost(7)}/7 days", (effectiveStreak / 7f).coerceIn(0.1f, 1f), effectiveStreak >= 7),
-        MilestoneStone("Driven", "$focusHours/10 hrs", (todayStats.focusMinutes / 600f).coerceIn(0.08f, 1f), todayStats.focusMinutes >= 600),
-        MilestoneStone("Radiant", "$totalGems/500 💎", (totalGems / 500f).coerceIn(0.08f, 1f), totalGems >= 500)
+        MilestoneStone("Driven", "$focusHoursText/10 hrs", (cumulativeFocusMin / 600f).coerceIn(0.08f, 1f), cumulativeFocusMin >= 600),
+        MilestoneStone("Radiant", "$totalGems/500", (totalGems / 500f).coerceIn(0.08f, 1f), totalGems >= 500)
     )
 
     OpalAuroraBackground {
@@ -146,7 +151,7 @@ fun MilestonesScreen(
                 }
             }
 
-            // Personal Focus Profile Header (displays the current user's name if provided, editable anytime)
+            // Opal-inspired Profile Header: "THE FOCUS COMPANY" badge + Avatar + User's Display Name
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -156,6 +161,30 @@ fun MilestonesScreen(
                     },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Text(
+                    text = "THE FOCUS COMPANY",
+                    color = OpalColors.TextMuted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = OpalColors.SurfaceElevated,
+                    border = BorderStroke(1.5.dp, OpalColors.MintSage.copy(alpha = 0.45f)),
+                    modifier = Modifier.size(62.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            tint = OpalColors.MintSage,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -176,9 +205,9 @@ fun MilestonesScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = if (s.isArabic) {
-                        "إحصائيات تركيزك وإنجازاتك اليومية"
+                        "اضغط لتخصيص اسمك • إحصائياتك محلية بالكامل"
                     } else {
-                        "Your daily focus progress & milestones"
+                        "Tap to personalize name • 100% local profile"
                     },
                     color = OpalColors.MintSage.copy(alpha = 0.85f),
                     fontSize = 12.sp,
@@ -201,7 +230,7 @@ fun MilestonesScreen(
                                 onValueChange = { if (it.length <= 40) draftProfileName = it },
                                 singleLine = true,
                                 placeholder = {
-                                    Text(if (s.isArabic) "اكتب اسمك..." else "Your name...")
+                                    Text(if (s.isArabic) "اكتب اسمك الثنائي..." else "Your full name...")
                                 }
                             )
                         },
@@ -223,47 +252,77 @@ fun MilestonesScreen(
                 Spacer(Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "${focusHours}",
-                            color = OpalColors.MintSage,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = if (s.isArabic) "ساعات التركيز" else "FOCUS HOURS",
-                            color = OpalColors.TextMuted,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.8.sp
-                        )
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = OpalColors.SurfaceElevated,
+                        border = BorderStroke(1.dp, OpalColors.CardBorder),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.HourglassTop, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(22.dp))
+                            Column {
+                                Text(
+                                    text = "${focusHoursText}h",
+                                    color = OpalColors.MintSage,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = if (s.isArabic) "ساعات التركيز" else "FOCUS HOURS",
+                                    color = OpalColors.TextMuted,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.6.sp
+                                )
+                            }
+                        }
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "${effectiveStreak}",
-                            color = OpalColors.Amber,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = if (s.isArabic) "أيام الاستمرار" else "DAY STREAK",
-                            color = OpalColors.TextMuted,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.8.sp
-                        )
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = OpalColors.SurfaceElevated,
+                        border = BorderStroke(1.dp, OpalColors.CardBorder),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.LocalFireDepartment, contentDescription = null, tint = OpalColors.Amber, modifier = Modifier.size(22.dp))
+                            Column {
+                                Text(
+                                    text = "$effectiveStreak",
+                                    color = OpalColors.Amber,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = if (s.isArabic) "أيام الاستمرار" else "DAY STREAK",
+                                    color = OpalColors.TextMuted,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.6.sp
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // Horizontal Milestones Gem Strip
+            // Horizontal Milestones Gem Strip (sequentially lit unlocked stones + next active stone)
+            val firstLockedIndex = stones.indexOfFirst { !it.unlocked }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                stones.forEach { stone ->
+                stones.forEachIndexed { idx, stone ->
+                    val isNextTarget = idx == firstLockedIndex
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.width(88.dp)
@@ -271,20 +330,28 @@ fun MilestonesScreen(
                         if (stone.unlocked) {
                             OpalGemHeroWithPedestal(size = 78.dp)
                         } else {
-                            // Unclaimed faceted obsidian stone rock drawn on Canvas
-                            FacetedObsidianStone(size = 78.dp)
+                            FacetedObsidianStone(size = 78.dp, highlighted = isNextTarget)
                         }
                         Spacer(Modifier.height(6.dp))
                         LinearProgressIndicator(
                             progress = { stone.ratio },
-                            color = if (stone.unlocked) OpalColors.MintSage else OpalColors.TextSecondary,
+                            color = when {
+                                stone.unlocked -> OpalColors.MintSage
+                                isNextTarget -> OpalColors.CyanEmerald
+                                else -> OpalColors.TextSecondary
+                            },
                             trackColor = OpalColors.SurfaceElevated,
                             modifier = Modifier
                                 .width(54.dp)
                                 .height(3.dp)
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text(stone.title, color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = stone.title,
+                            color = if (stone.unlocked || isNextTarget) OpalColors.TextPrimary else OpalColors.TextMuted,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                         Text(stone.progressText, color = OpalColors.TextMuted, fontSize = 11.sp)
                     }
                 }
@@ -415,7 +482,7 @@ private fun OpalSmoothAreaChart(stats: List<DailyStats>) {
 }
 
 @Composable
-private fun FacetedObsidianStone(size: androidx.compose.ui.unit.Dp) {
+private fun FacetedObsidianStone(size: androidx.compose.ui.unit.Dp, highlighted: Boolean = false) {
     Canvas(modifier = Modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
@@ -430,12 +497,15 @@ private fun FacetedObsidianStone(size: androidx.compose.ui.unit.Dp) {
         }
         drawPath(
             path = outerRock,
-            brush = Brush.verticalGradient(listOf(Color(0xFF3A3E3C), Color(0xFF1A1D1C), Color(0xFF0E100F)))
+            brush = Brush.verticalGradient(
+                if (highlighted) listOf(Color(0xFF475752), Color(0xFF1E2825), Color(0xFF0E1311))
+                else listOf(Color(0xFF3A3E3C), Color(0xFF1A1D1C), Color(0xFF0E100F))
+            )
         )
         drawPath(
             path = outerRock,
-            color = Color.White.copy(alpha = 0.12f),
-            style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round)
+            color = if (highlighted) OpalColors.CyanEmerald.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.12f),
+            style = Stroke(width = if (highlighted) 1.8.dp.toPx() else 1.2.dp.toPx(), cap = StrokeCap.Round)
         )
         drawLine(
             color = Color.White.copy(alpha = 0.09f),
