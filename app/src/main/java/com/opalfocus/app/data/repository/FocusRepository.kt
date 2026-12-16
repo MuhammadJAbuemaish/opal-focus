@@ -104,6 +104,7 @@ class FocusRepository(
         )
         db.upsertSession(session)
         _activeSession.value = session
+        updateStreakForToday(todayKey())
         ScheduleAlarmReceiver.scheduleNextAlarm(context, _schedules.value, session)
         if (_protectionConfig.value.showTimerNotification) {
             FocusTimerService.start(context, session)

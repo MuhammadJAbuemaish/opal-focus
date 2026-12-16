@@ -368,7 +368,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                         baseColor = Color(0xFF1A221E),
                         textColor = OpalColors.PrimaryWhite,
                         holdDurationMs = 1300,
-                        enabled = selectedPackages.isNotEmpty(),
+                        enabled = true,
                         onConfirmed = {
                             viewModel.startSession(
                                 name = "Focus Timer",
@@ -390,7 +390,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                                 difficulty = difficulty
                             )
                         },
-                        enabled = selectedPackages.isNotEmpty(),
+                        enabled = true,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -399,7 +399,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                     }
                 }
 
-                // "Block apps" configuration pill
+                // "Block apps" configuration pill (matches Opal's "Block apps No" or count)
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Surface(
                         shape = CircleShape,
@@ -413,8 +413,13 @@ fun TimerScreen(viewModel: OpalViewModel) {
                         ) {
                             Icon(Icons.Default.Shield, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
+                            val countLabel = if (selectedPackages.isEmpty()) {
+                                if (s.isArabic) "لا يوجد" else "No"
+                            } else {
+                                "${selectedPackages.size} apps"
+                            }
                             Text(
-                                text = "${s.blockAppsBtn} • ${selectedPackages.size} (${difficulty.name.replace('_', ' ')})",
+                                text = "${s.blockAppsBtn} • $countLabel",
                                 color = OpalColors.TextSecondary,
                                 fontSize = 12.sp
                             )
@@ -437,17 +442,17 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             preset = preset,
                             startLabel = s.startBtn,
                             onStart = {
-                                if (selectedPackages.isNotEmpty()) {
-                                    viewModel.startSession(
-                                        name = preset.title,
-                                        durationMinutes = preset.durationMinutes,
-                                        blockMode = blockMode,
-                                        packages = selectedPackages,
-                                        difficulty = difficulty
-                                    )
-                                } else {
-                                    showAppPicker = true
+                                durationMinutes = preset.durationMinutes
+                                val targetPkgs = selectedPackages.ifEmpty {
+                                    appGroups.flatMap { it.packages }.toSet()
                                 }
+                                viewModel.startSession(
+                                    name = preset.title,
+                                    durationMinutes = preset.durationMinutes,
+                                    blockMode = blockMode,
+                                    packages = targetPkgs,
+                                    difficulty = difficulty
+                                )
                             }
                         )
                     }
@@ -470,17 +475,17 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             preset = preset,
                             startLabel = preset.subtitle,
                             onStart = {
-                                if (selectedPackages.isNotEmpty()) {
-                                    viewModel.startSession(
-                                        name = preset.title,
-                                        durationMinutes = preset.durationMinutes,
-                                        blockMode = blockMode,
-                                        packages = selectedPackages,
-                                        difficulty = difficulty
-                                    )
-                                } else {
-                                    showAppPicker = true
+                                durationMinutes = preset.durationMinutes
+                                val targetPkgs = selectedPackages.ifEmpty {
+                                    appGroups.flatMap { it.packages }.toSet()
                                 }
+                                viewModel.startSession(
+                                    name = preset.title,
+                                    durationMinutes = preset.durationMinutes,
+                                    blockMode = blockMode,
+                                    packages = targetPkgs,
+                                    difficulty = difficulty
+                                )
                             }
                         )
                     }
