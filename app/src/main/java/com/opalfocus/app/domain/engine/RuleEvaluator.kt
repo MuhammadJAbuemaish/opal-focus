@@ -15,12 +15,41 @@ import kotlin.math.min
  */
 object RuleEvaluator {
 
+    const val MAX_SESSION_MINUTES = 1440 // 24 hours safety cap
+
+    /**
+     * Critical OS, emergency, launcher, permission-dialog, and installer packages that
+     * must NEVER be blocked by app rules or Allow-Only mode (Settings tampering is handled
+     * separately and narrowly by SettingsGuard).
+     */
+    val CORE_SAFETY_EXEMPT = setOf(
+        "android",
+        "com.android.systemui",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.android.phone",
+        "com.android.server.telecom",
+        "com.android.incallui",
+        "com.android.dialer",
+        "com.google.android.dialer",
+        "com.android.emergency",
+        "com.android.settings",
+        "com.miui.home",
+        "com.miui.securitycenter",
+        "com.miui.aod",
+        "com.miui.notification",
+        "com.xiaomi.xmsf",
+        "com.google.android.gms",
+        "com.google.android.packageinstaller",
+        "com.android.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.miui.packageinstaller"
+    )
+
     /**
      * Evaluates whether [packageName] should be blocked at [nowMillis].
-     * Priority order:
-     * 1. Active Focus Session (unless currently in an active break window)
-     * 2. Active Recurring Schedule
-     * 3. Daily App Time / Open Limits
+     * Handles overlapping sessions, schedules, and limits deterministically by choosing
+     * the strictest matching active block.
      */
     fun evaluatePackage(
         packageName: String,
@@ -32,36 +61,40 @@ object RuleEvaluator {
         openCountProvider: (String) -> Int,
         exemptPackages: Set<String>
     ): BlockDecision {
-        if (packageName in exemptPackages) {
+        if (packageName in CORE_SAFETY_EXEMPT || packageName in exemptPackages) {
             return BlockDecision.Allowed
         }
 
+        val candidates = mutableListOf<BlockDecision.Blocked>()
+
         // 1. Active Focus Session
         if (activeSession != null && activeSession.isActive && nowMillis < activeSession.endTimeMillis) {
-            if (nowMillis < activeSession.breakEndMillis) {
-                return BlockDecision.Allowed
-            }
-            val shouldBlock = when (activeSession.blockMode) {
-                BlockMode.BLOCK_LIST -> packageName in activeSession.targetPackages
-                BlockMode.ALLOW_ONLY -> packageName !in activeSession.targetPackages
-            }
-            if (shouldBlock) {
-                return BlockDecision.Blocked(
-                    reasonTitle = "Focus Session Active",
-                    reasonSubtitle = if (activeSession.blockMode == BlockMode.ALLOW_ONLY) {
-                        "Allow-Only Mode is active. Only essential apps are permitted."
-                    } else {
-                        "Stay locked in until your session ends."
-                    },
-                    ruleName = activeSession.name,
-                    difficulty = activeSession.difficulty,
-                    unlockAtMillis = activeSession.endTimeMillis,
-                    targetPackage = packageName
-                )
+            if (nowMillis >= activeSession.breakEndMillis) {
+                val shouldBlock = when (activeSession.blockMode) {
+                    BlockMode.BLOCK_LIST -> packageName in activeSession.targetPackages
+                    BlockMode.ALLOW_ONLY ->
+                        activeSession.targetPackages.isNotEmpty() && packageName !in activeSession.targetPackages
+                }
+                if (shouldBlock) {
+                    candidates.add(
+                        BlockDecision.Blocked(
+                            reasonTitle = "Focus Session Active",
+                            reasonSubtitle = if (activeSession.blockMode == BlockMode.ALLOW_ONLY) {
+                                "Allow-Only Mode is active. Only essential apps are permitted."
+                            } else {
+                                "Stay locked in until your session ends."
+                            },
+                            ruleName = activeSession.name,
+                            difficulty = activeSession.difficulty,
+                            unlockAtMillis = activeSession.endTimeMillis,
+                            targetPackage = packageName
+                        )
+                    )
+                }
             }
         }
 
-        // 2. Active Recurring Schedules
+        // 2. Active Recurring Schedules (collect all matching overlapping schedules)
         val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
         val isoDay = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
         val prevIsoDay = if (isoDay == 1) 7 else isoDay - 1
@@ -75,16 +108,19 @@ object RuleEvaluator {
             if (windowEndMillis != null) {
                 val shouldBlock = when (schedule.blockMode) {
                     BlockMode.BLOCK_LIST -> packageName in schedule.targetPackages
-                    BlockMode.ALLOW_ONLY -> packageName !in schedule.targetPackages
+                    BlockMode.ALLOW_ONLY ->
+                        schedule.targetPackages.isNotEmpty() && packageName !in schedule.targetPackages
                 }
                 if (shouldBlock) {
-                    return BlockDecision.Blocked(
-                        reasonTitle = "Scheduled Block Active",
-                        reasonSubtitle = "Protected by your '${schedule.name}' schedule.",
-                        ruleName = schedule.name,
-                        difficulty = schedule.difficulty,
-                        unlockAtMillis = windowEndMillis,
-                        targetPackage = packageName
+                    candidates.add(
+                        BlockDecision.Blocked(
+                            reasonTitle = "Scheduled Block Active",
+                            reasonSubtitle = "Protected by your '${schedule.name}' schedule.",
+                            ruleName = schedule.name,
+                            difficulty = schedule.difficulty,
+                            unlockAtMillis = windowEndMillis,
+                            targetPackage = packageName
+                        )
                     )
                 }
             }
@@ -106,22 +142,30 @@ object RuleEvaluator {
                     timeExceeded -> "Daily limit reached ($usedMinutes / ${limit.dailyTimeLimitMinutes} min)."
                     else -> "Daily open limit reached ($opensToday / ${limit.dailyOpenLimit} opens)."
                 }
-                return BlockDecision.Blocked(
-                    reasonTitle = "Daily Limit Reached",
-                    reasonSubtitle = subtitle,
-                    ruleName = limit.name,
-                    difficulty = limit.difficulty,
-                    unlockAtMillis = nextMidnightMillis(nowMillis),
-                    targetPackage = packageName
+                candidates.add(
+                    BlockDecision.Blocked(
+                        reasonTitle = "Daily Limit Reached",
+                        reasonSubtitle = subtitle,
+                        ruleName = limit.name,
+                        difficulty = limit.difficulty,
+                        unlockAtMillis = nextMidnightMillis(nowMillis),
+                        targetPackage = packageName
+                    )
                 )
             }
         }
 
-        return BlockDecision.Allowed
+        if (candidates.isEmpty()) return BlockDecision.Allowed
+
+        // When multiple rules overlap on the same app, enforce the strictest difficulty & latest unlock
+        return candidates.maxWith(
+            compareBy<BlockDecision.Blocked> { it.difficulty.ordinal }
+                .thenBy { it.unlockAtMillis }
+        )
     }
 
     /**
-     * Checks if ANY rule (session or active schedule) currently enforces Deep Focus or strict protection.
+     * Checks if ANY rule (session or active schedule) currently enforces Deep Focus or Timeout protection.
      */
     fun hasActiveStrictLock(
         nowMillis: Long,
@@ -180,7 +224,7 @@ object RuleEvaluator {
         nowMillis: Long,
         schedules: List<ScheduleRule>
     ): Long? {
-        val enabled = schedules.filter { it.isEnabled }
+        val enabled = schedules.filter { it.isEnabled && it.startMinuteOfDay != it.endMinuteOfDay }
         if (enabled.isEmpty()) return null
 
         val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
@@ -201,7 +245,7 @@ object RuleEvaluator {
                     set(Calendar.MINUTE, schedule.startMinuteOfDay % 60)
                 }
                 val endCal = (dayCal.clone() as Calendar).apply {
-                    if (schedule.endMinuteOfDay <= schedule.startMinuteOfDay) {
+                    if (schedule.endMinuteOfDay < schedule.startMinuteOfDay) {
                         add(Calendar.DAY_OF_YEAR, 1)
                     }
                     set(Calendar.HOUR_OF_DAY, schedule.endMinuteOfDay / 60)
@@ -226,7 +270,6 @@ object RuleEvaluator {
         focusMinutes: Int,
         blockedAttempts: Int
     ): Int {
-        // Base score starts at 75; focus time boosts up to +25; excessive screen time reduces gently.
         val focusBonus = min(25, focusMinutes / 4)
         val screenPenalty = max(0, (totalScreenTimeMinutes - 120) / 15)
         val disciplineBonus = min(10, blockedAttempts / 2)
@@ -235,6 +278,7 @@ object RuleEvaluator {
 
     /**
      * Returns the exact end timestamp if [schedule] is active at [cal], or null if inactive.
+     * Note: start == end is intentionally treated as inactive to prevent accidental 24/7 lockouts.
      */
     internal fun activeScheduleEndMillis(
         schedule: ScheduleRule,
@@ -246,53 +290,42 @@ object RuleEvaluator {
         val start = schedule.startMinuteOfDay
         val end = schedule.endMinuteOfDay
 
-        return if (start < end) {
-            // Same-day schedule (e.g., 09:00 -> 17:00)
-            if (isoDay in schedule.daysOfWeek && minuteOfDay in start until end) {
-                (cal.clone() as Calendar).apply {
-                    set(Calendar.HOUR_OF_DAY, end / 60)
-                    set(Calendar.MINUTE, end % 60)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
-            } else {
-                null
-            }
-        } else if (start > end) {
-            // Overnight schedule (e.g., 22:30 -> 07:00)
-            when {
-                isoDay in schedule.daysOfWeek && minuteOfDay >= start -> {
-                    (cal.clone() as Calendar).apply {
-                        add(Calendar.DAY_OF_YEAR, 1)
-                        set(Calendar.HOUR_OF_DAY, end / 60)
-                        set(Calendar.MINUTE, end % 60)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                    }.timeInMillis
-                }
-                prevIsoDay in schedule.daysOfWeek && minuteOfDay < end -> {
+        return when {
+            start < end -> {
+                if (isoDay in schedule.daysOfWeek && minuteOfDay in start until end) {
                     (cal.clone() as Calendar).apply {
                         set(Calendar.HOUR_OF_DAY, end / 60)
                         set(Calendar.MINUTE, end % 60)
                         set(Calendar.SECOND, 0)
                         set(Calendar.MILLISECOND, 0)
                     }.timeInMillis
+                } else {
+                    null
                 }
-                else -> null
             }
-        } else {
-            // start == end -> 24-hour full day block when day matches
-            if (isoDay in schedule.daysOfWeek) {
-                (cal.clone() as Calendar).apply {
-                    add(Calendar.DAY_OF_YEAR, 1)
-                    set(Calendar.HOUR_OF_DAY, 0)
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
-            } else {
-                null
+            start > end -> {
+                when {
+                    isoDay in schedule.daysOfWeek && minuteOfDay >= start -> {
+                        (cal.clone() as Calendar).apply {
+                            add(Calendar.DAY_OF_YEAR, 1)
+                            set(Calendar.HOUR_OF_DAY, end / 60)
+                            set(Calendar.MINUTE, end % 60)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                    }
+                    prevIsoDay in schedule.daysOfWeek && minuteOfDay < end -> {
+                        (cal.clone() as Calendar).apply {
+                            set(Calendar.HOUR_OF_DAY, end / 60)
+                            set(Calendar.MINUTE, end % 60)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                    }
+                    else -> null
+                }
             }
+            else -> null
         }
     }
 

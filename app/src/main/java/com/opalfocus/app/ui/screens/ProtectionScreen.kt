@@ -152,10 +152,20 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
             )
             PermissionRow(
                 title = "Unrestricted Battery Mode",
-                subtitle = "Stops OEMs (Samsung/Xiaomi) from killing the Accessibility guard.",
+                subtitle = "Stops MIUI/Samsung from killing the Accessibility guard while keeping CPU asleep.",
                 granted = permissions.batteryOptimizationIgnored,
                 onClick = { PermissionHelper.requestIgnoreBatteryOptimizations(context) }
             )
+            if (PermissionHelper.isXiaomiOrMiui()) {
+                Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = { PermissionHelper.openMiuiAutostartSettings(context) },
+                    border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Redmi / MIUI: Enable Autostart & No Restrictions", color = OpalColors.Amber, fontSize = 12.sp)
+                }
+            }
         }
 
         // Hardening & Anti-Bypass Settings
@@ -225,6 +235,19 @@ fun ProtectionScreen(viewModel: OpalViewModel) {
                     ) {
                         Text("Remove PIN", color = OpalColors.Crimson)
                     }
+                }
+            }
+
+            if (config.antiUninstallAlwaysOn && !strictLockNow) {
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = {
+                        guardMutation { viewModel.repo.grantMaintenanceWindow(5) }
+                    },
+                    border = BorderStroke(1.dp, OpalColors.Amber.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Unlock Settings for 5 Min (Safe Maintenance)", color = OpalColors.Amber, fontSize = 12.sp)
                 }
             }
         }

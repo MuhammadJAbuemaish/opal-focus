@@ -328,7 +328,7 @@ fun HomeScreen(
                             difficulty = difficulty
                         )
                     },
-                    enabled = selectedPackages.isNotEmpty() || blockMode == BlockMode.ALLOW_ONLY,
+                    enabled = selectedPackages.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier

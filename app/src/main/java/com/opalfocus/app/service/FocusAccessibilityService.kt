@@ -1,10 +1,15 @@
 package com.opalfocus.app.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Telephony
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
 import com.opalfocus.app.OpalFocusApp
@@ -16,11 +21,12 @@ import com.opalfocus.app.ui.blocker.BlockedActivity
 /**
  * 100% Event-Driven Blocking Engine.
  *
- * Battery Optimization Design:
- * - Listens ONLY to TYPE_WINDOW_STATE_CHANGED (no scrolling/content polling).
+ * Battery & Redmi/MIUI Optimization Design:
+ * - Listens ONLY to TYPE_WINDOW_STATE_CHANGED (zero polling loops).
+ * - Immediately ignores events when screen is off (`PowerManager.isInteractive == false`).
+ * - Cancels any pending daily-limit timer on `ACTION_SCREEN_OFF` so screen-off never wakes CPU.
  * - Uses in-memory StateFlow snapshots from FocusRepository (zero DB reads per event).
- * - Uses a single delayed check ONLY when an allowed app has an active daily time limit,
- *   and immediately cancels that check when the user leaves the app.
+ * - Only inspects accessibility window nodes when entering Settings/Installer packages.
  */
 class FocusAccessibilityService : AccessibilityService() {
 
@@ -28,16 +34,30 @@ class FocusAccessibilityService : AccessibilityService() {
     private var activeLimitTimerRunnable: Runnable? = null
     private var lastBlockedPkg: String? = null
     private var lastBlockedTimestamp: Long = 0L
-
     private var cachedExemptPackages: Set<String> = emptySet()
+
+    private val powerManager by lazy {
+        getSystemService(Context.POWER_SERVICE) as PowerManager
+    }
+
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                cancelPendingLimitCheck()
+            }
+        }
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         refreshExemptPackages()
+        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (!powerManager.isInteractive) return
+
         val pkg = event.packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
 
         // Always allow our own app and critical system UI
@@ -60,13 +80,17 @@ class FocusAccessibilityService : AccessibilityService() {
         val limits = repo.appLimits.value
         val config = repo.protectionConfig.value
 
-        // 1. Settings & Anti-Uninstall Guard
+        // 1. Settings & Anti-Uninstall Guard (only touches node tree inside Settings/Installer)
         if (pkg in SettingsGuard.MONITORED_PACKAGES) {
             val strictActive = RuleEvaluator.hasActiveStrictLock(now, session, schedules)
             val anyRuleActive = RuleEvaluator.hasAnyActiveRule(now, session, schedules)
-            val protectUninstall = config.antiUninstallAlwaysOn ||
-                strictActive ||
-                (config.blockSettingsDuringActiveRules && anyRuleActive)
+            val inMaintenanceWindow = !strictActive && now < config.maintenanceUnlockUntilMillis
+
+            val protectUninstall = !inMaintenanceWindow && (
+                config.antiUninstallAlwaysOn ||
+                    strictActive ||
+                    (config.blockSettingsDuringActiveRules && anyRuleActive)
+                )
             val protectClock = config.blockDateTimeTamper && strictActive
 
             if (protectUninstall || protectClock) {
@@ -129,12 +153,13 @@ class FocusAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         cancelPendingLimitCheck()
+        runCatching { unregisterReceiver(screenOffReceiver) }
         super.onDestroy()
     }
 
     /**
-     * Schedules a single timer when the user stays inside an app that has a remaining daily minute limit,
-     * so we catch limit expiration without any polling loop.
+     * Schedules a single timer ONLY while the user is actively viewing an app with a remaining
+     * daily minute limit; cancelled immediately on app switch or screen off.
      */
     private fun scheduleSingleLimitExpirationIfNeeded(pkg: String) {
         cancelPendingLimitCheck()
@@ -151,6 +176,7 @@ class FocusAccessibilityService : AccessibilityService() {
             .minOrNull() ?: return
 
         val runnable = Runnable {
+            if (!powerManager.isInteractive) return@Runnable
             repo.usageHelper.invalidateCache()
             val refreshedUsed = repo.usageHelper.getTodayUsageMinutes(pkg)
             val violated = matchingLimits.firstOrNull { refreshedUsed >= it.dailyTimeLimitMinutes }
@@ -179,7 +205,6 @@ class FocusAccessibilityService : AccessibilityService() {
 
     private fun triggerBlockScreen(decision: BlockDecision.Blocked, recordAttempt: Boolean) {
         val now = System.currentTimeMillis()
-        // Debounce rapid duplicate window-state events from the same blocked app within 700ms
         val isDuplicate = lastBlockedPkg == decision.targetPackage && (now - lastBlockedTimestamp) < 700L
         lastBlockedPkg = decision.targetPackage
         lastBlockedTimestamp = now
@@ -188,7 +213,6 @@ class FocusAccessibilityService : AccessibilityService() {
             (applicationContext as OpalFocusApp).repository.recordBlockedAttempt()
         }
 
-        // Send user out of the blocked app immediately
         performGlobalAction(GLOBAL_ACTION_HOME)
 
         val intent = Intent(this, BlockedActivity::class.java).apply {
@@ -211,8 +235,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private fun refreshExemptPackages() {
         val exempt = HashSet<String>()
         exempt.add(packageName)
-        exempt.add("com.android.systemui")
-        exempt.add("android")
+        exempt.addAll(RuleEvaluator.CORE_SAFETY_EXEMPT)
 
         // Default launcher must never be locked out
         val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -223,6 +246,9 @@ class FocusAccessibilityService : AccessibilityService() {
         val dialIntent = Intent(Intent.ACTION_DIAL)
         packageManager.resolveActivity(dialIntent, PackageManager.MATCH_DEFAULT_ONLY)
             ?.activityInfo?.packageName?.let { exempt.add(it) }
+
+        // Default SMS app
+        Telephony.Sms.getDefaultSmsPackage(this)?.let { exempt.add(it) }
 
         // Active keyboards / IMEs
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager

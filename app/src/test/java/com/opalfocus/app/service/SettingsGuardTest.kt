@@ -7,7 +7,7 @@ import org.junit.Test
 class SettingsGuardTest {
 
     @Test
-    fun `blocks uninstalling OpalFocus in package installer in English and Arabic`() {
+    fun `blocks uninstalling OpalFocus in package installer and MIUI security center`() {
         val enMatch = SettingsGuard.inspectTokens(
             packageName = "com.google.android.packageinstaller",
             tokens = listOf("OpalFocus", "Do you want to uninstall this app?", "Uninstall"),
@@ -16,17 +16,25 @@ class SettingsGuardTest {
         )
         assertTrue(enMatch.blocked)
 
-        val arMatch = SettingsGuard.inspectTokens(
-            packageName = "com.android.settings",
-            tokens = listOf("OpalFocus", "معلومات التطبيق", "إلغاء التثبيت", "إيقاف إجباري"),
+        val miuiMatch = SettingsGuard.inspectTokens(
+            packageName = "com.miui.securitycenter",
+            tokens = listOf("OpalFocus", "إيقاف إجباري", "إلغاء التثبيت"),
             protectUninstall = true,
             protectClock = false
         )
-        assertTrue(arMatch.blocked)
+        assertTrue(miuiMatch.blocked)
+
+        val miuiInstaller = SettingsGuard.inspectTokens(
+            packageName = "com.miui.packageinstaller",
+            tokens = listOf("OpalFocus", "Uninstall"),
+            protectUninstall = true,
+            protectClock = false
+        )
+        assertTrue(miuiInstaller.blocked)
     }
 
     @Test
-    fun `allows uninstalling unrelated third-party apps`() {
+    fun `allows normal MIUI security center and uninstalling unrelated apps`() {
         val unrelated = SettingsGuard.inspectTokens(
             packageName = "com.google.android.packageinstaller",
             tokens = listOf("Calculator", "Do you want to uninstall this app?", "Uninstall"),
@@ -34,6 +42,25 @@ class SettingsGuardTest {
             protectClock = false
         )
         assertFalse(unrelated.blocked)
+
+        val miuiCleaner = SettingsGuard.inspectTokens(
+            packageName = "com.miui.securitycenter",
+            tokens = listOf("Cleaner", "Battery & performance", "Security scan"),
+            protectUninstall = true,
+            protectClock = false
+        )
+        assertFalse(miuiCleaner.blocked)
+    }
+
+    @Test
+    fun `allows settings when protectUninstall and protectClock are false`() {
+        val idleSettings = SettingsGuard.inspectTokens(
+            packageName = "com.android.settings",
+            tokens = listOf("OpalFocus", "App info", "Uninstall", "Force stop"),
+            protectUninstall = false,
+            protectClock = false
+        )
+        assertFalse(idleSettings.blocked)
     }
 
     @Test

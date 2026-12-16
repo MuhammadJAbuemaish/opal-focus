@@ -91,11 +91,14 @@ data class AppUsageSummary(
 )
 
 data class ProtectionConfig(
-    val antiUninstallAlwaysOn: Boolean = true,
+    /** Disabled by default when idle so user is never trapped out of Settings outside active rules */
+    val antiUninstallAlwaysOn: Boolean = false,
     val blockSettingsDuringActiveRules: Boolean = true,
     val blockDateTimeTamper: Boolean = true,
     val pinCode: String? = null,
-    val showTimerNotification: Boolean = true
+    val showTimerNotification: Boolean = true,
+    /** Temporary 5-minute safe maintenance window allowing settings access when no strict lock is active */
+    val maintenanceUnlockUntilMillis: Long = 0L
 )
 
 enum class GemTier(

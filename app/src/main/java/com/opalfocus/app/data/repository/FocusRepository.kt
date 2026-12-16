@@ -82,6 +82,7 @@ class FocusRepository(
         targetPackages: Set<String>,
         difficulty: DifficultyLevel
     ) {
+        val safeDuration = durationMinutes.coerceIn(1, RuleEvaluator.MAX_SESSION_MINUTES)
         val now = System.currentTimeMillis()
         val session = FocusSession(
             id = UUID.randomUUID().toString(),
@@ -90,7 +91,7 @@ class FocusRepository(
             targetPackages = targetPackages,
             difficulty = difficulty,
             startTimeMillis = now,
-            endTimeMillis = now + durationMinutes * 60_000L,
+            endTimeMillis = now + safeDuration * 60_000L,
             isActive = true
         )
         db.upsertSession(session)
@@ -195,7 +196,14 @@ class FocusRepository(
             .putBoolean(KEY_DATETIME_GUARD, config.blockDateTimeTamper)
             .putString(KEY_PIN, config.pinCode)
             .putBoolean(KEY_TIMER_NOTIF, config.showTimerNotification)
+            .putLong(KEY_MAINTENANCE_UNTIL, config.maintenanceUnlockUntilMillis)
             .apply()
+    }
+
+    fun grantMaintenanceWindow(minutes: Int = 5) {
+        val current = _protectionConfig.value
+        val until = System.currentTimeMillis() + minutes * 60_000L
+        updateProtectionConfig(current.copy(maintenanceUnlockUntilMillis = until))
     }
 
     fun recordBlockedAttempt(estimatedSavedMinutes: Int = 4) {
@@ -271,11 +279,12 @@ class FocusRepository(
     }
 
     private fun loadProtectionConfig(): ProtectionConfig = ProtectionConfig(
-        antiUninstallAlwaysOn = prefs.getBoolean(KEY_ANTI_UNINSTALL, true),
+        antiUninstallAlwaysOn = prefs.getBoolean(KEY_ANTI_UNINSTALL, false),
         blockSettingsDuringActiveRules = prefs.getBoolean(KEY_SETTINGS_GUARD, true),
         blockDateTimeTamper = prefs.getBoolean(KEY_DATETIME_GUARD, true),
         pinCode = prefs.getString(KEY_PIN, null),
-        showTimerNotification = prefs.getBoolean(KEY_TIMER_NOTIF, true)
+        showTimerNotification = prefs.getBoolean(KEY_TIMER_NOTIF, true),
+        maintenanceUnlockUntilMillis = prefs.getLong(KEY_MAINTENANCE_UNTIL, 0L)
     )
 
     companion object {
@@ -284,6 +293,7 @@ class FocusRepository(
         private const val KEY_DATETIME_GUARD = "datetime_guard"
         private const val KEY_PIN = "pin_code"
         private const val KEY_TIMER_NOTIF = "timer_notification"
+        private const val KEY_MAINTENANCE_UNTIL = "maintenance_until"
         private const val KEY_TOTAL_GEMS = "total_gems"
         private const val KEY_STREAK = "streak_days"
         private const val KEY_LAST_STREAK_DATE = "last_streak_date"

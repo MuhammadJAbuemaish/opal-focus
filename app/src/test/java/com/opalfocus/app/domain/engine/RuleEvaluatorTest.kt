@@ -9,6 +9,7 @@ import com.opalfocus.app.domain.model.ScheduleRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
@@ -71,7 +72,7 @@ class RuleEvaluatorTest {
     }
 
     @Test
-    fun `allow only session blocks non-whitelisted apps but preserves exempt system packages`() {
+    fun `allow only session never blocks core system emergency or MIUI launcher packages`() {
         val now = timeAt(10, 0)
         val session = FocusSession(
             id = "s2",
@@ -84,28 +85,132 @@ class RuleEvaluatorTest {
         )
 
         val blocked = RuleEvaluator.evaluatePackage(
-            packageName = "com.google.android.youtube",
-            nowMillis = now,
-            activeSession = session,
-            schedules = emptyList(),
-            appLimits = emptyList(),
-            usageMinutesProvider = { 0 },
-            openCountProvider = { 0 },
-            exemptPackages = exempt
+            "com.google.android.youtube", now, session, emptyList(), emptyList(),
+            { 0 }, { 0 }, exempt
         )
         assertTrue(blocked is BlockDecision.Blocked)
 
-        val dialer = RuleEvaluator.evaluatePackage(
-            packageName = "com.android.dialer",
+        val criticalPackages = listOf(
+            "com.android.dialer",
+            "com.google.android.dialer",
+            "com.android.phone",
+            "com.android.emergency",
+            "com.android.systemui",
+            "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller",
+            "com.miui.home",
+            "com.android.settings",
+            "com.opalfocus.app"
+        )
+        for (pkg in criticalPackages) {
+            assertEquals(
+                "Critical package $pkg must NEVER be blocked",
+                BlockDecision.Allowed,
+                RuleEvaluator.evaluatePackage(pkg, now, session, emptyList(), emptyList(), { 0 }, { 0 }, exempt)
+            )
+        }
+    }
+
+    @Test
+    fun `empty allow only whitelist fails safe and does not brick phone`() {
+        val now = timeAt(10, 0)
+        val emptyWhitelistSession = FocusSession(
+            id = "s_empty",
+            name = "Empty",
+            blockMode = BlockMode.ALLOW_ONLY,
+            targetPackages = emptySet(),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startTimeMillis = now - 60_000,
+            endTimeMillis = now + 600_000
+        )
+        assertEquals(
+            BlockDecision.Allowed,
+            RuleEvaluator.evaluatePackage(
+                "com.whatsapp", now, emptyWhitelistSession, emptyList(), emptyList(),
+                { 0 }, { 0 }, exempt
+            )
+        )
+    }
+
+    @Test
+    fun `overlapping rules pick strictest difficulty deterministically`() {
+        val now = timeAt(11, 0, Calendar.MONDAY)
+        val normalSchedule = ScheduleRule(
+            id = "r1",
+            name = "Light Focus",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"),
+            difficulty = DifficultyLevel.NORMAL,
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 13 * 60,
+            daysOfWeek = setOf(1),
+            isEnabled = true
+        )
+        val deepSchedule = ScheduleRule(
+            id = "r2",
+            name = "Hard Work Block",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startMinuteOfDay = 10 * 60,
+            endMinuteOfDay = 15 * 60,
+            daysOfWeek = setOf(1),
+            isEnabled = true
+        )
+
+        val decision = RuleEvaluator.evaluatePackage(
+            packageName = "com.instagram.android",
             nowMillis = now,
-            activeSession = session,
-            schedules = emptyList(),
+            activeSession = null,
+            schedules = listOf(normalSchedule, deepSchedule),
             appLimits = emptyList(),
             usageMinutesProvider = { 0 },
             openCountProvider = { 0 },
             exemptPackages = exempt
         )
-        assertEquals(BlockDecision.Allowed, dialer)
+        assertTrue(decision is BlockDecision.Blocked)
+        val blocked = decision as BlockDecision.Blocked
+        assertEquals(DifficultyLevel.DEEP_FOCUS, blocked.difficulty)
+        assertEquals("Hard Work Block", blocked.ruleName)
+    }
+
+    @Test
+    fun `expired session and break window unlock immediately`() {
+        val now = timeAt(12, 0)
+        val expiredSession = FocusSession(
+            id = "s_exp",
+            name = "Ended",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startTimeMillis = now - 3600_000,
+            endTimeMillis = now - 1000
+        )
+        assertEquals(
+            BlockDecision.Allowed,
+            RuleEvaluator.evaluatePackage(
+                "com.instagram.android", now, expiredSession, emptyList(), emptyList(),
+                { 0 }, { 0 }, exempt
+            )
+        )
+
+        val breakSession = FocusSession(
+            id = "s_brk",
+            name = "Break",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"),
+            difficulty = DifficultyLevel.NORMAL,
+            startTimeMillis = now - 60_000,
+            endTimeMillis = now + 600_000,
+            breakEndMillis = now + 180_000
+        )
+        assertEquals(
+            BlockDecision.Allowed,
+            RuleEvaluator.evaluatePackage(
+                "com.instagram.android", now, breakSession, emptyList(), emptyList(),
+                { 0 }, { 0 }, exempt
+            )
+        )
     }
 
     @Test
@@ -145,6 +250,30 @@ class RuleEvaluatorTest {
                 { 0 }, { 0 }, exempt
             )
         )
+    }
+
+    @Test
+    fun `identical start and end schedule never creates accidental 24-7 lockout`() {
+        val now = timeAt(12, 0, Calendar.MONDAY)
+        val invalidSchedule = ScheduleRule(
+            id = "same",
+            name = "Accidental Same Time",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.whatsapp"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startMinuteOfDay = 600,
+            endMinuteOfDay = 600,
+            daysOfWeek = setOf(1, 2, 3, 4, 5, 6, 7),
+            isEnabled = true
+        )
+        assertEquals(
+            BlockDecision.Allowed,
+            RuleEvaluator.evaluatePackage(
+                "com.whatsapp", now, null, listOf(invalidSchedule), emptyList(),
+                { 0 }, { 0 }, exempt
+            )
+        )
+        assertNull(RuleEvaluator.computeNextScheduleTransitionMillis(now, listOf(invalidSchedule)))
     }
 
     @Test

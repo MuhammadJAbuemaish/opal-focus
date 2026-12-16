@@ -10,23 +10,13 @@ import androidx.core.app.NotificationCompat
 import com.opalfocus.app.MainActivity
 import com.opalfocus.app.OpalFocusApp
 import com.opalfocus.app.domain.model.FocusSession
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 
 /**
- * Optional lightweight foreground notification service that runs ONLY while a timed FocusSession is active
- * and updates once every 30 seconds (or on completion) using minimal resources.
+ * Zero-wake foreground notification service:
+ * Uses Android's native countdown chronometer (`setUsesChronometer` + `setChronometerCountDown`)
+ * so Android SystemUI renders the live timer with ZERO periodic CPU wakeups or polling loops.
  */
 class FocusTimerService : Service() {
-
-    private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
-    private var tickerJob: Job? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -42,26 +32,10 @@ class FocusTimerService : Service() {
         }
 
         startForeground(NOTIFICATION_ID, buildNotification(session))
-        tickerJob?.cancel()
-        tickerJob = scope.launch {
-            while (isActive) {
-                delay(30_000L)
-                val current = app.repository.activeSession.value
-                if (current == null || !current.isActive || System.currentTimeMillis() >= current.endTimeMillis) {
-                    app.repository.checkAndExpireSessionIfNeeded()
-                    stopSelf()
-                    break
-                }
-                val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
-                nm.notify(NOTIFICATION_ID, buildNotification(current))
-            }
-        }
         return START_STICKY
     }
 
     private fun buildNotification(session: FocusSession): Notification {
-        val remainingMin = ((session.endTimeMillis - System.currentTimeMillis()) / 60_000L)
-            .coerceAtLeast(0L)
         val openAppIntent = PendingIntent.getActivity(
             this,
             0,
@@ -72,17 +46,15 @@ class FocusTimerService : Service() {
         return NotificationCompat.Builder(this, OpalFocusApp.FOCUS_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
             .setContentTitle("${session.name} • ${session.difficulty.name.replace('_', ' ')}")
-            .setContentText("$remainingMin min remaining • Blocking active")
+            .setContentText("Focus shield active")
+            .setWhen(session.endTimeMillis)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openAppIntent)
             .build()
-    }
-
-    override fun onDestroy() {
-        tickerJob?.cancel()
-        scope.cancel()
-        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

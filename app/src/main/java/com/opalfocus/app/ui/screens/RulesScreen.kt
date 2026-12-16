@@ -398,6 +398,13 @@ private fun CreateScheduleDialog(
                 }
 
                 DifficultySelector(selected = difficulty, onSelect = { difficulty = it })
+                if (startHour * 60 + startMin == endHour * 60 + endMin) {
+                    Text(
+                        text = "Start and end time must be different.",
+                        color = OpalColors.Crimson,
+                        fontSize = 11.sp
+                    )
+                }
             }
         },
         confirmButton = {
@@ -417,6 +424,7 @@ private fun CreateScheduleDialog(
                         )
                     )
                 },
+                enabled = packages.isNotEmpty() && (startHour * 60 + startMin != endHour * 60 + endMin),
                 colors = ButtonDefaults.buttonColors(containerColor = OpalColors.CyanEmerald)
             ) {
                 Text("Save", color = Color(0xFF031914), fontWeight = FontWeight.Bold)
