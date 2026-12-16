@@ -148,12 +148,11 @@ fun RulesScreen(
                         .clip(CircleShape)
                         .clickable {
                             if (selectedTab == 0) {
-                                val defaultPkgs = appGroups.firstOrNull()?.packages ?: emptySet()
                                 editingRulePair = ScheduleRule(
                                     id = UUID.randomUUID().toString(),
                                     name = "Focus Rule",
                                     blockMode = BlockMode.BLOCK_LIST,
-                                    targetPackages = defaultPkgs,
+                                    targetPackages = emptySet(),
                                     difficulty = DifficultyLevel.DEEP_FOCUS,
                                     startMinuteOfDay = 9 * 60,
                                     endMinuteOfDay = 17 * 60,

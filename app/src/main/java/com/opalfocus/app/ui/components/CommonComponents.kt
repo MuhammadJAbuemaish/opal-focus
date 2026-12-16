@@ -558,15 +558,24 @@ fun AppPickerDialog(
     onConfirm: (Set<String>) -> Unit
 ) {
     val s = LocalStrings.current
-    var selected by remember { mutableStateOf(initialSelected) }
+    val installedPackageSet = remember(installedApps) {
+        installedApps.map { it.packageName }.toSet()
+    }
+    var selected by remember(initialSelected, installedPackageSet) {
+        mutableStateOf(
+            if (installedPackageSet.isEmpty()) initialSelected
+            else initialSelected.intersect(installedPackageSet)
+        )
+    }
     var search by remember { mutableStateOf("") }
 
-    val filtered = remember(installedApps, search) {
-        if (search.isBlank()) installedApps
+    val filtered = remember(installedApps, search, selected) {
+        val matching = if (search.isBlank()) installedApps
         else installedApps.filter {
             it.label.contains(search, ignoreCase = true) ||
                 it.packageName.contains(search, ignoreCase = true)
         }
+        matching.sortedByDescending { it.packageName in selected }
     }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -579,13 +588,28 @@ fun AppPickerDialog(
                 .heightIn(max = 600.dp)
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
-                Text(
-                    text = title,
-                    color = OpalColors.TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = title,
+                        color = OpalColors.TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (selected.isNotEmpty()) {
+                        TextButton(onClick = { selected = emptySet() }) {
+                            Text(
+                                text = if (s.isArabic) "مسح الكل" else "Clear",
+                                color = OpalColors.Crimson,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
 
                 if (appGroups.isNotEmpty()) {
                     Text(s.quickGroupsLabel, color = OpalColors.TextSecondary, fontSize = 12.sp)
@@ -595,14 +619,20 @@ fun AppPickerDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         appGroups.forEach { group ->
-                            val allIn = group.packages.isNotEmpty() && group.packages.all { it in selected }
-                            FilterChip(
-                                selected = allIn,
-                                onClick = {
-                                    selected = if (allIn) selected - group.packages else selected + group.packages
-                                },
-                                label = { Text("${group.name} (${group.packages.size})", fontSize = 11.sp) }
-                            )
+                            val availableInGroup = remember(group.packages, installedPackageSet) {
+                                if (installedPackageSet.isEmpty()) group.packages
+                                else group.packages.intersect(installedPackageSet)
+                            }
+                            if (availableInGroup.isNotEmpty()) {
+                                val allIn = availableInGroup.all { it in selected }
+                                FilterChip(
+                                    selected = allIn,
+                                    onClick = {
+                                        selected = if (allIn) selected - availableInGroup else selected + availableInGroup
+                                    },
+                                    label = { Text("${group.name} (${availableInGroup.size})", fontSize = 11.sp) }
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(10.dp))

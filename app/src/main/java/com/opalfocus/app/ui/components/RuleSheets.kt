@@ -530,21 +530,9 @@ fun OpalEditRuleSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(if (s.isArabic) "الوضع الصارم" else "Hard mode", color = OpalColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Surface(
-                                shape = CircleShape,
-                                color = OpalColors.MintPillBg,
-                                border = BorderStroke(1.dp, OpalColors.MintSage.copy(alpha = 0.55f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.Bolt, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(12.dp))
-                                    Text("PRO FREE", color = OpalColors.MintSage, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
+                            Icon(Icons.Default.Bolt, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(16.dp))
                         }
                         Spacer(Modifier.height(2.dp))
                         Text(
