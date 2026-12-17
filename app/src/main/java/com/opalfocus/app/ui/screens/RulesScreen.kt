@@ -60,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -252,9 +253,19 @@ fun RulesScreen(
                                     }
                                     is RuleEvaluator.VisibleRuleEntry.LimitEntry -> {
                                         val isOpenType = entry.limit.dailyOpenLimit > 0 && entry.limit.dailyTimeLimitMinutes == 0
+                                        val usedOpens = if (isOpenType) {
+                                            entry.limit.targetPackages.maxOfOrNull { targetPkg ->
+                                                if (entry.limit.openBaselineMillis > 0L) {
+                                                    viewModel.repo.usageHelper.getOpenCountSince(targetPkg, entry.limit.openBaselineMillis, 0L)
+                                                } else {
+                                                    viewModel.repo.usageHelper.getTodayOpenCount(targetPkg)
+                                                }
+                                            } ?: 0
+                                        } else 0
                                         OpalLimitBoxCard(
                                             limit = entry.limit,
                                             isArabic = s.isArabic,
+                                            opensUsedSinceBaseline = usedOpens,
                                             onClick = { editingLimitPair = entry.limit to (if (isOpenType) "OPEN" else "TIME") },
                                             modifier = Modifier.weight(1f)
                                         )
@@ -274,7 +285,11 @@ fun RulesScreen(
             session = session,
             onDismiss = { inspectingSession = null },
             onTakeBreak = {
-                runGuarded { viewModel.takeBreak() }
+                runGuarded { viewModel.takeBreak(5) }
+                inspectingSession = null
+            },
+            onTakeBreakMinutes = { mins ->
+                runGuarded { viewModel.takeBreak(mins) }
                 inspectingSession = null
             },
             onEndSession = {
@@ -607,7 +622,9 @@ internal fun OpalSessionRuleSheet(
                 Surface(
                     shape = CircleShape,
                     color = Color(0xFF232624),
-                    modifier = Modifier.size(36.dp).clip(CircleShape).clickable { editingTitle = true }
+                    modifier = Modifier.size(36.dp).clip(CircleShape)
+                        .alpha(if (isHardLocked) 0.4f else 1f)
+                        .clickable(enabled = !isHardLocked) { editingTitle = true }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Edit, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
@@ -695,8 +712,9 @@ internal fun OpalSessionRuleSheet(
             }
 
             OpalHoldToConfirmButton(
-                idleText = if (s.isArabic) "اضغط مطولاً للبدء والحفظ" else "Hold to commit & save",
+                idleText = if (s.isArabic) "اضغط مطولاً للتأكيد" else "Hold to commit",
                 holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
+                doneText = if (s.isArabic) "تم" else "Done",
                 accentColor = OpalColors.MintSage,
                 baseColor = Color(0xFF2B352D),
                 textColor = OpalColors.PrimaryWhite,
@@ -905,7 +923,9 @@ internal fun OpalLimitRuleSheet(
                 Surface(
                     shape = CircleShape,
                     color = Color(0xFF232624),
-                    modifier = Modifier.size(36.dp).clip(CircleShape).clickable { editingTitle = true }
+                    modifier = Modifier.size(36.dp).clip(CircleShape)
+                        .alpha(if (isHardLocked) 0.4f else 1f)
+                        .clickable(enabled = !isHardLocked) { editingTitle = true }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Edit, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
@@ -955,7 +975,9 @@ internal fun OpalLimitRuleSheet(
                 shape = RoundedCornerShape(18.dp),
                 color = Color(0xFF191B1A),
                 border = BorderStroke(1.dp, OpalColors.CardBorder),
-                modifier = Modifier.fillMaxWidth().clickable { showPicker = true }
+                modifier = Modifier.fillMaxWidth()
+                    .alpha(if (isHardLocked) 0.55f else 1f)
+                    .clickable(enabled = !isHardLocked) { showPicker = true }
             ) {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -993,7 +1015,9 @@ internal fun OpalLimitRuleSheet(
                                 Surface(
                                     shape = CircleShape,
                                     color = Color(0xFF282B2A),
-                                    modifier = Modifier.size(34.dp).clip(CircleShape).clickable { openLimit = (openLimit - 1).coerceAtLeast(1) }
+                                    modifier = Modifier.size(34.dp).clip(CircleShape)
+                                        .alpha(if (isHardLocked) 0.4f else 1f)
+                                        .clickable(enabled = !isHardLocked) { openLimit = (openLimit - 1).coerceAtLeast(1) }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(Icons.Default.Remove, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
@@ -1011,7 +1035,9 @@ internal fun OpalLimitRuleSheet(
                                 Surface(
                                     shape = CircleShape,
                                     color = Color(0xFF282B2A),
-                                    modifier = Modifier.size(34.dp).clip(CircleShape).clickable { openLimit = (openLimit + 1).coerceAtMost(10) }
+                                    modifier = Modifier.size(34.dp).clip(CircleShape)
+                                        .alpha(if (isHardLocked) 0.4f else 1f)
+                                        .clickable(enabled = !isHardLocked) { openLimit = (openLimit + 1).coerceAtMost(10) }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(Icons.Default.Add, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
@@ -1023,7 +1049,8 @@ internal fun OpalLimitRuleSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showPerOpenWheel = true },
+                                .alpha(if (isHardLocked) 0.55f else 1f)
+                                .clickable(enabled = !isHardLocked) { showPerOpenWheel = true },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1064,7 +1091,8 @@ internal fun OpalLimitRuleSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showTimeWheel = true },
+                                .alpha(if (isHardLocked) 0.55f else 1f)
+                                .clickable(enabled = !isHardLocked) { showTimeWheel = true },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1094,7 +1122,8 @@ internal fun OpalLimitRuleSheet(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showUntilWheel = true },
+                                .alpha(if (isHardLocked) 0.55f else 1f)
+                                .clickable(enabled = !isHardLocked) { showUntilWheel = true },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1129,8 +1158,9 @@ internal fun OpalLimitRuleSheet(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
+                                    .alpha(if (isHardLocked) 0.55f else 1f)
                                     .background(if (selected) OpalColors.PrimaryWhite else Color(0xFF232624))
-                                    .clickable { days = if (selected && days.size > 1) days - iso else days + iso },
+                                    .clickable(enabled = !isHardLocked) { days = if (selected && days.size > 1) days - iso else days + iso },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(lbl, color = if (selected) Color.Black else OpalColors.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)

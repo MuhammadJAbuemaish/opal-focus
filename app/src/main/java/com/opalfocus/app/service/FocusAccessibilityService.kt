@@ -506,7 +506,7 @@ class FocusAccessibilityService : AccessibilityService() {
             it.isEnabled && now >= it.snoozedUntilMillis && isoDay in it.daysOfWeek && pkg in it.targetPackages
         }.mapNotNull { lim ->
             when {
-                lim.perOpenLimitMinutes > 0 -> lim.perOpenLimitMinutes * 60L
+                lim.dailyOpenLimit > 0 && lim.perOpenLimitMinutes > 0 -> lim.perOpenLimitMinutes * 60L
                 lim.dailyTimeLimitMinutes > 0 -> {
                     val used = repo.usageHelper.getTodayUsageMinutes(pkg)
                     ((lim.dailyTimeLimitMinutes - used).coerceAtLeast(1)) * 60L

@@ -42,6 +42,7 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     val onboardingCompleted = repo.onboardingCompleted
     val userName = repo.userName
     val revealedMilestones = repo.revealedMilestones
+    val activeThemeStoneId = repo.activeThemeStoneId
     val accessibilityLiveConnected = com.opalfocus.app.service.ServiceStatusMonitor.isLiveConnected
 
     private val _permissionStatus = MutableStateFlow(PermissionHelper.getStatus(app))
@@ -92,7 +93,7 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
 
     fun endSessionEarly() = repo.endActiveSessionEarly()
 
-    fun takeBreak() = repo.takeBreak(5)
+    fun takeBreak(minutes: Int = 5) = repo.takeBreak(minutes)
 
     fun saveSchedule(rule: ScheduleRule) = repo.saveSchedule(rule)
     fun toggleSchedule(id: String, enabled: Boolean) = repo.toggleSchedule(id, enabled)
@@ -117,6 +118,7 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLanguage(language: AppLanguage) = repo.setLanguage(language)
     fun revealMilestone(id: String) = repo.revealMilestone(id)
+    fun applyMilestoneTheme(stoneId: String?) = repo.applyMilestoneTheme(stoneId)
     fun restoreMilestones(earnedIds: Set<String>) = repo.restoreMilestones(earnedIds)
     fun updateUserName(name: String) = repo.updateUserName(name)
     fun completeOnboarding(selectedApps: Set<String>?, userName: String? = null) =

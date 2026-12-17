@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -59,6 +60,7 @@ import com.opalfocus.app.ui.components.OpalHardModeConfirmSheet
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.PillBadge
 import com.opalfocus.app.ui.components.PinVerifyDialog
+import com.opalfocus.app.ui.theme.LocalOpalThemePalette
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 
@@ -170,6 +172,71 @@ fun ProtectionScreen(
                     LanguagePillSwitcher(
                         current = language,
                         onSelect = { viewModel.setLanguage(it) }
+                    )
+                }
+            }
+
+            // App Theme Card (Gem Milestone Theme switcher + Reset to default)
+            val themePalette = LocalOpalThemePalette.current
+            val activeThemeStoneId by viewModel.activeThemeStoneId.collectAsState()
+            OpalCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(themePalette.accent)
+                                .border(1.5.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                        )
+                        Column {
+                            Text(
+                                text = if (s.isArabic) "ثيم التطبيق" else "App Theme",
+                                color = OpalColors.TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (s.isArabic) themePalette.nameAr else themePalette.nameEn,
+                                color = themePalette.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    if (activeThemeStoneId != null) {
+                        OpalOutlinedCapsuleButton(
+                            onClick = { viewModel.applyMilestoneTheme(null) },
+                            borderColor = themePalette.accent.copy(alpha = 0.5f),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text(
+                                text = if (s.isArabic) "الافتراضي" else "Reset default",
+                                color = themePalette.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                if (activeThemeStoneId == null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (s.isArabic) {
+                            "افتح أحجار الإنجازات في صفحة MileStones ثم اضغط «تطبيق الثيم» لتغيير ألوان التطبيق بالكامل."
+                        } else {
+                            "Reveal Gems in MileStones and tap \"Apply theme\" on any unlocked crystal to customize your app colors."
+                        },
+                        color = OpalColors.TextMuted,
+                        fontSize = 11.sp
                     )
                 }
             }

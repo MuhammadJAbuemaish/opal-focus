@@ -21,6 +21,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HourglassTop
@@ -117,9 +120,11 @@ import com.opalfocus.app.ui.components.OpalMilestoneStoneArtwork
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.OpalSafeBottomSheet
 import com.opalfocus.app.ui.components.OpalThinProgressBar
+import com.opalfocus.app.ui.theme.LocalOpalThemePalette
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import com.opalfocus.app.ui.theme.OpalFocusTheme
+import com.opalfocus.app.ui.theme.opalPaletteForStoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -150,6 +155,7 @@ fun MilestonesScreen(
     val todayScreenTimeMin by viewModel.todayScreenTimeMinutes.collectAsState()
     val userName by viewModel.userName.collectAsState()
     val revealedIds by viewModel.revealedMilestones.collectAsState()
+    val activeThemeStoneId by viewModel.activeThemeStoneId.collectAsState()
 
     var editingProfileName by remember { mutableStateOf(false) }
     var draftProfileName by remember(userName) { mutableStateOf(userName) }
@@ -261,6 +267,7 @@ fun MilestonesScreen(
             MilestoneSectionGrid3Col(
                 stones = streakStones,
                 isArabic = s.isArabic,
+                activeThemeStoneId = activeThemeStoneId,
                 onSelectStone = { stone ->
                     if (stone.revealState == MilestoneRevealState.EARNED_UNREVEALED) {
                         revealingStone = stone
@@ -288,6 +295,7 @@ fun MilestonesScreen(
             MilestoneSectionGrid3Col(
                 stones = focusHourStones,
                 isArabic = s.isArabic,
+                activeThemeStoneId = activeThemeStoneId,
                 onSelectStone = { stone ->
                     if (stone.revealState == MilestoneRevealState.EARNED_UNREVEALED) {
                         revealingStone = stone
@@ -491,6 +499,11 @@ fun MilestonesScreen(
         MilestoneStoneDetailSheet(
             stone = stone,
             isArabic = s.isArabic,
+            activeThemeStoneId = activeThemeStoneId,
+            onApplyTheme = {
+                viewModel.applyMilestoneTheme(stone.definition.id)
+                inspectingStone = null
+            },
             onDismiss = { inspectingStone = null }
         )
     }
@@ -577,6 +590,7 @@ private fun MilestoneSectionHero(
 private fun MilestoneSectionGrid3Col(
     stones: List<MilestoneProgress>,
     isArabic: Boolean,
+    activeThemeStoneId: String? = null,
     onSelectStone: (MilestoneProgress) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -589,6 +603,7 @@ private fun MilestoneSectionGrid3Col(
                     GemTile(
                         stone = stone,
                         isArabic = isArabic,
+                        isSelectedTheme = stone.definition.id == activeThemeStoneId,
                         onClick = { onSelectStone(stone) },
                         modifier = Modifier.weight(1f)
                     )
@@ -605,6 +620,7 @@ private fun MilestoneSectionGrid3Col(
 fun GemTile(
     stone: MilestoneProgress,
     isArabic: Boolean = false,
+    isSelectedTheme: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -632,7 +648,10 @@ fun GemTile(
         1f
     }
 
-    val accent = if (stone.definition.category == MilestoneCategory.DAY_STREAK) {
+    val gemPalette = opalPaletteForStoneId(stone.definition.id)
+    val accent = if (isRevealed) {
+        gemPalette.accent
+    } else if (stone.definition.category == MilestoneCategory.DAY_STREAK) {
         OpalColors.Amber
     } else {
         OpalColors.MintSage
@@ -648,7 +667,11 @@ fun GemTile(
 
     val displayLabel = when (stone.revealState) {
         MilestoneRevealState.EARNED_UNREVEALED -> if (isArabic) "اضغط للكشف" else "Tap to reveal"
-        MilestoneRevealState.REVEALED -> localizeStoneProgress(stone, isArabic, revealed = true)
+        MilestoneRevealState.REVEALED -> if (isSelectedTheme) {
+            if (isArabic) "✓ مُفعّل" else "✓ Selected"
+        } else {
+            localizeStoneProgress(stone, isArabic, revealed = true)
+        }
         MilestoneRevealState.LOCKED -> localizeStoneProgress(stone, isArabic, revealed = false)
     }
 
@@ -671,14 +694,14 @@ fun GemTile(
                 }
                 .drawBehind {
                     if (isRevealed || isReady) {
-                        val haloAlpha = if (isRevealed) 0.28f else 0.20f
+                        val haloAlpha = if (isSelectedTheme) 0.42f else if (isRevealed) 0.30f else 0.20f
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(accent.copy(alpha = haloAlpha), Color.Transparent),
                                 center = center,
-                                radius = size.minDimension * 0.50f
+                                radius = size.minDimension * 0.52f
                             ),
-                            radius = size.minDimension * 0.50f,
+                            radius = size.minDimension * 0.52f,
                             center = center
                         )
                     }
@@ -746,9 +769,9 @@ fun GemTile(
             MilestoneRevealState.REVEALED -> {
                 Text(
                     text = displayLabel,
-                    color = accent,
+                    color = if (isSelectedTheme) LocalOpalThemePalette.current.accent else accent,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (isSelectedTheme) FontWeight.Bold else FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1448,113 +1471,380 @@ fun OpalAutoMilestoneCelebrationOverlay(
 private fun MilestoneStoneDetailSheet(
     stone: MilestoneProgress,
     isArabic: Boolean,
+    activeThemeStoneId: String? = null,
+    onApplyTheme: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    val pct = (stone.ratio * 100f).toInt().coerceIn(0, 100)
+    val context = LocalContext.current
     val isRevealed = stone.revealState == MilestoneRevealState.REVEALED
-    val accent = if (stone.definition.category == MilestoneCategory.DAY_STREAK) {
+    val isCurrentTheme = activeThemeStoneId == stone.definition.id
+    val gemPalette = opalPaletteForStoneId(stone.definition.id)
+    val accent = if (isRevealed) {
+        gemPalette.accent
+    } else if (stone.definition.category == MilestoneCategory.DAY_STREAK) {
         OpalColors.Amber
     } else {
         OpalColors.MintSage
     }
     val stoneName = if (isArabic) stone.definition.titleAr else stone.title
-    val label = localizeStoneProgress(stone, isArabic, revealed = isRevealed)
+    val headerTitle = if (isArabic) "جوهرة $stoneName" else "$stoneName Gem"
+    val remaining = (stone.threshold - stone.currentValue).coerceAtLeast(0)
+    val ownedPct = when {
+        stone.threshold <= 1 -> 98
+        stone.threshold <= 3 -> 95
+        stone.threshold <= 7 -> 84
+        stone.threshold <= 30 -> 69
+        stone.threshold <= 60 -> 51
+        stone.threshold <= 100 -> 27
+        else -> 9
+    }
 
-    OpalSafeBottomSheet(onBackPressed = onDismiss) {
-        Column(
+    val haloPulse = rememberInfiniteTransition(label = "gemDetailHalo")
+    val haloScale by haloPulse.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "gemHaloScale"
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(dialogWindow) {
+            dialogWindow?.let { win ->
+                WindowCompat.setDecorFitsSystemWindows(win, false)
+                @Suppress("DEPRECATION")
+                win.statusBarColor = android.graphics.Color.TRANSPARENT
+                @Suppress("DEPRECATION")
+                win.navigationBarColor = android.graphics.Color.TRANSPARENT
+            }
+        }
+
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                OpalCircleIconButton(
-                    onClick = onDismiss,
-                    size = 44.dp,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                .fillMaxSize()
+                .background(Color.Black)
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                (if (isRevealed) gemPalette.topGlow else Color(0xFF1A1E24)).copy(alpha = 0.58f),
+                                Color(0xFF07080A),
+                                Color.Black
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.44f),
+                            radius = size.minDimension * 0.85f
+                        )
+                    )
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = if (isRevealed) OpalColors.MintPillBg else Color(0xFF1C1F1E),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isRevealed) accent.copy(alpha = 0.5f) else OpalColors.CardBorder
-                    ),
-                    modifier = Modifier.align(Alignment.Center)
-                ) {
-                    Text(
-                        text = if (isRevealed) {
-                            if (isArabic) "مكتمل • جوهرة مضاءة" else "Collected Gem"
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp, vertical = 16.dp)
+        ) {
+            // Top bar: Back left + Share right (on revealed gems)
+            OpalCircleIconButton(
+                onClick = onDismiss,
+                size = 46.dp,
+                modifier = Modifier.align(Alignment.TopStart)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = if (isArabic) "رجوع" else "Back",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            if (isRevealed) {
+                OpalCircleIconButton(
+                    onClick = {
+                        val shareTxt = if (isArabic) {
+                            "فتحت $headerTitle في تطبيق Focus Flow!"
                         } else {
-                            if (isArabic) "التقدم الحالي $pct%" else "$pct% Progress"
-                        },
-                        color = if (isRevealed) accent else OpalColors.TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            "I earned the $headerTitle milestone in Focus Flow!"
+                        }
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareTxt)
+                        }
+                        runCatching {
+                            context.startActivity(
+                                Intent.createChooser(sendIntent, if (isArabic) "مشاركة الإنجاز" else "Share Gem")
+                            )
+                        }
+                    },
+                    size = 46.dp,
+                    modifier = Modifier.align(Alignment.TopEnd)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = if (isArabic) "مشاركة" else "Share",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            OpalMilestoneStoneArtwork(
-                unlocked = isRevealed,
-                category = stone.definition.category,
-                variantIndex = stone.definition.variantIndex,
-                size = 160.dp,
-                highlighted = stone.ratio > 0f
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 56.dp, bottom = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = headerTitle,
+                        color = Color.White,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF121417),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                    ) {
+                        Text(
+                            text = if (isArabic) "يمتلكها $ownedPct% من المستخدمين" else "Owned by $ownedPct%",
+                            color = if (isRevealed) accent else Color(0xFFAEAEB2),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
 
-            Text(
-                text = stoneName,
-                color = OpalColors.TextPrimary,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold
-            )
+                // Center Crystal on sculpted dark pedestal with shimmering colored aura
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(280.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(0.92f)
+                            .height(104.dp)
+                    ) {
+                        drawOval(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0xFF20242A), Color(0xFF101215), Color.Black),
+                                center = Offset(size.width * 0.5f, size.height * 0.55f),
+                                radius = size.width * 0.52f
+                            )
+                        )
+                        drawOval(
+                            color = Color(0xFF1B1E24),
+                            topLeft = Offset(size.width * 0.38f, size.height * 0.10f),
+                            size = androidx.compose.ui.geometry.Size(size.width * 0.24f, 20.dp.toPx())
+                        )
+                    }
 
-            Text(
-                text = label,
-                color = if (isRevealed) accent else OpalColors.TextSecondary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+                    Box(
+                        modifier = Modifier
+                            .size(220.dp)
+                            .padding(bottom = 26.dp)
+                            .graphicsLayer {
+                                scaleX = haloScale
+                                scaleY = haloScale
+                            }
+                            .drawBehind {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            (if (isRevealed) accent else Color(0xFF6B778D)).copy(alpha = if (isRevealed) 0.42f else 0.16f),
+                                            (if (isRevealed) gemPalette.topGlow else Color(0xFF1E2228)).copy(alpha = if (isRevealed) 0.22f else 0.06f),
+                                            Color.Transparent
+                                        )
+                                    ),
+                                    radius = size.minDimension * 0.52f
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        OpalMilestoneStoneArtwork(
+                            unlocked = isRevealed,
+                            category = stone.definition.category,
+                            variantIndex = stone.definition.variantIndex,
+                            size = 188.dp,
+                            highlighted = true
+                        )
+                    }
+                }
 
-            if (!isRevealed) {
-                OpalThinProgressBar(
-                    progress = stone.ratio,
-                    fillColor = accent,
-                    trackColor = Color(0xFF1F2224),
-                    modifier = Modifier.fillMaxWidth(0.75f)
-                )
+                // Bottom Description + Remaining Progress / Apply Theme Button
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    if (isRevealed) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = Color(0xFFE5E5EA),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (isArabic) "تم فتح الجوهرة" else "Revealed gem",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = when (stone.definition.category) {
+                                MilestoneCategory.DAY_STREAK -> if (isArabic) {
+                                    "وصلت لهذا الإنجاز بعد الالتزام بالتركيز لمدة ${stone.threshold} يوم متتالي."
+                                } else {
+                                    "You reached this MileStone after staying focused for ${stone.threshold} day(s) in a row."
+                                }
+                                MilestoneCategory.FOCUS_HOURS -> if (isArabic) {
+                                    "وصلت لهذا الإنجاز بعد إتمام ${stone.threshold} ساعة من التركيز التراكمي."
+                                } else {
+                                    "You reached this MileStone after accumulating ${stone.threshold} total focus hours."
+                                }
+                            },
+                            color = OpalColors.TextSecondary,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            textAlign = TextAlign.Center
+                        )
+
+                        if (isCurrentTheme) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFF14161A),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isArabic) "الثيم الحالي مُفعّل" else "Current Gem",
+                                        color = Color(0xFFAEAEB2),
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                gemPalette.topGlow,
+                                                accent.copy(alpha = 0.72f),
+                                                gemPalette.topGlow
+                                            )
+                                        )
+                                    )
+                                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                    .clickable(onClick = onApplyTheme),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isArabic) "تطبيق ثيم هذه الجوهرة" else "Apply theme",
+                                    color = Color.White,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    } else {
+                        val goalLine = when (stone.definition.category) {
+                            MilestoneCategory.DAY_STREAK -> if (isArabic) {
+                                "تُفتح هذه الجوهرة عند إتمام ${stone.threshold} يوم متتالي.\nمتبقي لك $remaining يوم (${stone.currentValue} من ${stone.threshold} يوم)."
+                            } else {
+                                "Reach this MileStone when you focus ${stone.threshold} days in a row.\n$remaining day(s) remaining (${stone.currentValue} of ${stone.threshold} days)."
+                            }
+                            MilestoneCategory.FOCUS_HOURS -> if (isArabic) {
+                                "تُفتح هذه الجوهرة عند إتمام ${stone.threshold} ساعة تركيز.\nمتبقي لك $remaining ساعة (${stone.currentValue} من ${stone.threshold} ساعة)."
+                            } else {
+                                "Reach this MileStone when you complete ${stone.threshold} focus hours.\n$remaining hour(s) remaining (${stone.currentValue} of ${stone.threshold} hours)."
+                            }
+                        }
+                        Text(
+                            text = goalLine,
+                            color = OpalColors.TextSecondary,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            textAlign = TextAlign.Center
+                        )
+
+                        val barLabel = when (stone.definition.category) {
+                            MilestoneCategory.DAY_STREAK -> if (isArabic) {
+                                "${stone.currentValue} / ${stone.threshold} يوم"
+                            } else {
+                                "${stone.currentValue} / ${stone.threshold} days"
+                            }
+                            MilestoneCategory.FOCUS_HOURS -> if (isArabic) {
+                                "${stone.currentValue} / ${stone.threshold} ساعة"
+                            } else {
+                                "${stone.currentValue} / ${stone.threshold} hours"
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF131416))
+                                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (stone.ratio > 0.01f) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .fillMaxWidth(stone.ratio.coerceIn(0.05f, 1f))
+                                        .fillMaxHeight()
+                                        .background(Color(0xFF2B2E33))
+                                )
+                            }
+                            Text(
+                                text = barLabel,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
-
-            Text(
-                text = when {
-                    isRevealed -> if (isArabic) {
-                        "أحسنت! أضفت هذه الجوهرة المميزة إلى مجموعتك باستمرارك."
-                    } else {
-                        "Unlocked! You earned this crystal stone through consistent focus."
-                    }
-                    stone.definition.category == MilestoneCategory.DAY_STREAK -> if (isArabic) {
-                        "أكمل جلسة تركيز يومياً للحفاظ على السلسلة حتى ${stone.threshold} يوم."
-                    } else {
-                        "Complete daily focus sessions consecutively to reach ${stone.threshold} days and awaken this stone."
-                    }
-                    else -> if (isArabic) {
-                        "استمر في جمع دقائق التركيز لتنمو الجوهرة وتُضاء عند ${stone.threshold} ساعة."
-                    } else {
-                        "Accumulate ${stone.threshold} total focus hours to transform this stone into a glowing crystal."
-                    }
-                },
-                color = OpalColors.TextSecondary,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(6.dp))
         }
     }
 }

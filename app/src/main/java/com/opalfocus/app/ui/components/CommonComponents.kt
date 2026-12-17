@@ -141,6 +141,7 @@ import com.opalfocus.app.domain.model.AppLanguage
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.InstalledAppInfo
 import com.opalfocus.app.service.PermissionHelper
+import com.opalfocus.app.ui.theme.LocalOpalThemePalette
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import com.opalfocus.app.ui.theme.OpalFocusTheme
@@ -154,6 +155,7 @@ fun OpalAuroraBackground(
     showTopGlow: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val themePalette = LocalOpalThemePalette.current
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -166,8 +168,8 @@ fun OpalAuroraBackground(
                     .drawWithCache {
                         val topGlow = Brush.radialGradient(
                             colors = listOf(
-                                OpalColors.TopGlowTeal.copy(alpha = 0.42f),
-                                OpalColors.TopGlowTeal.copy(alpha = 0.16f),
+                                themePalette.topGlow.copy(alpha = 0.46f),
+                                themePalette.topGlow.copy(alpha = 0.18f),
                                 Color.Transparent
                             ),
                             center = Offset(size.width * 0.5f, size.height * 0.04f),
@@ -1883,19 +1885,19 @@ fun OpalProgressCountdownPill(
 ) {
     val clamped = if (progress.isNaN() || progress.isInfinite()) 0f else progress.coerceIn(0f, 1f)
     val animatedFill by animateFloatAsState(
-        targetValue = if (isActive) clamped.coerceAtLeast(0.14f) else 0f,
+        targetValue = if (isActive) clamped.coerceAtLeast(0.18f) else 0f,
         animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
         label = "countdownPillFill"
     )
-    val containerColor = if (isActive) Color(0xFF212624) else Color(0xFF191B1B)
-    val borderColor = if (isActive) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.16f)
+    val containerColor = if (isActive) OpalColors.RulePillActiveTrack else OpalColors.RulePillInactiveTrack
+    val borderColor = if (isActive) Color.White.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.16f)
 
     Box(
         modifier = modifier
             .clip(CircleShape)
             .background(containerColor)
             .border(1.dp, borderColor, CircleShape)
-            .height(29.dp),
+            .height(28.dp),
         contentAlignment = Alignment.Center
     ) {
         if (animatedFill > 0.01f) {
@@ -1906,8 +1908,8 @@ fun OpalProgressCountdownPill(
                         val w = (size.width * animatedFill).coerceAtLeast(1f)
                         val fillBrush = Brush.horizontalGradient(
                             listOf(
-                                Color(0xFF5D7660).copy(alpha = 0.72f),
-                                Color(0xFF425445).copy(alpha = 0.45f)
+                                OpalColors.RulePillActiveFillSoft,
+                                OpalColors.RulePillActiveFill.copy(alpha = 0.85f)
                             )
                         )
                         onDrawBehind {
@@ -1921,12 +1923,12 @@ fun OpalProgressCountdownPill(
         }
         Text(
             text = text,
-            color = if (isActive) Color.White else Color(0xFFAEAEB2),
+            color = if (isActive) Color(0xFFF3F7F4) else Color(0xFFB5B8BC),
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 14.dp)
+            modifier = Modifier.padding(horizontal = 13.dp)
         )
     }
 }
@@ -2177,6 +2179,8 @@ fun OpalDurationWheelDialog(
  * Phase 1: Mindful 8-second Breathing Exercise ("Breathe in..." -> "Breathe out...") with animated pulsing orb.
  * Phase 2: Animated duration selector ("Unblock Distractions for 1 min .. 15 min") with Never mind / Unblock.
  */
+private val breathingPatternCounter = java.util.concurrent.atomic.AtomicInteger(0)
+
 @Composable
 fun OpalBreathingUnblockDialog(
     ruleName: String,
@@ -2185,23 +2189,24 @@ fun OpalBreathingUnblockDialog(
     onConfirmMinutes: (Int) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    var phase by remember { mutableIntStateOf(0) } // 0 = breathing pause, 1 = pick 1..15 min
+    val variant = remember { breathingPatternCounter.getAndIncrement() % 4 }
+    var phase by remember { mutableIntStateOf(0) } // 0 = 5s breathing pause, 1 = pick 1..15 min
     var breathingIn by remember { mutableStateOf(true) }
     var selectedMinutes by remember { mutableIntStateOf(5) }
     val orbScale = remember { Animatable(0.55f) }
     val waitBar = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        // 4s Breathe in -> 4s Breathe Out with live wait countdown, then Continue button
+        // 2.5s Breathe In -> 2.5s Breathe Out (5.0s countdown matching Opal), then Continue / Never mind
         val progressJob = launch {
-            waitBar.animateTo(1f, animationSpec = tween(durationMillis = 7600, easing = LinearEasing))
+            waitBar.animateTo(1f, animationSpec = tween(durationMillis = 5000, easing = LinearEasing))
         }
         breathingIn = true
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        orbScale.animateTo(1.0f, animationSpec = tween(durationMillis = 3800, easing = FastOutSlowInEasing))
+        orbScale.animateTo(1.0f, animationSpec = tween(durationMillis = 2500, easing = FastOutSlowInEasing))
         breathingIn = false
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        orbScale.animateTo(0.62f, animationSpec = tween(durationMillis = 3800, easing = FastOutSlowInEasing))
+        orbScale.animateTo(0.62f, animationSpec = tween(durationMillis = 2500, easing = FastOutSlowInEasing))
         progressJob.join()
     }
 
@@ -2209,10 +2214,15 @@ fun OpalBreathingUnblockDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        val bgColors = if (breathingIn && waitBar.value < 0.55f) {
-            listOf(Color(0xFF563218), Color(0xFF311E13), Color(0xFF0A0D0E))
-        } else {
-            listOf(Color(0xFF081416), Color(0xFF0E2924), Color(0xFF050809))
+        val bgColors = when (variant) {
+            1 -> if (breathingIn) listOf(Color(0xFF0A2422), Color(0xFF0D2E2A), Color(0xFF04090A)) else listOf(Color(0xFF06161C), Color(0xFF0C2430), Color(0xFF030709))
+            2 -> if (breathingIn) listOf(Color(0xFF201338), Color(0xFF14182D), Color(0xFF05060C)) else listOf(Color(0xFF0E1B2E), Color(0xFF0B252B), Color(0xFF04070B))
+            3 -> if (breathingIn) listOf(Color(0xFF332111), Color(0xFF21170E), Color(0xFF080706)) else listOf(Color(0xFF122320), Color(0xFF091A18), Color(0xFF040808))
+            else -> if (breathingIn && waitBar.value < 0.55f) {
+                listOf(Color(0xFF563218), Color(0xFF311E13), Color(0xFF0A0D0E))
+            } else {
+                listOf(Color(0xFF081416), Color(0xFF0E2924), Color(0xFF050809))
+            }
         }
         Box(
             modifier = Modifier
@@ -2228,7 +2238,7 @@ fun OpalBreathingUnblockDialog(
             ) { currentPhase ->
                 if (currentPhase == 0) {
                     val waitDone = waitBar.value >= 0.99f
-                    val secsLeft = ((1f - waitBar.value) * 8f).toInt().coerceAtLeast(1)
+                    val secsLeft = ((1f - waitBar.value) * 5f).toInt().coerceIn(0, 5).coerceAtLeast(1)
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2243,37 +2253,105 @@ fun OpalBreathingUnblockDialog(
                         )
 
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            // Glowing Eclipse/Aurora breathing halo ring (matches Opal screenshot)
+                            // Varied 4-pattern soothing GPU Canvas animations matching Opal's rotating breath visuals
                             Box(
-                                modifier = Modifier.size(210.dp),
+                                modifier = Modifier.size(220.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(180.dp)
-                                        .scale(orbScale.value)
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.radialGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = 0.25f),
-                                                    OpalColors.MintSage.copy(alpha = 0.28f),
-                                                    Color.Transparent
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val sVal = orbScale.value
+                                    val p = waitBar.value
+                                    val rBase = size.minDimension * 0.42f * sVal
+                                    when (variant) {
+                                        1 -> {
+                                            // Lotus Geometric Petals unfolding smoothly with breath
+                                            val petalCount = 8
+                                            for (i in 0 until petalCount) {
+                                                val ang = (2.0 * Math.PI * i / petalCount) + p * Math.PI * 0.35
+                                                val cx = center.x + (kotlin.math.cos(ang) * rBase * 0.34f).toFloat()
+                                                val cy = center.y + (kotlin.math.sin(ang) * rBase * 0.34f).toFloat()
+                                                drawCircle(
+                                                    brush = Brush.radialGradient(
+                                                        listOf(
+                                                            OpalColors.MintSage.copy(alpha = 0.34f),
+                                                            Color(0xFF8BE9FD).copy(alpha = 0.14f),
+                                                            Color.Transparent
+                                                        ),
+                                                        center = Offset(cx, cy),
+                                                        radius = rBase * 0.56f
+                                                    ),
+                                                    radius = rBase * 0.56f,
+                                                    center = Offset(cx, cy)
                                                 )
+                                            }
+                                            drawCircle(
+                                                color = Color.White.copy(alpha = 0.85f),
+                                                radius = rBase * 0.50f,
+                                                style = Stroke(width = 4.dp.toPx())
                                             )
-                                        )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(128.dp)
-                                        .scale(orbScale.value)
-                                        .clip(CircleShape)
-                                        .border(
-                                            width = 7.dp,
-                                            brush = Brush.linearGradient(listOf(Color.White, Color(0xFFFFF4D6), Color.White)),
-                                            shape = CircleShape
-                                        )
-                                )
+                                        }
+                                        2 -> {
+                                            // Cosmic Ripple Waves expanding gently
+                                            for (ring in 1..4) {
+                                                val prog = ((p * 2f + ring * 0.25f) % 1f)
+                                                val rr = size.minDimension * 0.16f + (size.minDimension * 0.34f * prog)
+                                                val alpha = (1f - prog).coerceIn(0f, 1f) * 0.42f
+                                                drawCircle(
+                                                    color = OpalColors.Amethyst.copy(alpha = alpha),
+                                                    radius = rr,
+                                                    style = Stroke(width = (3.5f - prog * 2f).dp.toPx())
+                                                )
+                                            }
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    listOf(Color.White.copy(alpha = 0.40f), OpalColors.Amethyst.copy(alpha = 0.22f), Color.Transparent)
+                                                ),
+                                                radius = rBase * 0.85f
+                                            )
+                                        }
+                                        3 -> {
+                                            // Aurora Starlight Orbiting Arcs
+                                            for (ring in 0..2) {
+                                                val radius = rBase * (0.65f + ring * 0.22f)
+                                                val sweep = 110f + ring * 30f
+                                                val startDeg = p * (360f * (ring + 1))
+                                                drawArc(
+                                                    color = if (ring % 2 == 0) OpalColors.Amber.copy(alpha = 0.65f) else OpalColors.MintSage.copy(alpha = 0.65f),
+                                                    startAngle = startDeg,
+                                                    sweepAngle = sweep,
+                                                    useCenter = false,
+                                                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
+                                                    topLeft = Offset(center.x - radius, center.y - radius),
+                                                    size = Size(radius * 2f, radius * 2f)
+                                                )
+                                            }
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    listOf(Color(0xFFFFF4D6).copy(alpha = 0.38f), Color.Transparent)
+                                                ),
+                                                radius = rBase * 0.72f
+                                            )
+                                        }
+                                        else -> {
+                                            // Eclipse Halo Ring
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    listOf(
+                                                        Color.White.copy(alpha = 0.25f),
+                                                        OpalColors.MintSage.copy(alpha = 0.30f),
+                                                        Color.Transparent
+                                                    )
+                                                ),
+                                                radius = rBase * 1.15f
+                                            )
+                                            drawCircle(
+                                                brush = Brush.linearGradient(listOf(Color.White, Color(0xFFFFF4D6), Color.White)),
+                                                radius = rBase * 0.72f,
+                                                style = Stroke(width = 7.dp.toPx())
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             Spacer(Modifier.height(18.dp))
                             Text(
@@ -2310,7 +2388,7 @@ fun OpalBreathingUnblockDialog(
                                             .background(Color.White.copy(alpha = 0.28f))
                                     )
                                     Text(
-                                        text = if (isArabic) "انتظر ${secsLeft} ث..." else "Wait for ${secsLeft}s",
+                                        text = if (isArabic) "انتظر لمدة ${secsLeft} ث..." else "Waiting for ${secsLeft}s...",
                                         color = Color.White,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold

@@ -7,6 +7,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
@@ -62,6 +63,74 @@ object OpalColors {
     )
     val CardSurfaceGradient = listOf(Color(0xFF151515), Color(0xFF101010))
     val SheetGlowGradient = listOf(Color(0xFF1B241F), Color(0xFF141414), Color(0xFF111111))
+
+    // Pixel-sampled Opal Rule Card & Countdown Pill tokens (from reference screenshot)
+    val RuleCardBase = Color(0xFF0D0D0D)
+    val RuleCardActiveGlowPeak = Color(0xFF2C403F)
+    val RuleCardActiveGlowMid = Color(0xFF1E2726)
+    val RuleCardActiveGlowEdge = Color(0xFF141819)
+    val RuleCardInactiveGlowPeak = Color(0xFF192120)
+    val RuleCardInactiveGlowMid = Color(0xFF121515)
+    val RuleCardActiveBorderTop = Color(0xFF323C3E)
+    val RuleCardInactiveBorderTop = Color(0xFF28292B)
+    val RuleCardBorderBottom = Color(0xFF171717)
+    val RuleIconMint = Color(0xFFC8F5D4)
+    val RuleShieldGlow = Color(0xFFB0FEE6)
+    val RuleIconDim = Color(0xFF6C6C6E)
+    val RulePillActiveFill = Color(0xFF5C7356)
+    val RulePillActiveFillSoft = Color(0xFF405C36)
+    val RulePillActiveTrack = Color(0xFF1E2622)
+    val RulePillInactiveTrack = Color(0xFF131515)
+    val RuleDetailGrey = Color(0xFF8E8E93)
+}
+
+data class OpalThemePalette(
+    val id: String?,
+    val nameEn: String,
+    val nameAr: String,
+    val topGlow: Color,
+    val accent: Color,
+    val surfaceGlow: Color
+)
+
+private val DefaultOpalPalette = OpalThemePalette(
+    id = null,
+    nameEn = "Default Emerald",
+    nameAr = "الافتراضي (الزمردي)",
+    topGlow = OpalColors.TopGlowTeal,
+    accent = OpalColors.MintSage,
+    surfaceGlow = Color(0xFF18241E)
+)
+
+val LocalOpalThemePalette = staticCompositionLocalOf { DefaultOpalPalette }
+
+fun opalPaletteForStoneId(stoneId: String?): OpalThemePalette = when (stoneId) {
+    "streak_1" -> OpalThemePalette("streak_1", "First Amber", "عنبر البداية", Color(0xFF473014), Color(0xFFFFD66B), Color(0xFF281D0F))
+    "streak_3" -> OpalThemePalette("streak_3", "Invested Gold", "ذهبي دافئ", Color(0xFF4D3410), Color(0xFFFFC14D), Color(0xFF2B200E))
+    "streak_7" -> OpalThemePalette("streak_7", "Steadfast Coral", "مرجاني دافئ", Color(0xFF4B211E), Color(0xFFFF8F7A), Color(0xFF291413))
+    "streak_30" -> OpalThemePalette("streak_30", "Radiant Solar", "شعاع الشمس", Color(0xFF4A2E14), Color(0xFFFFB259), Color(0xFF281A0E))
+    "streak_60" -> OpalThemePalette("streak_60", "Prismatic Rose", "منشور وردي", Color(0xFF451E31), Color(0xFFFF88B8), Color(0xFF26121C))
+    "streak_90" -> OpalThemePalette("streak_90", "Legendary Ruby", "ياقوت أسطوري", Color(0xFF4B1622), Color(0xFFFF6B8B), Color(0xFF2A0E14))
+    "streak_100" -> OpalThemePalette("streak_100", "Consistent Bronze", "برونز ثابت", Color(0xFF422A1B), Color(0xFFE6A57E), Color(0xFF241812))
+    "streak_150" -> OpalThemePalette("streak_150", "Disciplined Crimson", "قرمزي منضبط", Color(0xFF49181D), Color(0xFFFF7582), Color(0xFF281013))
+    "streak_200" -> OpalThemePalette("streak_200", "Intentional Peach", "خوخي واعي", Color(0xFF48291C), Color(0xFFFFAD87), Color(0xFF261712))
+    "streak_300" -> OpalThemePalette("streak_300", "Dedicated Magenta", "أرجواني متفاني", Color(0xFF3E1C47), Color(0xFFE28CFF), Color(0xFF221128))
+    "streak_365" -> OpalThemePalette("streak_365", "Tenacious Citrine", "سترين صلب", Color(0xFF463B14), Color(0xFFF5E06B), Color(0xFF25200E))
+    "streak_500" -> OpalThemePalette("streak_500", "Transcendent Pearl", "لؤلؤي متجاوز", Color(0xFF2D3048), Color(0xFFC9D4FF), Color(0xFF1A1C28))
+    "streak_1000" -> OpalThemePalette("streak_1000", "Immortal Diamond", "ماس خالد", Color(0xFF2E3C42), Color(0xFFE5FAFF), Color(0xFF1B2326))
+    "hours_10" -> OpalThemePalette("hours_10", "Driven Jade", "يشم شغوف", Color(0xFF153D2C), Color(0xFF8EF5BE), Color(0xFF10241B))
+    "hours_24" -> OpalThemePalette("hours_24", "Persevering Teal", "فيروزي مثابر", Color(0xFF123B40), Color(0xFF7AF2EE), Color(0xFF0E2326))
+    "hours_50" -> OpalThemePalette("hours_50", "Determined Turquoise", "تركواز عازم", Color(0xFF113847), Color(0xFF74E0FF), Color(0xFF0E2028))
+    "hours_100" -> OpalThemePalette("hours_100", "Diligent Azure", "أزرق سماوي", Color(0xFF163252), Color(0xFF86BFFF), Color(0xFF101D2E))
+    "hours_250" -> OpalThemePalette("hours_250", "Resolute Indigo", "نيلي حازم", Color(0xFF1F2754), Color(0xFF9EA8FF), Color(0xFF13182E))
+    "hours_500" -> OpalThemePalette("hours_500", "Dutiful Violet", "بنفسجي ملتزم", Color(0xFF2E1E52), Color(0xFFC19EFF), Color(0xFF1A122C))
+    "hours_1000" -> OpalThemePalette("hours_1000", "Devoted Amethyst", "جمشت مخلص", Color(0xFF391D4D), Color(0xFFD69BFF), Color(0xFF20122A))
+    "hours_2000" -> OpalThemePalette("hours_2000", "Empowered Aurora", "شفق ممكن", Color(0xFF18403A), Color(0xFF96FFE6), Color(0xFF112622))
+    "hours_3000" -> OpalThemePalette("hours_3000", "Awakened Prism", "موشور مستنير", Color(0xFF23384D), Color(0xFFB3E5FF), Color(0xFF141F2B))
+    "hours_5000" -> OpalThemePalette("hours_5000", "Mythical Starlight", "نجمي ملحمي", Color(0xFF29264E), Color(0xFFD4CCFF), Color(0xFF17152B))
+    "hours_8760" -> OpalThemePalette("hours_8760", "Full Year Nebula", "سديم العام", Color(0xFF1C3A45), Color(0xFFA8F5FF), Color(0xFF122126))
+    "hours_10000" -> OpalThemePalette("hours_10000", "Masterful Opal", "أوبال متقن", Color(0xFF244038), Color(0xFFD0FFE8), Color(0xFF152520))
+    else -> DefaultOpalPalette
 }
 
 object FocusSpacing {
@@ -168,16 +237,23 @@ private val OpalDarkScheme = darkColorScheme(
 @Composable
 fun OpalFocusTheme(
     language: AppLanguage = AppLanguage.EN,
+    themeStoneId: String? = null,
     content: @Composable () -> Unit
 ) {
     val strings = stringsFor(language)
     val direction = if (language == AppLanguage.AR) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val palette = opalPaletteForStoneId(themeStoneId)
+    val themedScheme = OpalDarkScheme.copy(
+        secondary = palette.accent,
+        surfaceContainerLow = palette.surfaceGlow
+    )
     CompositionLocalProvider(
         LocalStrings provides strings,
-        LocalLayoutDirection provides direction
+        LocalLayoutDirection provides direction,
+        LocalOpalThemePalette provides palette
     ) {
         MaterialTheme(
-            colorScheme = OpalDarkScheme,
+            colorScheme = themedScheme,
             typography = FocusTypography,
             shapes = FocusShapes,
             content = content

@@ -101,12 +101,12 @@ fun LcdClock(
                     .drawWithCache {
                         val plateBrush = Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFF769CB0),
-                                Color(0xFF5A8094),
-                                Color(0xFF3E6173)
+                                Color(0xFF84ABC0),
+                                Color(0xFF658C9F),
+                                Color(0xFF486C7E)
                             ),
                             center = Offset(size.width * 0.5f, size.height * 0.48f),
-                            radius = size.width * 0.68f
+                            radius = size.width * 0.72f
                         )
                         onDrawBehind { drawRect(brush = plateBrush) }
                     }
@@ -119,12 +119,12 @@ fun LcdClock(
                 Canvas(
                     modifier = Modifier
                         .matchParentSize()
-                        .padding(horizontal = 24.dp, vertical = 20.dp)
+                        .padding(horizontal = 18.dp, vertical = 17.dp)
                 ) {
                     val w = size.width
                     val h = size.height
-                    val colonSlotW = w * 0.085f
-                    val gap = w * 0.042f
+                    val colonSlotW = w * 0.080f
+                    val gap = w * 0.038f
                     val digitW = (w - colonSlotW - gap * 3f) / 4f
                     val digitH = h
 
@@ -133,10 +133,10 @@ fun LcdClock(
 
                     // Square/rectangular LCD colon blocks matching Opal digital clock reference
                     val colonX = digitW * 2f + gap * 1.5f + colonSlotW * 0.5f
-                    val dotW = (digitW * 0.145f).coerceIn(4.dp.toPx(), 6.dp.toPx())
+                    val dotW = (digitW * 0.16f).coerceIn(4.5.dp.toPx(), 7.dp.toPx())
                     val dotH = (dotW * 1.32f)
-                    val dotColor = Color(0xFF05090D)
-                    val dotAlpha = if (colonVisible) 0.94f else 0.11f
+                    val dotColor = Color(0xFF030508)
+                    val dotAlpha = if (colonVisible) 1f else 0.09f
                     drawRect(
                         color = dotColor.copy(alpha = dotAlpha),
                         topLeft = Offset(colonX - dotW * 0.5f, digitH * 0.32f - dotH * 0.5f),
@@ -192,13 +192,13 @@ private fun DrawScope.drawSevenSegmentDigit(
     h: Float
 ) {
     val mask = SEGMENT_MASKS[digit.coerceIn(0, 9)]
-    val t = (w * 0.21f).coerceAtLeast(3.dp.toPx())
-    val bevel = t * 0.46f
-    val sep = (t * 0.135f).coerceAtLeast(1.2.dp.toPx())
+    val t = (w * 0.235f).coerceAtLeast(3.5.dp.toPx())
+    val bevel = t * 0.44f
+    val sep = (t * 0.11f).coerceAtLeast(1.1.dp.toPx())
     val midY = h * 0.5f
 
-    val litColor = Color(0xFF05090D).copy(alpha = 0.95f)
-    val ghostColor = Color(0xFF05090D).copy(alpha = 0.11f)
+    val litColor = Color(0xFF030508)
+    val ghostColor = Color(0xFF030508).copy(alpha = 0.09f)
 
     fun colorFor(bit: Int): Color = if ((mask and (1 shl bit)) != 0) litColor else ghostColor
 

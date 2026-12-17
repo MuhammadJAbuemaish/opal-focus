@@ -651,33 +651,6 @@ fun HomeScreen(
                         )
                     }
                 }
-            } else {
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xEE18211C),
-                    border = BorderStroke(1.dp, OpalColors.MintSage.copy(alpha = 0.25f)),
-                    shadowElevation = 12.dp,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 92.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenTimer)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = if (s.isArabic) "ابدأ التركيز" else "Start to focus",
-                            color = OpalColors.TextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = OpalColors.TextSecondary, modifier = Modifier.size(16.dp))
-                    }
-                }
             }
         }
     }

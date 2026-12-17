@@ -65,14 +65,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opalfocus.app.domain.engine.DomainMatcher
@@ -87,6 +90,7 @@ import com.opalfocus.app.domain.model.SavedSessionRule
 import com.opalfocus.app.domain.model.ScheduleRule
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
+import com.opalfocus.app.ui.theme.OpalFocusTheme
 import java.util.Locale
 
 @Composable
@@ -1290,6 +1294,160 @@ internal fun formatRuleTargetSummary(
     }
 }
 
+/**
+ * Reusable pixel-exact Opal Rule Card matching the reference screenshot:
+ * - Nearly-square glass surface (`24.dp` radius, `#0D0D0D` base + measured radial teal glow behind icon row)
+ * - No visible harsh border; subtle vertical top-edge highlight (`#323C3E`/`#28292B` -> `#171717`)
+ * - Leading rule-type icon -> small arrow -> Shield (glowing mint halo when active, dim when inactive)
+ * - Left-aligned compact countdown/status pill with olive-mint translucent progress fill
+ * - Safe 2-line title & multi-plural detail text so arbitrary lengths never break the layout
+ */
+@Composable
+fun OpalRuleCard(
+    title: String,
+    statusText: String,
+    statusProgress: Float,
+    isActive: Boolean,
+    leadingIcon: ImageVector,
+    appCount: Int,
+    domainCount: Int,
+    isAllowOnly: Boolean = false,
+    isEnabled: Boolean = true,
+    isArabic: Boolean = false,
+    customDetails: String? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardShape = RoundedCornerShape(24.dp)
+    val borderTop = if (isActive) OpalColors.RuleCardActiveBorderTop else OpalColors.RuleCardInactiveBorderTop
+
+    Surface(
+        shape = cardShape,
+        color = OpalColors.RuleCardBase,
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                listOf(borderTop, OpalColors.RuleCardBorderBottom)
+            )
+        ),
+        modifier = modifier
+            .height(198.dp)
+            .clip(cardShape)
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val radialColors = if (isActive) {
+                        listOf(
+                            OpalColors.RuleCardActiveGlowPeak,
+                            OpalColors.RuleCardActiveGlowMid,
+                            OpalColors.RuleCardActiveGlowEdge,
+                            OpalColors.RuleCardBase
+                        )
+                    } else {
+                        listOf(
+                            OpalColors.RuleCardInactiveGlowPeak,
+                            OpalColors.RuleCardInactiveGlowMid,
+                            OpalColors.RuleCardBase
+                        )
+                    }
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = radialColors,
+                            center = Offset(size.width * 0.48f, size.height * 0.22f),
+                            radius = size.maxDimension * 0.78f
+                        )
+                    )
+                }
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.Start
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (isEnabled) OpalColors.RuleIconMint else OpalColors.RuleIconDim,
+                    modifier = Modifier.size(21.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = Color(0xFF646669),
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Box(
+                    modifier = Modifier.size(26.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isActive) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .drawBehind {
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            listOf(
+                                                OpalColors.RuleShieldGlow.copy(alpha = 0.45f),
+                                                Color.Transparent
+                                            )
+                                        )
+                                    )
+                                }
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.Shield,
+                        contentDescription = null,
+                        tint = if (isActive) OpalColors.RuleShieldGlow else OpalColors.RuleIconDim,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.Start
+            ) {
+                OpalProgressCountdownPill(
+                    text = statusText,
+                    progress = statusProgress,
+                    isActive = isActive
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                val s = LocalStrings.current
+                val details = customDetails ?: when {
+                    !isEnabled -> if (isArabic) "متوقف مؤقتاً" else "Paused • Tap to edit"
+                    isAllowOnly -> s.selectAppsToAllow(appCount)
+                    else -> formatRuleTargetSummary(appCount, domainCount, isArabic)
+                }
+                Text(
+                    text = details,
+                    color = OpalColors.RuleDetailGrey,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun OpalSessionBoxCard(
     session: FocusSession,
@@ -1310,73 +1468,24 @@ internal fun OpalSessionBoxCard(
         val label = RuleEvaluator.formatDurationLabel(leftMins, s.isArabic)
         if (s.isArabic) "متبقي $label" else "$label left"
     }
-
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF0E1010),
-        shadowElevation = 6.dp,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-        modifier = modifier.clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF2B3A3B),
-                                Color(0xFF171C1C),
-                                Color(0xFF0D0E0E)
-                            ),
-                            center = Offset(size.width * 0.86f, size.height * 0.10f),
-                            radius = size.maxDimension * 0.92f
-                        )
-                    )
-                }
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Timer, contentDescription = null, tint = Color(0xFFC2E3C5), modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color(0xFF7A7F7D), modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.Default.Shield, contentDescription = null, tint = Color(0xFFBBE8C1), modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.height(14.dp))
-            OpalProgressCountdownPill(
-                text = statusText,
-                progress = progress,
-                isActive = !onBreak
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = session.name,
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = if (session.blockMode == BlockMode.ALLOW_ONLY) {
-                    s.selectAppsToAllow(session.targetPackages.size)
-                } else {
-                    formatRuleTargetSummary(
-                        appCount = session.targetPackages.size,
-                        domainCount = DomainMatcher.effectiveDomains(session.targetPackages, session.targetDomains).size,
-                        isArabic = s.isArabic
-                    )
-                },
-                color = Color(0xFF8E8E93),
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    OpalRuleCard(
+        title = session.name,
+        statusText = statusText,
+        statusProgress = progress,
+        isActive = !onBreak,
+        leadingIcon = Icons.Default.Timer,
+        appCount = session.targetPackages.size,
+        domainCount = if (session.blockMode == BlockMode.ALLOW_ONLY) {
+            session.targetDomains.size
+        } else {
+            DomainMatcher.effectiveDomains(session.targetPackages, session.targetDomains).size
+        },
+        isAllowOnly = session.blockMode == BlockMode.ALLOW_ONLY,
+        isEnabled = true,
+        isArabic = s.isArabic,
+        onClick = onClick,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -1389,190 +1498,76 @@ internal fun OpalScheduleBoxCard(
     val s = LocalStrings.current
     val isActiveNow = rule.isEnabled && RuleEvaluator.hasAnyActiveRule(now, null, listOf(rule))
     val (pillText, pillProgress) = RuleEvaluator.computeSchedulePillProgress(now, rule)
-
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF0E1010),
-        shadowElevation = 6.dp,
-        border = BorderStroke(
-            1.dp,
-            if (isActiveNow) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.08f)
-        ),
-        modifier = modifier.clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = if (isActiveNow) {
-                                listOf(Color(0xFF2B3A3B), Color(0xFF171C1C), Color(0xFF0D0E0E))
-                            } else {
-                                listOf(Color(0xFF1D1F1F), Color(0xFF131414), Color(0xFF0C0D0D))
-                            },
-                            center = Offset(size.width * 0.86f, size.height * 0.10f),
-                            radius = size.maxDimension * 0.92f
-                        )
-                    )
-                }
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.CalendarMonth,
-                    contentDescription = null,
-                    tint = if (rule.isEnabled) Color(0xFFC2E3C5) else Color(0xFF7A7F7D),
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = Color(0xFF6B6F6E),
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = null,
-                    tint = if (isActiveNow) Color(0xFFBBE8C1) else Color(0xFF6B6E70),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            OpalProgressCountdownPill(
-                text = if (!rule.isEnabled && s.isArabic) "متوقف" else pillText,
-                progress = pillProgress,
-                isActive = isActiveNow
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = rule.name,
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = if (!rule.isEnabled) {
-                    if (s.isArabic) "متوقف مؤقتاً" else "Paused • Tap to configure"
-                } else if (rule.blockMode == BlockMode.ALLOW_ONLY) {
-                    s.selectAppsToAllow(rule.targetPackages.size)
-                } else {
-                    formatRuleTargetSummary(
-                        appCount = rule.targetPackages.size,
-                        domainCount = DomainMatcher.effectiveDomains(rule.targetPackages, rule.targetDomains).size,
-                        isArabic = s.isArabic
-                    )
-                },
-                color = Color(0xFF8E8E93),
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    OpalRuleCard(
+        title = rule.name,
+        statusText = if (!rule.isEnabled && s.isArabic) "متوقف" else pillText,
+        statusProgress = pillProgress,
+        isActive = isActiveNow,
+        leadingIcon = Icons.Default.CalendarMonth,
+        appCount = rule.targetPackages.size,
+        domainCount = if (rule.blockMode == BlockMode.ALLOW_ONLY) {
+            rule.targetDomains.size
+        } else {
+            DomainMatcher.effectiveDomains(rule.targetPackages, rule.targetDomains).size
+        },
+        isAllowOnly = rule.blockMode == BlockMode.ALLOW_ONLY,
+        isEnabled = rule.isEnabled,
+        isArabic = s.isArabic,
+        onClick = onClick,
+        modifier = modifier
+    )
 }
 
 @Composable
 internal fun OpalLimitBoxCard(
     limit: AppLimitRule,
     isArabic: Boolean,
+    opensUsedSinceBaseline: Int = 0,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isOpenType = limit.dailyOpenLimit > 0 && limit.dailyTimeLimitMinutes == 0
+    val opensRemaining = if (isOpenType) {
+        (limit.dailyOpenLimit - opensUsedSinceBaseline).coerceIn(0, limit.dailyOpenLimit)
+    } else 0
     val statusLabel = when {
         !limit.isEnabled -> if (isArabic) "متوقف" else "Paused"
-        isOpenType -> if (isArabic) "${limit.dailyOpenLimit} فتحات/يوم" else "${limit.dailyOpenLimit} opens/day"
+        isOpenType -> if (isArabic) "متبقي $opensRemaining" else "$opensRemaining left"
         else -> "${RuleEvaluator.formatDurationLabel(limit.dailyTimeLimitMinutes, isArabic)}/day"
     }
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF0E1010),
-        shadowElevation = 6.dp,
-        border = BorderStroke(
-            1.dp,
-            if (limit.isEnabled) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.08f)
-        ),
-        modifier = modifier.clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = if (limit.isEnabled) {
-                                listOf(Color(0xFF2B3A3B), Color(0xFF171C1C), Color(0xFF0D0E0E))
-                            } else {
-                                listOf(Color(0xFF1D1F1F), Color(0xFF131414), Color(0xFF0C0D0D))
-                            },
-                            center = Offset(size.width * 0.86f, size.height * 0.10f),
-                            radius = size.maxDimension * 0.92f
-                        )
-                    )
-                }
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = if (isOpenType) Icons.Default.Lock else Icons.Default.HourglassTop,
-                    contentDescription = null,
-                    tint = if (limit.isEnabled) Color(0xFFC2E3C5) else Color(0xFF7A7F7D),
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color(0xFF6B6F6E), modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = null,
-                    tint = if (limit.isEnabled) Color(0xFFBBE8C1) else Color(0xFF6B6E70),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            OpalProgressCountdownPill(
-                text = statusLabel,
-                progress = if (limit.isEnabled) 0.55f else 0f,
-                isActive = limit.isEnabled
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = limit.name,
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(4.dp))
-            val targetTxt = formatRuleTargetSummary(
-                appCount = limit.targetPackages.size,
-                domainCount = DomainMatcher.effectiveDomains(limit.targetPackages, limit.targetDomains).size,
-                isArabic = isArabic
-            )
-            val subTxt = if (isOpenType && limit.perOpenLimitMinutes > 0) {
-                val perOpen = RuleEvaluator.formatDurationLabel(limit.perOpenLimitMinutes, isArabic)
-                "$targetTxt • $perOpen"
-            } else {
-                targetTxt
-            }
-            Text(
-                text = subTxt,
-                color = Color(0xFF8E8E93),
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+    val progressRatio = when {
+        !limit.isEnabled -> 0f
+        isOpenType -> (opensRemaining.toFloat() / limit.dailyOpenLimit.coerceAtLeast(1).toFloat()).coerceIn(0.12f, 1f)
+        else -> 0.55f
     }
+    val targetTxt = formatRuleTargetSummary(
+        appCount = limit.targetPackages.size,
+        domainCount = DomainMatcher.effectiveDomains(limit.targetPackages, limit.targetDomains).size,
+        isArabic = isArabic
+    )
+    val subTxt = if (!limit.isEnabled) {
+        if (isArabic) "متوقف مؤقتاً" else "Paused • Tap to edit"
+    } else if (isOpenType && limit.perOpenLimitMinutes > 0) {
+        val perOpen = RuleEvaluator.formatDurationLabel(limit.perOpenLimitMinutes, isArabic)
+        "$targetTxt • $perOpen"
+    } else {
+        targetTxt
+    }
+    OpalRuleCard(
+        title = limit.name,
+        statusText = statusLabel,
+        statusProgress = progressRatio,
+        isActive = limit.isEnabled,
+        leadingIcon = if (isOpenType) Icons.Default.Lock else Icons.Default.HourglassTop,
+        appCount = limit.targetPackages.size,
+        domainCount = DomainMatcher.effectiveDomains(limit.targetPackages, limit.targetDomains).size,
+        isAllowOnly = false,
+        isEnabled = limit.isEnabled,
+        isArabic = isArabic,
+        customDetails = subTxt,
+        onClick = onClick,
+        modifier = modifier
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1581,7 +1576,8 @@ internal fun OpalSessionDetailSheet(
     session: FocusSession,
     onDismiss: () -> Unit,
     onTakeBreak: () -> Unit,
-    onEndSession: () -> Unit
+    onEndSession: () -> Unit,
+    onTakeBreakMinutes: ((Int) -> Unit)? = null
 ) {
     val s = LocalStrings.current
     val now = System.currentTimeMillis()
@@ -1590,6 +1586,7 @@ internal fun OpalSessionDetailSheet(
     val leftMins = ((session.endTimeMillis - now) / 60_000L).coerceAtLeast(1L).toInt()
     val totalMs = (session.endTimeMillis - session.startTimeMillis).coerceAtLeast(60_000L)
     val progress = ((session.endTimeMillis - now).toFloat() / totalMs.toFloat()).coerceIn(0.08f, 1f)
+    var showBreathingBreak by remember { mutableStateOf(false) }
 
     OpalSafeBottomSheet(onBackPressed = onDismiss) {
         Column(
@@ -1680,7 +1677,7 @@ internal fun OpalSessionDetailSheet(
             Spacer(Modifier.height(18.dp))
             if (!isHardMode && !onBreak) {
                 OpalCapsuleButton(
-                    onClick = onTakeBreak,
+                    onClick = { showBreathingBreak = true },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(s.takeBreak5m, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -1710,6 +1707,18 @@ internal fun OpalSessionDetailSheet(
             Spacer(Modifier.height(10.dp))
         }
     }
+
+    if (showBreathingBreak) {
+        OpalBreathingUnblockDialog(
+            ruleName = session.name,
+            isArabic = s.isArabic,
+            onDismiss = { showBreathingBreak = false },
+            onConfirmMinutes = { mins ->
+                showBreathingBreak = false
+                if (onTakeBreakMinutes != null) onTakeBreakMinutes(mins) else onTakeBreak()
+            }
+        )
+    }
 }
 
 @Composable
@@ -1719,69 +1728,25 @@ internal fun OpalSavedSessionBoxCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF0E1010),
-        shadowElevation = 6.dp,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
-        modifier = modifier.clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFF1D1F1F), Color(0xFF131414), Color(0xFF0C0D0D)),
-                            center = Offset(size.width * 0.86f, size.height * 0.10f),
-                            radius = size.maxDimension * 0.92f
-                        )
-                    )
-                }
-                .padding(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Timer, contentDescription = null, tint = Color(0xFF7A7F7D), modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color(0xFF6B6F6E), modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
-                Icon(Icons.Default.Shield, contentDescription = null, tint = Color(0xFF6B6E70), modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.height(14.dp))
-            OpalProgressCountdownPill(
-                text = if (isArabic) "جلسة • ${RuleEvaluator.formatDurationLabel(saved.durationMinutes, true)}"
-                else "Session • ${RuleEvaluator.formatDurationLabel(saved.durationMinutes, false)}",
-                progress = 0f,
-                isActive = false
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = saved.name,
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = formatRuleTargetSummary(
-                    appCount = saved.targetPackages.size,
-                    domainCount = if (saved.blockMode == BlockMode.ALLOW_ONLY) {
-                        saved.targetDomains.size
-                    } else {
-                        DomainMatcher.effectiveDomains(saved.targetPackages, saved.targetDomains).size
-                    },
-                    isArabic = isArabic
-                ),
-                color = Color(0xFF8E8E93),
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    OpalRuleCard(
+        title = saved.name,
+        statusText = if (isArabic) "جلسة • ${RuleEvaluator.formatDurationLabel(saved.durationMinutes, true)}"
+        else "Session • ${RuleEvaluator.formatDurationLabel(saved.durationMinutes, false)}",
+        statusProgress = 0f,
+        isActive = false,
+        leadingIcon = Icons.Default.Timer,
+        appCount = saved.targetPackages.size,
+        domainCount = if (saved.blockMode == BlockMode.ALLOW_ONLY) {
+            saved.targetDomains.size
+        } else {
+            DomainMatcher.effectiveDomains(saved.targetPackages, saved.targetDomains).size
+        },
+        isAllowOnly = saved.blockMode == BlockMode.ALLOW_ONLY,
+        isEnabled = true,
+        isArabic = isArabic,
+        onClick = onClick,
+        modifier = modifier
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1898,5 +1863,43 @@ internal fun OpalSavedSessionDetailSheet(
                 TextButton(onClick = { showDeleteConfirm = false }) { Text(s.cancel, color = OpalColors.TextSecondary) }
             }
         )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF000000)
+@Composable
+private fun OpalRuleCardSideBySidePreview() {
+    OpalFocusTheme {
+        Row(
+            modifier = Modifier
+                .background(Color.Black)
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            OpalRuleCard(
+                title = "Deep Work",
+                statusText = "5h 42m left",
+                statusProgress = 0.68f,
+                isActive = true,
+                leadingIcon = Icons.Default.CalendarMonth,
+                appCount = 3,
+                domainCount = 4,
+                isEnabled = true,
+                onClick = {},
+                modifier = Modifier.width(182.dp)
+            )
+            OpalRuleCard(
+                title = "Evening Block",
+                statusText = "Starts in 2d",
+                statusProgress = 0f,
+                isActive = false,
+                leadingIcon = Icons.Default.CalendarMonth,
+                appCount = 2,
+                domainCount = 1,
+                isEnabled = true,
+                onClick = {},
+                modifier = Modifier.width(182.dp)
+            )
+        }
     }
 }

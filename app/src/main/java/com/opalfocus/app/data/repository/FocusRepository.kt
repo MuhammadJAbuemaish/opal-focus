@@ -80,6 +80,9 @@ class FocusRepository(
     )
     val revealedMilestones: StateFlow<Set<String>> = _revealedMilestones.asStateFlow()
 
+    private val _activeThemeStoneId = MutableStateFlow(prefs.getString(KEY_ACTIVE_THEME_STONE, null))
+    val activeThemeStoneId: StateFlow<String?> = _activeThemeStoneId.asStateFlow()
+
     init {
         refreshAll()
     }
@@ -389,6 +392,16 @@ class FocusRepository(
         prefs.edit().putStringSet(KEY_REVEALED_MILESTONES, next).apply()
     }
 
+    fun applyMilestoneTheme(stoneId: String?) {
+        val normalized = stoneId?.takeIf { it.isNotBlank() }
+        _activeThemeStoneId.value = normalized
+        if (normalized == null) {
+            prefs.edit().remove(KEY_ACTIVE_THEME_STONE).apply()
+        } else {
+            prefs.edit().putString(KEY_ACTIVE_THEME_STONE, normalized).apply()
+        }
+    }
+
     fun restoreMilestones(earnedIds: Set<String>) {
         val next = _revealedMilestones.value + earnedIds
         _revealedMilestones.value = next
@@ -551,6 +564,7 @@ class FocusRepository(
         private const val KEY_BLOCK_UNSUPPORTED_BROWSERS = "block_unsupported_browsers"
         private const val KEY_ACCESSIBILITY_CONSENT = "accessibility_consent_accepted"
         private const val KEY_REVEALED_MILESTONES = "revealed_milestone_ids"
+        private const val KEY_ACTIVE_THEME_STONE = "active_theme_stone_id"
         private const val KEY_TOTAL_GEMS = "total_gems"
         private const val KEY_TOTAL_FOCUS_MIN = "total_focus_minutes"
         private const val KEY_STREAK = "streak_days"

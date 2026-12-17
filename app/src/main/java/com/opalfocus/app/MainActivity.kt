@@ -79,6 +79,7 @@ import com.opalfocus.app.ui.screens.OpalAutoMilestoneCelebrationOverlay
 import com.opalfocus.app.ui.screens.ProtectionScreen
 import com.opalfocus.app.ui.screens.RulesScreen
 import com.opalfocus.app.ui.screens.TimerScreen
+import com.opalfocus.app.ui.theme.LocalOpalThemePalette
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import com.opalfocus.app.ui.theme.OpalFocusTheme
@@ -96,7 +97,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val language by viewModel.appLanguage.collectAsState()
             val onboardingDone by viewModel.onboardingCompleted.collectAsState()
-            OpalFocusTheme(language = language) {
+            val activeThemeStoneId by viewModel.activeThemeStoneId.collectAsState()
+            OpalFocusTheme(language = language, themeStoneId = activeThemeStoneId) {
                 OpalRoot(viewModel = viewModel, onboardingDone = onboardingDone)
             }
         }
@@ -288,6 +290,7 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
                     )
                     .navigationBarsPadding()
             ) {
+                val navPalette = LocalOpalThemePalette.current
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -299,12 +302,12 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
                         val selected = (subRoute == SubRoute.NONE && currentTab == index) ||
                             (subRoute == SubRoute.MILESTONES && index == 0)
                         val tint by animateColorAsState(
-                            targetValue = if (selected) OpalColors.MintSage else OpalColors.TextSecondary,
+                            targetValue = if (selected) navPalette.accent else OpalColors.TextSecondary,
                             animationSpec = tween(180),
                             label = "navTint_$index"
                         )
                         val pillBg by animateColorAsState(
-                            targetValue = if (selected) OpalColors.MintPillBg else Color.Transparent,
+                            targetValue = if (selected) navPalette.accent.copy(alpha = 0.22f) else Color.Transparent,
                             animationSpec = tween(180),
                             label = "navPill_$index"
                         )

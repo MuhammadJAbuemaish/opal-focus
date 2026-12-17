@@ -2,6 +2,7 @@ package com.opalfocus.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -23,18 +25,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,13 +58,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.opalfocus.app.data.usage.UsageStatsHelper
 import com.opalfocus.app.domain.engine.DomainMatcher
 import com.opalfocus.app.domain.engine.RuleEvaluator
 import com.opalfocus.app.domain.model.AppGroup
 import com.opalfocus.app.domain.model.AppLimitRule
+import com.opalfocus.app.domain.model.BlockDecision
 import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.FocusSession
@@ -68,7 +82,9 @@ import com.opalfocus.app.ui.components.InstalledAppIcon
 import com.opalfocus.app.ui.components.LockedAppBadge
 import com.opalfocus.app.ui.components.LockedDomainBadge
 import com.opalfocus.app.ui.components.OpalAuroraBackground
+import com.opalfocus.app.ui.components.OpalBreathingUnblockDialog
 import com.opalfocus.app.ui.components.OpalCapsuleButton
+import com.opalfocus.app.ui.components.OpalCircleIconButton
 import com.opalfocus.app.ui.components.OpalEditRuleSheet
 import com.opalfocus.app.ui.components.OpalLimitBoxCard
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
@@ -83,6 +99,7 @@ import com.opalfocus.app.ui.components.OpalSessionDetailSheet
 import com.opalfocus.app.ui.components.OpalSwitch
 import com.opalfocus.app.ui.components.PinVerifyDialog
 import com.opalfocus.app.ui.components.formatUsageTodayLabel
+import com.opalfocus.app.ui.theme.LocalOpalThemePalette
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import kotlinx.coroutines.delay
@@ -119,6 +136,8 @@ fun MyAppsScreen(
     var showRuleTypeChooser by remember { mutableStateOf(false) }
     var showSessionCreatorSheet by remember { mutableStateOf(false) }
     var editingLimitPair by remember { mutableStateOf<Pair<AppLimitRule?, String>?>(null) }
+    var inspectingAppPkg by remember { mutableStateOf<String?>(null) }
+    var inspectingDomainHost by remember { mutableStateOf<String?>(null) }
     var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     fun runGuarded(action: () -> Unit) {
@@ -322,7 +341,7 @@ fun MyAppsScreen(
                                 packageName = pkg,
                                 label = label,
                                 bottomCaption = s.unblockLabel,
-                                onClick = { openBlockingRuleForPackage(pkg) }
+                                onClick = { inspectingAppPkg = pkg }
                             )
                         }
                     }
@@ -357,7 +376,7 @@ fun MyAppsScreen(
                                 domain = domain,
                                 bottomCaption = s.unblockLabel,
                                 variantIndex = idx,
-                                onClick = { openBlockingRuleForDomain(domain) }
+                                onClick = { inspectingDomainHost = domain }
                             )
                         }
                     }
@@ -400,12 +419,10 @@ fun MyAppsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     visibleRules.forEach { entry ->
-                        val cardMod = Modifier
-                            .width(184.dp)
-                            .height(216.dp)
+                        val cardMod = Modifier.width(182.dp)
                         when (entry) {
                             is RuleEvaluator.VisibleRuleEntry.SessionEntry -> {
                                 OpalSessionBoxCard(
@@ -433,9 +450,19 @@ fun MyAppsScreen(
                             }
                             is RuleEvaluator.VisibleRuleEntry.LimitEntry -> {
                                 val isOpen = entry.limit.dailyOpenLimit > 0 && entry.limit.dailyTimeLimitMinutes == 0
+                                val usedOpens = if (isOpen) {
+                                    entry.limit.targetPackages.maxOfOrNull { targetPkg ->
+                                        if (entry.limit.openBaselineMillis > 0L) {
+                                            viewModel.repo.usageHelper.getOpenCountSince(targetPkg, entry.limit.openBaselineMillis, 0L)
+                                        } else {
+                                            viewModel.repo.usageHelper.getTodayOpenCount(targetPkg)
+                                        }
+                                    } ?: 0
+                                } else 0
                                 OpalLimitBoxCard(
                                     limit = entry.limit,
                                     isArabic = s.isArabic,
+                                    opensUsedSinceBaseline = usedOpens,
                                     onClick = { editingLimitPair = entry.limit to (if (isOpen) "OPEN" else "TIME") },
                                     modifier = cardMod
                                 )
@@ -446,8 +473,8 @@ fun MyAppsScreen(
                         isArabic = s.isArabic,
                         onClick = { showRuleTypeChooser = true },
                         modifier = Modifier
-                            .width(184.dp)
-                            .height(216.dp)
+                            .width(182.dp)
+                            .height(198.dp)
                     )
                 }
             }
@@ -512,6 +539,10 @@ fun MyAppsScreen(
             onAutoFillFromUsage = if (latestGroup.id == "group_social") {
                 { viewModel.autoPopulateDistractingFromUsage() }
             } else null,
+            onOpenAppDetail = { pkg ->
+                detailGroup = null
+                inspectingAppPkg = pkg
+            },
             onAddApps = {
                 detailGroup = null
                 editingGroup = latestGroup
@@ -553,12 +584,99 @@ fun MyAppsScreen(
             session = session,
             onDismiss = { inspectingSession = null },
             onTakeBreak = {
-                runGuarded { viewModel.takeBreak() }
+                runGuarded { viewModel.takeBreak(5) }
+                inspectingSession = null
+            },
+            onTakeBreakMinutes = { mins ->
+                runGuarded { viewModel.takeBreak(mins) }
                 inspectingSession = null
             },
             onEndSession = {
                 runGuarded { viewModel.endSessionEarly() }
                 inspectingSession = null
+            }
+        )
+    }
+
+    inspectingAppPkg?.let { targetPkg ->
+        OpalTargetDetailDialog(
+            packageName = targetPkg,
+            domainHost = null,
+            now = now,
+            activeSession = activeSession,
+            savedSessionRules = savedSessionRules,
+            schedules = schedules,
+            appLimits = appLimits,
+            distractingGroup = distractingGroup,
+            allowedGroup = allowedGroup,
+            usageHelper = viewModel.repo.usageHelper,
+            isArabic = s.isArabic,
+            onDismiss = { inspectingAppPkg = null },
+            onSwitchCategory = { nextCategory ->
+                runGuarded {
+                    if (distractingGroup != null) {
+                        val updatedDistracting = if (nextCategory == "DISTRACTING") {
+                            distractingGroup.packages + targetPkg
+                        } else {
+                            distractingGroup.packages - targetPkg
+                        }
+                        viewModel.saveAppGroup(distractingGroup.copy(packages = updatedDistracting))
+                    }
+                    val updatedAllowed = if (nextCategory == "ALLOWED") {
+                        allowedGroup.packages + targetPkg
+                    } else {
+                        allowedGroup.packages - targetPkg
+                    }
+                    viewModel.saveAppGroup(allowedGroup.copy(packages = updatedAllowed))
+                }
+            },
+            onInspectSession = { inspectingAppPkg = null; inspectingSession = it },
+            onInspectSavedSession = { inspectingAppPkg = null; inspectingSavedSession = it },
+            onInspectSchedule = { inspectingAppPkg = null; inspectingRule = it },
+            onInspectLimit = { lim, mode -> inspectingAppPkg = null; editingLimitPair = lim to mode },
+            onUnblockWithMinutes = { mins ->
+                runGuarded {
+                    viewModel.repo.grantBreakForTarget(
+                        ruleName = activeSession?.name ?: "",
+                        targetPackage = targetPkg,
+                        domain = null,
+                        minutes = mins
+                    )
+                }
+                inspectingAppPkg = null
+            }
+        )
+    }
+
+    inspectingDomainHost?.let { targetDom ->
+        OpalTargetDetailDialog(
+            packageName = null,
+            domainHost = targetDom,
+            now = now,
+            activeSession = activeSession,
+            savedSessionRules = savedSessionRules,
+            schedules = schedules,
+            appLimits = appLimits,
+            distractingGroup = distractingGroup,
+            allowedGroup = allowedGroup,
+            usageHelper = viewModel.repo.usageHelper,
+            isArabic = s.isArabic,
+            onDismiss = { inspectingDomainHost = null },
+            onSwitchCategory = { _ -> },
+            onInspectSession = { inspectingDomainHost = null; inspectingSession = it },
+            onInspectSavedSession = { inspectingDomainHost = null; inspectingSavedSession = it },
+            onInspectSchedule = { inspectingDomainHost = null; inspectingRule = it },
+            onInspectLimit = { lim, mode -> inspectingDomainHost = null; editingLimitPair = lim to mode },
+            onUnblockWithMinutes = { mins ->
+                runGuarded {
+                    viewModel.repo.grantBreakForTarget(
+                        ruleName = activeSession?.name ?: "",
+                        targetPackage = "",
+                        domain = targetDom,
+                        minutes = mins
+                    )
+                }
+                inspectingDomainHost = null
             }
         )
     }
@@ -733,6 +851,7 @@ private fun CategoryGroupDetailSheet(
     onRemovePackage: (String) -> Unit,
     onRemoveDomain: (String) -> Unit,
     onAutoFillFromUsage: (() -> Unit)? = null,
+    onOpenAppDetail: (String) -> Unit = {},
     onAddApps: () -> Unit
 ) {
     val isAlwaysAllowed = group.id == "group_always_allowed"
@@ -844,6 +963,7 @@ private fun CategoryGroupDetailSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clickable { onOpenAppDetail(app.packageName) }
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -974,5 +1094,424 @@ private fun OpalAddRuleBoxCard(
                 maxLines = 1
             )
         }
+    }
+}
+
+/**
+ * Opal-exact App / Website Detail View:
+ * - Centered Icon + Name + Category pill dropdown (Distracting / Always allowed / None)
+ * - "Today" 3-column metrics card (Unblocks | Screen time | Opens)
+ * - "Rules" strip filtered strictly to ONLY rules affecting THIS target (Active AND Inactive)
+ * - Bottom white "Unblock" capsule launching Opal's 5s Breathing Unblock flow (or Hard Mode lock badge)
+ */
+@Composable
+private fun OpalTargetDetailDialog(
+    packageName: String?,
+    domainHost: String?,
+    now: Long,
+    activeSession: FocusSession?,
+    savedSessionRules: List<SavedSessionRule>,
+    schedules: List<ScheduleRule>,
+    appLimits: List<AppLimitRule>,
+    distractingGroup: AppGroup?,
+    allowedGroup: AppGroup,
+    usageHelper: UsageStatsHelper,
+    isArabic: Boolean,
+    onDismiss: () -> Unit,
+    onSwitchCategory: (String) -> Unit,
+    onInspectSession: (FocusSession) -> Unit,
+    onInspectSavedSession: (SavedSessionRule) -> Unit,
+    onInspectSchedule: (ScheduleRule) -> Unit,
+    onInspectLimit: (AppLimitRule, String) -> Unit,
+    onUnblockWithMinutes: (Int) -> Unit
+) {
+    val targetTitle = when {
+        packageName != null -> usageHelper.getAppLabel(packageName)
+        domainHost != null -> domainHost
+        else -> ""
+    }
+    val screenTimeMin = remember(packageName) {
+        if (packageName != null) usageHelper.getTodayUsageMinutes(packageName) else 0
+    }
+    val openCount = remember(packageName) {
+        if (packageName != null) usageHelper.getTodayOpenCount(packageName) else 0
+    }
+    val unblockCount = activeSession?.snoozeCount ?: 0
+
+    var showCategoryMenu by remember { mutableStateOf(false) }
+    var showBreathingUnblock by remember { mutableStateOf(false) }
+
+    val currentCategoryKey = when {
+        packageName == null -> "WEBSITE"
+        packageName in allowedGroup.packages -> "ALLOWED"
+        distractingGroup != null && packageName in distractingGroup.packages -> "DISTRACTING"
+        else -> "NONE"
+    }
+    val categoryLabel = when (currentCategoryKey) {
+        "ALLOWED" -> if (isArabic) "مسموح دائماً" else "Always allowed"
+        "DISTRACTING" -> if (isArabic) "تطبيق مشتت" else "Distracting"
+        "WEBSITE" -> if (isArabic) "موقع ويب" else "Website"
+        else -> if (isArabic) "بدون تصنيف" else "None"
+    }
+
+    fun sessionApplies(s: FocusSession): Boolean = when {
+        packageName != null -> if (s.blockMode == BlockMode.ALLOW_ONLY) packageName !in s.targetPackages else packageName in s.targetPackages
+        domainHost != null -> if (s.blockMode == BlockMode.ALLOW_ONLY) DomainMatcher.findBlockedMatch(listOf(domainHost), false, s.targetDomains) == null
+        else DomainMatcher.findBlockedMatch(listOf(domainHost), false, DomainMatcher.effectiveDomains(s.targetPackages, s.targetDomains)) != null
+        else -> false
+    }
+    fun savedSessionApplies(saved: SavedSessionRule): Boolean = when {
+        packageName != null -> if (saved.blockMode == BlockMode.ALLOW_ONLY) packageName !in saved.targetPackages else packageName in saved.targetPackages
+        domainHost != null -> DomainMatcher.findBlockedMatch(listOf(domainHost), false, DomainMatcher.effectiveDomains(saved.targetPackages, saved.targetDomains)) != null
+        else -> false
+    }
+    fun scheduleApplies(r: ScheduleRule): Boolean = when {
+        packageName != null -> if (r.blockMode == BlockMode.ALLOW_ONLY) packageName !in r.targetPackages else packageName in r.targetPackages
+        domainHost != null -> if (r.blockMode == BlockMode.ALLOW_ONLY) DomainMatcher.findBlockedMatch(listOf(domainHost), false, r.targetDomains) == null
+        else DomainMatcher.findBlockedMatch(listOf(domainHost), false, DomainMatcher.effectiveDomains(r.targetPackages, r.targetDomains)) != null
+        else -> false
+    }
+    fun limitApplies(lim: AppLimitRule): Boolean = when {
+        packageName != null -> packageName in lim.targetPackages
+        domainHost != null -> DomainMatcher.findBlockedMatch(listOf(domainHost), false, DomainMatcher.effectiveDomains(lim.targetPackages, lim.targetDomains)) != null
+        else -> false
+    }
+
+    val matchingRunningSession = activeSession?.takeIf {
+        it.isActive && it.endTimeMillis > now && sessionApplies(it)
+    }
+    val matchingSaved = savedSessionRules.filter { savedSessionApplies(it) }.filter { saved ->
+        matchingRunningSession == null || matchingRunningSession.name != saved.name
+    }
+    val matchingSchedules = schedules.filter { scheduleApplies(it) }
+    val matchingLimits = appLimits.filter { limitApplies(it) }
+
+    val blockingDecision = remember(packageName, domainHost, now, activeSession, schedules, appLimits) {
+        when {
+            packageName != null -> RuleEvaluator.evaluatePackage(
+                packageName = packageName,
+                nowMillis = now,
+                activeSession = activeSession,
+                schedules = schedules,
+                appLimits = appLimits,
+                usageMinutesProvider = { usageHelper.getTodayUsageMinutes(it) },
+                openCountProvider = { usageHelper.getTodayOpenCount(it) },
+                exemptPackages = emptySet(),
+                openCountSinceProvider = { pkg, sinceMs -> usageHelper.getOpenCountSince(pkg, sinceMs, 0L) }
+            )
+            domainHost != null -> RuleEvaluator.evaluateWebsite(
+                browserPackage = "com.android.chrome",
+                detectedCandidates = listOf(domainHost),
+                nowMillis = now,
+                activeSession = activeSession,
+                schedules = schedules,
+                appLimits = appLimits,
+                blockExplicitSites = false,
+                neverAllowedDomains = emptySet(),
+                usageMinutesProvider = { usageHelper.getTodayUsageMinutes(it) },
+                openCountProvider = { usageHelper.getTodayOpenCount(it) }
+            )
+            else -> BlockDecision.Allowed
+        }
+    }
+    val isCurrentlyBlocked = blockingDecision is BlockDecision.Blocked
+    val isLockedHardMode = (blockingDecision as? BlockDecision.Blocked)?.difficulty == DifficultyLevel.DEEP_FOCUS
+    val accent = LocalOpalThemePalette.current.accent
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                    OpalCircleIconButton(onClick = onDismiss, size = 46.dp) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                if (packageName != null) {
+                    InstalledAppIcon(
+                        packageName = packageName,
+                        fallbackLabel = targetTitle,
+                        size = 66.dp,
+                        cornerRadius = 20.dp
+                    )
+                } else {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF1A2220),
+                        border = BorderStroke(1.5.dp, accent.copy(alpha = 0.65f)),
+                        modifier = Modifier.size(66.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Language, contentDescription = null, tint = accent, modifier = Modifier.size(30.dp))
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = targetTitle,
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(8.dp))
+
+                Box {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF1A1B1D),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(enabled = packageName != null) { showCategoryMenu = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = categoryLabel,
+                                color = Color(0xFFD1D1D6),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            if (packageName != null) {
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = Color(0xFF8E8E93), modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    if (packageName != null) {
+                        DropdownMenu(
+                            expanded = showCategoryMenu,
+                            onDismissRequest = { showCategoryMenu = false },
+                            containerColor = Color(0xFF1A1C1B)
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(if (isArabic) "تطبيق مشتت" else "Distracting", color = Color.White) },
+                                onClick = { showCategoryMenu = false; onSwitchCategory("DISTRACTING") }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (isArabic) "مسموح دائماً" else "Always allowed", color = Color.White) },
+                                onClick = { showCategoryMenu = false; onSwitchCategory("ALLOWED") }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (isArabic) "بدون تصنيف" else "None", color = OpalColors.TextSecondary) },
+                                onClick = { showCategoryMenu = false; onSwitchCategory("NONE") }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(26.dp))
+
+                // Today stats bar: Unblocks | Screen time | Opens
+                Text(
+                    text = if (isArabic) "اليوم" else "Today",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF0E0F10),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MetricStatCell(
+                            value = "$unblockCount",
+                            label = if (isArabic) "فك حظر" else "Unblocks",
+                            modifier = Modifier.weight(1f)
+                        )
+                        VerticalDivider(modifier = Modifier.height(34.dp), color = Color.White.copy(alpha = 0.12f))
+                        MetricStatCell(
+                            value = "${screenTimeMin}m",
+                            label = if (isArabic) "وقت الشاشة" else "Screen time",
+                            modifier = Modifier.weight(1f)
+                        )
+                        VerticalDivider(modifier = Modifier.height(34.dp), color = Color.White.copy(alpha = 0.12f))
+                        MetricStatCell(
+                            value = "$openCount",
+                            label = if (isArabic) "مرات الفتح" else "Opens",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(26.dp))
+
+                // Rules affecting ONLY this app/website (Active AND Inactive)
+                Text(
+                    text = if (isArabic) "القواعد المطبقة" else "Rules",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(12.dp))
+
+                val hasAnyRules = matchingRunningSession != null ||
+                    matchingSaved.isNotEmpty() ||
+                    matchingSchedules.isNotEmpty() ||
+                    matchingLimits.isNotEmpty()
+
+                if (!hasAnyRules) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFF101213),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isArabic) {
+                                "لا توجد قواعد مخصصة لهذا العنصر حالياً."
+                            } else {
+                                "No active or inactive rules currently target this item."
+                            },
+                            color = OpalColors.TextSecondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(22.dp)
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        val cardMod = Modifier.width(182.dp)
+                        if (matchingRunningSession != null) {
+                            OpalSessionBoxCard(
+                                session = matchingRunningSession,
+                                now = now,
+                                onClick = { onInspectSession(matchingRunningSession) },
+                                modifier = cardMod
+                            )
+                        }
+                        matchingSchedules.forEach { rule ->
+                            OpalScheduleBoxCard(
+                                rule = rule,
+                                now = now,
+                                onClick = { onInspectSchedule(rule) },
+                                modifier = cardMod
+                            )
+                        }
+                        matchingLimits.forEach { lim ->
+                            val isOpen = lim.dailyOpenLimit > 0 && lim.dailyTimeLimitMinutes == 0
+                            val usedOpens = if (isOpen && packageName != null) {
+                                if (lim.openBaselineMillis > 0L) usageHelper.getOpenCountSince(packageName, lim.openBaselineMillis, 0L)
+                                else usageHelper.getTodayOpenCount(packageName)
+                            } else 0
+                            OpalLimitBoxCard(
+                                limit = lim,
+                                isArabic = isArabic,
+                                opensUsedSinceBaseline = usedOpens,
+                                onClick = { onInspectLimit(lim, if (isOpen) "OPEN" else "TIME") },
+                                modifier = cardMod
+                            )
+                        }
+                        matchingSaved.forEach { saved ->
+                            OpalSavedSessionBoxCard(
+                                saved = saved,
+                                isArabic = isArabic,
+                                onClick = { onInspectSavedSession(saved) },
+                                modifier = cardMod
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(92.dp))
+            }
+
+            if (isCurrentlyBlocked) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                ) {
+                    if (isLockedHardMode) {
+                        OpalCapsuleButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (isArabic) "مقفل بالوضع الصارم" else "Locked by Hard Mode", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        OpalCapsuleButton(
+                            onClick = { showBreathingUnblock = true },
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF0A0A0A),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (isArabic) "فك الحظر مؤقتاً" else "Unblock", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showBreathingUnblock) {
+        OpalBreathingUnblockDialog(
+            ruleName = targetTitle,
+            isArabic = isArabic,
+            onDismiss = { showBreathingUnblock = false },
+            onConfirmMinutes = { mins ->
+                showBreathingUnblock = false
+                onUnblockWithMinutes(mins)
+            }
+        )
+    }
+}
+
+@Composable
+private fun MetricStatCell(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = OpalColors.RuleDetailGrey, fontSize = 12.sp)
     }
 }
