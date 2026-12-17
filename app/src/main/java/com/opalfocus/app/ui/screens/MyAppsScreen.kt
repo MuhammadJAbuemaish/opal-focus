@@ -72,6 +72,8 @@ import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.OpalProgressCountdownPill
 import com.opalfocus.app.ui.components.OpalRuleDetailSheet
 import com.opalfocus.app.ui.components.OpalSafeBottomSheet
+import com.opalfocus.app.ui.components.OpalSavedSessionBoxCard
+import com.opalfocus.app.ui.components.OpalSavedSessionDetailSheet
 import com.opalfocus.app.ui.components.OpalScheduleBoxCard
 import com.opalfocus.app.ui.components.OpalSessionBoxCard
 import com.opalfocus.app.ui.components.OpalSessionDetailSheet

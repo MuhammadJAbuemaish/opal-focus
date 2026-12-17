@@ -292,41 +292,42 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
                                         scaleY = iconScale
                                     }
                                 ) {
-                                    Canvas(modifier = Modifier.size(23.dp)) {
+                                    Canvas(modifier = Modifier.size(22.dp)) {
                                         val w = size.width
                                         val h = size.height
-                                        val strokeW = (if (selected) 2.25f else 1.85f).dp.toPx()
                                         when (index) {
                                             0 -> {
-                                                // Opal organic faceted pentagon ring (Home)
-                                                val ringPath = Path().apply {
-                                                    moveTo(w * 0.50f, h * 0.08f)
-                                                    cubicTo(w * 0.84f, h * 0.12f, w * 0.93f, h * 0.36f, w * 0.88f, h * 0.62f)
-                                                    cubicTo(w * 0.82f, h * 0.85f, w * 0.63f, h * 0.93f, w * 0.42f, h * 0.92f)
-                                                    cubicTo(w * 0.16f, h * 0.90f, w * 0.08f, h * 0.66f, w * 0.10f, h * 0.42f)
-                                                    cubicTo(w * 0.12f, h * 0.18f, w * 0.28f, h * 0.06f, w * 0.50f, h * 0.08f)
+                                                // Opal thick organic pentagon ring glyph (Home) from 0244a7b2.jpg
+                                                val outerPath = Path().apply {
+                                                    moveTo(w * 0.50f, h * 0.05f)
+                                                    cubicTo(w * 0.88f, h * 0.10f, w * 0.96f, h * 0.35f, w * 0.90f, h * 0.64f)
+                                                    cubicTo(w * 0.84f, h * 0.89f, w * 0.64f, h * 0.96f, w * 0.42f, h * 0.94f)
+                                                    cubicTo(w * 0.14f, h * 0.92f, w * 0.05f, h * 0.67f, w * 0.08f, h * 0.41f)
+                                                    cubicTo(w * 0.10f, h * 0.15f, w * 0.27f, h * 0.03f, w * 0.50f, h * 0.05f)
                                                     close()
                                                 }
-                                                drawPath(
-                                                    path = ringPath,
-                                                    color = tint,
-                                                    style = Stroke(
-                                                        width = strokeW,
-                                                        cap = StrokeCap.Round,
-                                                        join = StrokeJoin.Round
-                                                    )
-                                                )
+                                                val innerCut = Path().apply {
+                                                    moveTo(w * 0.50f, h * 0.25f)
+                                                    cubicTo(w * 0.72f, h * 0.28f, w * 0.76f, h * 0.43f, w * 0.72f, h * 0.59f)
+                                                    cubicTo(w * 0.69f, h * 0.73f, w * 0.57f, h * 0.77f, w * 0.44f, h * 0.75f)
+                                                    cubicTo(w * 0.29f, h * 0.73f, w * 0.24f, h * 0.58f, w * 0.26f, h * 0.43f)
+                                                    cubicTo(w * 0.28f, h * 0.29f, w * 0.38f, h * 0.23f, w * 0.50f, h * 0.25f)
+                                                    close()
+                                                }
+                                                val ring = Path().apply {
+                                                    op(outerPath, innerCut, androidx.compose.ui.graphics.PathOperation.Difference)
+                                                }
+                                                drawPath(path = ring, color = tint)
                                             }
                                             1 -> {
-                                                // Opal crisp 2x2 rounded-square window grid (My apps)
-                                                val gap = w * 0.14f
+                                                // Opal solid filled 2x2 rounded-square window grid (My apps) from 0244a7b2.jpg
+                                                val gap = w * 0.12f
                                                 val cell = (w - gap * 3f) * 0.5f
                                                 val radius = CornerRadius(w * 0.13f, w * 0.13f)
-                                                val strokeStyle = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                                val topY = gap * 0.72f
-                                                val leftX = gap * 0.72f
-                                                val secondX = leftX + cell + gap * 1.1f
-                                                val secondY = topY + cell + gap * 1.1f
+                                                val leftX = gap * 0.9f
+                                                val topY = gap * 0.9f
+                                                val secondX = leftX + cell + gap * 1.15f
+                                                val secondY = topY + cell + gap * 1.15f
                                                 listOf(
                                                     Offset(leftX, topY),
                                                     Offset(secondX, topY),
@@ -337,52 +338,47 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
                                                         color = tint,
                                                         topLeft = topLeft,
                                                         size = Size(cell, cell),
-                                                        cornerRadius = radius,
-                                                        style = strokeStyle
+                                                        cornerRadius = radius
                                                     )
                                                 }
                                             }
                                             else -> {
-                                                // Opal signature stopwatch icon (Timer)
-                                                val strokeStyle = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                                val center = Offset(w * 0.50f, h * 0.58f)
-                                                val radius = w * 0.34f
-                                                // Top button bar + stem
-                                                drawLine(
+                                                // Opal solid filled stopwatch glyph with dark inner vertical hand from 0244a7b2.jpg
+                                                val center = Offset(w * 0.50f, h * 0.59f)
+                                                val radius = w * 0.36f
+                                                // Top rectangular crown & short stem
+                                                drawRoundRect(
                                                     color = tint,
-                                                    start = Offset(w * 0.38f, h * 0.12f),
-                                                    end = Offset(w * 0.62f, h * 0.12f),
-                                                    strokeWidth = strokeW,
-                                                    cap = StrokeCap.Round
+                                                    topLeft = Offset(w * 0.36f, h * 0.08f),
+                                                    size = Size(w * 0.28f, h * 0.09f),
+                                                    cornerRadius = CornerRadius(h * 0.045f, h * 0.045f)
                                                 )
-                                                drawLine(
+                                                drawRect(
                                                     color = tint,
-                                                    start = Offset(w * 0.50f, h * 0.12f),
-                                                    end = Offset(w * 0.50f, center.y - radius),
-                                                    strokeWidth = strokeW,
-                                                    cap = StrokeCap.Round
-                                                )
-                                                // Outer watch dial
-                                                drawCircle(
-                                                    color = tint,
-                                                    radius = radius,
-                                                    center = center,
-                                                    style = strokeStyle
+                                                    topLeft = Offset(w * 0.45f, h * 0.16f),
+                                                    size = Size(w * 0.10f, (center.y - radius) - h * 0.14f)
                                                 )
                                                 // Upper-right diagonal side pusher
                                                 drawLine(
                                                     color = tint,
-                                                    start = Offset(w * 0.74f, h * 0.34f),
-                                                    end = Offset(w * 0.84f, h * 0.24f),
-                                                    strokeWidth = strokeW,
+                                                    start = Offset(w * 0.75f, h * 0.34f),
+                                                    end = Offset(w * 0.85f, h * 0.24f),
+                                                    strokeWidth = 2.4.dp.toPx(),
                                                     cap = StrokeCap.Round
                                                 )
-                                                // Clock hand leaning forward from center
-                                                drawLine(
+                                                // Solid watch body
+                                                drawCircle(
                                                     color = tint,
+                                                    radius = radius,
+                                                    center = center
+                                                )
+                                                // Dark contrasting hand rising from center to 12 o'clock
+                                                val cutColor = if (selected) Color(0xFF19261E) else Color.Black
+                                                drawLine(
+                                                    color = cutColor,
                                                     start = center,
-                                                    end = Offset(center.x + radius * 0.44f, center.y - radius * 0.44f),
-                                                    strokeWidth = strokeW,
+                                                    end = Offset(center.x, center.y - radius * 0.56f),
+                                                    strokeWidth = 2.4.dp.toPx(),
                                                     cap = StrokeCap.Round
                                                 )
                                             }

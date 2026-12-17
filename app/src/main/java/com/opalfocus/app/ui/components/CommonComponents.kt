@@ -95,6 +95,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -1256,6 +1257,7 @@ fun OpalSafeBottomSheet(
         }
 
         val progress = enterAnim.value
+        val sheetShape = RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1268,9 +1270,16 @@ fun OpalSafeBottomSheet(
             contentAlignment = Alignment.BottomCenter
         ) {
             Surface(
-                shape = RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius),
-                color = OpalColors.SheetSurface,
-                shadowElevation = 24.dp,
+                shape = sheetShape,
+                color = Color(0xFF141414),
+                border = BorderStroke(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        0.00f to Color(0x52809A86),
+                        0.12f to Color(0x204F6355),
+                        0.32f to Color.Transparent
+                    )
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .let {
@@ -1284,6 +1293,12 @@ fun OpalSafeBottomSheet(
                         scaleX = s
                         scaleY = s
                     }
+                    .shadow(
+                        elevation = 26.dp,
+                        shape = sheetShape,
+                        ambientColor = Color(0xFF496250),
+                        spotColor = Color(0xFF496250)
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -1293,17 +1308,32 @@ fun OpalSafeBottomSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(OpalColors.SheetSurface)
+                        .background(Color(0xFF141414))
                         .drawWithCache {
+                            val topGlowCenter = Offset(size.width * 0.5f, -size.height * 0.02f)
+                            val glowRadius = (size.width * 0.88f).coerceAtLeast(size.height * 0.36f)
                             val radial = Brush.radialGradient(
-                                colors = listOf(
-                                    topGlowColor.copy(alpha = 0.22f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width * 0.5f, 0f),
-                                radius = (size.height * 0.48f).coerceAtLeast(180f)
+                                0.00f to Color(0xEE3C4A41),
+                                0.12f to Color(0xCC354339),
+                                0.24f to Color(0xA32C3731),
+                                0.38f to Color(0x75222824),
+                                0.52f to Color(0x471B1E1C),
+                                0.68f to Color(0x24171817),
+                                0.84f to Color(0x0A141514),
+                                1.00f to Color.Transparent,
+                                center = topGlowCenter,
+                                radius = glowRadius
+                            )
+                            val verticalWash = Brush.verticalGradient(
+                                0.00f to Color(0x3D39473D),
+                                0.12f to Color(0x242B362E),
+                                0.26f to Color(0x0F1F2520),
+                                0.42f to Color.Transparent,
+                                startY = 0f,
+                                endY = (size.height * 0.52f).coerceAtLeast(220f)
                             )
                             onDrawBehind {
+                                drawRect(brush = verticalWash)
                                 drawRect(brush = radial)
                             }
                         }
@@ -1880,9 +1910,9 @@ fun OpalDurationWheelDialog(
     val coroutineScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
-    val itemHeightDp = 44.dp
-    val viewportHeightDp = 176.dp
-    val verticalPadDp = 66.dp // (176 - 44) / 2 so centered item aligns squarely in middle band
+    val itemHeightDp = 40.dp
+    val viewportHeightDp = 200.dp
+    val verticalPadDp = 80.dp // (200 - 40) / 2 so centered item aligns squarely inside focus pill
 
     val centeredIndex by remember(safeList) {
         androidx.compose.runtime.derivedStateOf {
@@ -1899,22 +1929,6 @@ fun OpalDurationWheelDialog(
         }
     }
 
-    var isPointerDown by remember { mutableStateOf(false) }
-    var revealNeighbors by remember { mutableStateOf(false) }
-    LaunchedEffect(listState.isScrollInProgress, isPointerDown) {
-        if (listState.isScrollInProgress || isPointerDown) {
-            revealNeighbors = true
-        } else {
-            delay(650L)
-            revealNeighbors = false
-        }
-    }
-    val revealAlpha by animateFloatAsState(
-        targetValue = if (revealNeighbors) 1f else 0f,
-        animationSpec = tween(durationMillis = if (revealNeighbors) 140 else 280),
-        label = "wheelNeighborReveal"
-    )
-
     var lastTickIndex by remember { mutableIntStateOf(initialIndex) }
     LaunchedEffect(centeredIndex) {
         if (centeredIndex != lastTickIndex) {
@@ -1925,149 +1939,150 @@ fun OpalDurationWheelDialog(
         }
     }
 
-    OpalSafeBottomSheet(
-        onBackPressed = onDismiss
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnClickOutside = true,
+            dismissOnBackPress = true,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .fillMaxSize()
+                .background(Color(0xAD000000))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = Color(0xFF151616),
+                border = BorderStroke(1.dp, Color(0x1CFFFFFF)),
+                shadowElevation = 28.dp,
                 modifier = Modifier
-                    .width(38.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x44FFFFFF))
-            )
-
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFF232624),
-                    modifier = Modifier
-                        .size(34.dp)
-                        .align(Alignment.CenterStart)
-                        .clip(CircleShape)
-                        .clickable(onClick = onDismiss)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Close, contentDescription = cancelLabel, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
-                    }
-                }
-                Text(
-                    text = title,
-                    color = OpalColors.TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .width(220.dp)
-                    .height(viewportHeightDp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF101312))
-                    .border(1.dp, OpalColors.CardBorder, RoundedCornerShape(22.dp))
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                isPointerDown = event.changes.any { it.pressed }
-                            }
-                        }
-                    },
-                contentAlignment = Alignment.Center
+                    .width(248.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
             ) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth(0.88f)
-                        .height(itemHeightDp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF252A27))
-                        .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
-                )
-
-                LazyColumn(
-                    state = listState,
-                    flingBehavior = flingBehavior,
-                    contentPadding = PaddingValues(vertical = verticalPadDp),
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxSize()
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(safeList.size) { index ->
-                        val value = safeList[index]
-                        val isCenter = index == centeredIndex
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(viewportHeightDp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .width(114.dp)
                                 .height(itemHeightDp)
-                                .graphicsLayer {
-                                    val info = listState.layoutInfo
-                                    val visible = info.visibleItemsInfo.firstOrNull { it.index == index }
-                                    val distFraction = if (visible != null) {
-                                        val vc = (info.viewportStartOffset + info.viewportEndOffset) / 2f
-                                        val ic = visible.offset + visible.size / 2f
-                                        (kotlin.math.abs(ic - vc) / visible.size.coerceAtLeast(1)).coerceIn(0f, 2.5f)
-                                    } else {
-                                        if (isCenter) 0f else 1.5f
-                                    }
-                                    val neighborAlpha = (1f - (distFraction * 0.44f)).coerceIn(0f, 0.72f)
-                                    alpha = if (distFraction < 0.35f) {
-                                        1f
-                                    } else {
-                                        neighborAlpha * revealAlpha
-                                    }
-                                    val scale = (1f - distFraction * 0.08f).coerceIn(0.80f, 1f)
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
-                                .clickable {
-                                    revealNeighbors = true
-                                    coroutineScope.launch { listState.animateScrollToItem(index) }
-                                },
-                            contentAlignment = Alignment.Center
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF2B2D2D))
+                        )
+
+                        LazyColumn(
+                            state = listState,
+                            flingBehavior = flingBehavior,
+                            contentPadding = PaddingValues(vertical = verticalPadDp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxSize()
                         ) {
-                            Text(
-                                text = labelFormatter(value, isArabic),
-                                color = if (isCenter) Color.White else OpalColors.TextSecondary,
-                                fontSize = if (isCenter) 19.sp else 15.sp,
-                                fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
+                            items(safeList.size) { index ->
+                                val value = safeList[index]
+                                val isCenter = index == centeredIndex
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(itemHeightDp)
+                                        .graphicsLayer {
+                                            val info = listState.layoutInfo
+                                            val visible = info.visibleItemsInfo.firstOrNull { it.index == index }
+                                            val distFraction = if (visible != null) {
+                                                val vc = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                                                val ic = visible.offset + visible.size / 2f
+                                                (kotlin.math.abs(ic - vc) / visible.size.coerceAtLeast(1)).coerceIn(0f, 3f)
+                                            } else {
+                                                if (isCenter) 0f else 1.5f
+                                            }
+                                            alpha = when {
+                                                distFraction < 0.35f -> 1f
+                                                distFraction < 1.35f -> 0.46f
+                                                distFraction < 2.35f -> 0.24f
+                                                else -> 0.05f
+                                            }
+                                            val scale = (1f - distFraction * 0.07f).coerceIn(0.84f, 1f)
+                                            scaleX = scale
+                                            scaleY = scale
+                                        }
+                                        .clickable {
+                                            coroutineScope.launch { listState.animateScrollToItem(index) }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = labelFormatter(value, isArabic),
+                                        color = Color.White,
+                                        fontSize = if (isCenter) 17.sp else 15.sp,
+                                        fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(36.dp)
+                                .background(Brush.verticalGradient(listOf(Color(0xEB151616), Color.Transparent)))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(36.dp)
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEB151616))))
+                        )
+                    }
+
+                    OpalCapsuleButton(
+                        onClick = { onConfirm(safeList[centeredIndex]) },
+                        containerColor = Color.White,
+                        contentColor = Color(0xFF060606),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "تم" else "Done",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .background(Brush.verticalGradient(listOf(Color(0xF0101312), Color.Transparent)))
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF0101312))))
-                )
             }
-
-            OpalCapsuleButton(
-                onClick = { onConfirm(safeList[centeredIndex]) },
-                containerColor = OpalColors.PrimaryWhite,
-                contentColor = Color.Black,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(confirmLabel, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.height(6.dp))
         }
     }
 }

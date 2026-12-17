@@ -810,32 +810,6 @@ internal fun OpalSessionRuleSheet(
         )
     }
 
-    if (showLimitHardModeConfirm) {
-        AlertDialog(
-            onDismissRequest = { showLimitHardModeConfirm = false },
-            containerColor = OpalColors.Surface,
-            title = { Text(if (s.isArabic) "تفعيل الوضع الصارم؟" else "Enable Hard Mode?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    text = if (s.isArabic) {
-                        "عند تفعيل الوضع الصارم على هذه القاعدة، لن يمكنك حذفها أو تعطيلها أو تغيير الحد طوال أيام تشغيلها حتى منتصف الليل."
-                    } else {
-                        "Once enabled in Hard Mode, this rule cannot be paused, weakened, or deleted on active days."
-                    },
-                    color = OpalColors.TextSecondary,
-                    fontSize = 13.sp
-                )
-            },
-            confirmButton = {
-                OpalCapsuleButton(
-                    onClick = { hardMode = true; showLimitHardModeConfirm = false },
-                    modifier = Modifier.height(40.dp)
-                ) { Text(if (s.isArabic) "تأكيد وتفعيل" else "Confirm Hard Mode", fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { showLimitHardModeConfirm = false }) { Text(s.cancel) } }
-        )
-    }
-
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
