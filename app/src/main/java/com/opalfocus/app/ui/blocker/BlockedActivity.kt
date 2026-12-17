@@ -94,7 +94,12 @@ class BlockedActivity : ComponentActivity() {
                     blockedAttemptsToday = todayStats.blockedAttempts,
                     onBackToFocus = { goHome() },
                     onTakeBreak = {
-                        repo.grantBreakForRule(ruleName, 5)
+                        repo.grantBreakForTarget(
+                            ruleName = ruleName,
+                            targetPackage = targetPackage,
+                            domain = null,
+                            minutes = 5
+                        )
                         finish()
                     },
                     onEndSession = {

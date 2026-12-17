@@ -35,6 +35,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var activeLimitTimerRunnable: Runnable? = null
     private var browserRecheckRunnable: Runnable? = null
+    private var breakExpiryRunnable: Runnable? = null
     private var lastBlockedPkg: String? = null
     private var lastBlockedTimestamp: Long = 0L
     private var lastForegroundPkg: String? = null
@@ -53,6 +54,7 @@ class FocusAccessibilityService : AccessibilityService() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
                 cancelPendingLimitCheck()
+                cancelPendingBreakExpiryCheck()
                 hiddenPillPackagesThisVisit.clear()
                 if (::overlayManager.isInitialized) {
                     overlayManager.dismissFloatingPill()
@@ -79,12 +81,18 @@ class FocusAccessibilityService : AccessibilityService() {
                     startActivity(homeIntent)
                 }
             },
-            onTakeBreakAction = { ruleName, isSession ->
-                if (isSession && app.repository.activeSession.value?.name == ruleName) {
-                    app.repository.takeBreak(5)
-                } else {
-                    app.repository.grantBreakForRule(ruleName, 5)
-                }
+            onTakeBreakAction = { decision ->
+                cancelPendingLimitCheck()
+                browserRecheckRunnable?.let { handler.removeCallbacks(it) }
+                browserRecheckRunnable = null
+                lastBlockedPkg = null
+                val breakUntil = app.repository.grantBreakForTarget(
+                    ruleName = decision.ruleName,
+                    targetPackage = decision.targetPackage,
+                    domain = decision.customTargetLabel,
+                    minutes = 5
+                )
+                scheduleBreakExpiryRecheck(decision.targetPackage, breakUntil)
             }
         )
         refreshExemptPackages()
@@ -168,7 +176,15 @@ class FocusAccessibilityService : AccessibilityService() {
         if (knownBrowser && anyWebsiteRuleActive) {
             val eventTexts = event.text.mapNotNull { it?.toString() }
             val clsName = event.className?.toString()
-            fun inspectAndBlockBrowser(src: AccessibilityNodeInfo?, root: AccessibilityNodeInfo?, texts: List<String>): Boolean {
+            fun inspectAndBlockBrowser(
+                src: AccessibilityNodeInfo?,
+                root: AccessibilityNodeInfo?,
+                texts: List<String>,
+                evalNow: Long = now,
+                evalSession: com.opalfocus.app.domain.model.FocusSession? = sessionSnapshot,
+                evalSchedules: List<com.opalfocus.app.domain.model.ScheduleRule> = schedulesSnapshot,
+                evalLimits: List<com.opalfocus.app.domain.model.AppLimitRule> = limitsSnapshot
+            ): Boolean {
                 BrowserUrlDetector.debugDumpWindowIfDebug(eventType, rawPkg, root)
                 val detection = BrowserUrlDetector.extractCandidates(
                     context = this,
@@ -182,10 +198,10 @@ class FocusAccessibilityService : AccessibilityService() {
                 val webDecision = RuleEvaluator.evaluateWebsite(
                     browserPackage = rawPkg,
                     detectedCandidates = detection.candidates,
-                    nowMillis = now,
-                    activeSession = sessionSnapshot,
-                    schedules = schedulesSnapshot,
-                    appLimits = limitsSnapshot,
+                    nowMillis = evalNow,
+                    activeSession = evalSession,
+                    schedules = evalSchedules,
+                    appLimits = evalLimits,
                     blockExplicitSites = false,
                     neverAllowedDomains = emptySet(),
                     usageMinutesProvider = { repo.usageHelper.getTodayUsageMinutes(it) },
@@ -205,7 +221,7 @@ class FocusAccessibilityService : AccessibilityService() {
                     browserRecheckRunnable?.let { handler.removeCallbacks(it) }
                     return
                 }
-                // Schedule one deferred re-check after 220ms so delayed Chrome/MIUI omnibox URL commits are caught
+                // Schedule one deferred re-check after 220ms using FRESH repository snapshots
                 if (isWindowState || isWindowsChanged) {
                     browserRecheckRunnable?.let { handler.removeCallbacks(it) }
                     val delayedCheck = Runnable {
@@ -213,7 +229,15 @@ class FocusAccessibilityService : AccessibilityService() {
                         val latestRoot = rootInActiveWindow ?: return@Runnable
                         val latestPkg = latestRoot.packageName?.toString().orEmpty()
                         if (latestPkg in WebBlocker.BROWSER_PACKAGES || BrowserRegistry.isKnownBrowser(this, latestPkg)) {
-                            inspectAndBlockBrowser(null, latestRoot, emptyList())
+                            inspectAndBlockBrowser(
+                                src = null,
+                                root = latestRoot,
+                                texts = emptyList(),
+                                evalNow = System.currentTimeMillis(),
+                                evalSession = repo.activeSession.value,
+                                evalSchedules = repo.schedules.value,
+                                evalLimits = repo.appLimits.value
+                            )
                         }
                     }
                     browserRecheckRunnable = delayedCheck
@@ -241,23 +265,6 @@ class FocusAccessibilityService : AccessibilityService() {
         val session = repo.activeSession.value
         val schedules = repo.schedules.value
         val limits = repo.appLimits.value
-
-        // Never-allowed permanently locked apps (24/7)
-        if (pkg in config.neverAllowedPackages && pkg !in cachedExemptPackages) {
-            cancelPendingLimitCheck()
-            triggerBlockScreen(
-                decision = BlockDecision.Blocked(
-                    reasonTitle = "Never Allowed",
-                    reasonSubtitle = "This app is permanently locked in your Never Allowed list.",
-                    ruleName = "Never Allowed",
-                    difficulty = DifficultyLevel.DEEP_FOCUS,
-                    unlockAtMillis = 0L,
-                    targetPackage = pkg
-                ),
-                recordAttempt = true
-            )
-            return
-        }
 
         // 1. Settings & Anti-Uninstall Guard (only during active Hard Mode or Always-On Shield)
         if (pkg in SettingsGuard.MONITORED_PACKAGES) {
@@ -430,6 +437,7 @@ class FocusAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         cancelPendingLimitCheck()
+        cancelPendingBreakExpiryCheck()
         browserRecheckRunnable?.let { handler.removeCallbacks(it) }
         if (::overlayManager.isInitialized) {
             overlayManager.dismissFloatingPill()
@@ -440,6 +448,7 @@ class FocusAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         ServiceStatusMonitor.markDisconnected()
         cancelPendingLimitCheck()
+        cancelPendingBreakExpiryCheck()
         browserRecheckRunnable?.let { handler.removeCallbacks(it) }
         if (::overlayManager.isInitialized) {
             overlayManager.dismissFloatingPill()
@@ -447,6 +456,50 @@ class FocusAccessibilityService : AccessibilityService() {
         }
         runCatching { unregisterReceiver(screenOffReceiver) }
         super.onDestroy()
+    }
+
+    private fun cancelPendingBreakExpiryCheck() {
+        breakExpiryRunnable?.let { handler.removeCallbacks(it) }
+        breakExpiryRunnable = null
+    }
+
+    /**
+     * Zero-polling one-shot wakeup right when a 5-min break ends: if the user is still inside
+     * [targetPackage], re-evaluate immediately so the shield locks again on time.
+     */
+    private fun scheduleBreakExpiryRecheck(targetPackage: String, breakUntilMillis: Long) {
+        cancelPendingBreakExpiryCheck()
+        val delayMs = (breakUntilMillis - System.currentTimeMillis()).coerceAtLeast(1000L) + 250L
+        val runnable = Runnable {
+            if (!powerManager.isInteractive) return@Runnable
+            val fgPkg = rootInActiveWindow?.packageName?.toString() ?: lastForegroundPkg ?: return@Runnable
+            if (targetPackage.isNotBlank() && fgPkg != targetPackage && lastForegroundPkg != targetPackage) return@Runnable
+
+            val app = applicationContext as OpalFocusApp
+            val repo = app.repository
+            repo.checkAndExpireSessionIfNeeded()
+            val alwaysAllowedPkgs = repo.appGroups.value
+                .firstOrNull { it.id == "group_always_allowed" }
+                ?.packages
+                .orEmpty()
+            val decision = RuleEvaluator.evaluatePackage(
+                packageName = fgPkg,
+                nowMillis = System.currentTimeMillis(),
+                activeSession = repo.activeSession.value,
+                schedules = repo.schedules.value,
+                appLimits = repo.appLimits.value,
+                usageMinutesProvider = { repo.usageHelper.getTodayUsageMinutes(it) },
+                openCountProvider = { repo.usageHelper.getTodayOpenCount(it) },
+                exemptPackages = cachedExemptPackages,
+                neverAllowedPackages = emptySet(),
+                alwaysAllowedPackages = alwaysAllowedPkgs
+            )
+            if (decision is BlockDecision.Blocked) {
+                triggerBlockScreen(decision, recordAttempt = true)
+            }
+        }
+        breakExpiryRunnable = runnable
+        handler.postDelayed(runnable, delayMs)
     }
 
     private fun scheduleSingleLimitExpirationIfNeeded(pkg: String) {

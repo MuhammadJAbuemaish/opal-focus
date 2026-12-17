@@ -381,6 +381,112 @@ object RuleEvaluator {
         }
     }
 
+    data class BreakGrantPlan(
+        val snoozeSession: Boolean,
+        val scheduleIdsToSnooze: Set<String>,
+        val appLimitIdsToSnooze: Set<String>,
+        val breakUntilMillis: Long
+    )
+
+    private fun sessionMatchesTarget(
+        session: FocusSession,
+        targetPackage: String,
+        targetDomain: String?
+    ): Boolean {
+        val pkgHit = targetPackage.isNotBlank() && when (session.blockMode) {
+            BlockMode.BLOCK_LIST -> targetPackage in session.targetPackages
+            BlockMode.ALLOW_ONLY ->
+                session.targetPackages.isNotEmpty() && targetPackage !in session.targetPackages
+        }
+        val domHit = !targetDomain.isNullOrBlank() && when (session.blockMode) {
+            BlockMode.ALLOW_ONLY -> session.targetDomains.isNotEmpty() &&
+                DomainMatcher.findBlockedMatch(listOf(targetDomain), false, session.targetDomains) == null
+            BlockMode.BLOCK_LIST -> session.targetDomains.isNotEmpty() &&
+                DomainMatcher.findBlockedMatch(listOf(targetDomain), false, session.targetDomains) != null
+        }
+        return pkgHit || domHit
+    }
+
+    private fun scheduleMatchesTarget(
+        schedule: ScheduleRule,
+        targetPackage: String,
+        targetDomain: String?
+    ): Boolean {
+        val pkgHit = targetPackage.isNotBlank() && when (schedule.blockMode) {
+            BlockMode.BLOCK_LIST -> targetPackage in schedule.targetPackages
+            BlockMode.ALLOW_ONLY ->
+                schedule.targetPackages.isNotEmpty() && targetPackage !in schedule.targetPackages
+        }
+        val domHit = !targetDomain.isNullOrBlank() && schedule.targetDomains.isNotEmpty() &&
+            DomainMatcher.findBlockedMatch(listOf(targetDomain), false, schedule.targetDomains) != null
+        return pkgHit || domHit
+    }
+
+    private fun appLimitMatchesTarget(
+        limit: AppLimitRule,
+        targetPackage: String,
+        targetDomain: String?
+    ): Boolean {
+        val pkgHit = targetPackage.isNotBlank() && targetPackage in limit.targetPackages
+        val domHit = !targetDomain.isNullOrBlank() && limit.targetDomains.isNotEmpty() &&
+            DomainMatcher.findBlockedMatch(listOf(targetDomain), false, limit.targetDomains) != null
+        return pkgHit || domHit
+    }
+
+    /**
+     * Plans which active non-strict rules (Session, Schedules, Daily Limits) should be snoozed
+     * together when the user taps "Take 5-min break", preventing overlapping non-strict rules from
+     * immediately re-blocking the target. Hard Mode (DEEP_FOCUS) rules are NEVER snoozed.
+     */
+    fun planBreakForBlockedTarget(
+        ruleName: String,
+        targetPackage: String,
+        targetDomain: String?,
+        nowMillis: Long,
+        durationMillis: Long,
+        activeSession: FocusSession?,
+        schedules: List<ScheduleRule>,
+        appLimits: List<AppLimitRule>
+    ): BreakGrantPlan {
+        val until = nowMillis + durationMillis
+        val snoozeSession = activeSession != null &&
+            activeSession.isActive &&
+            nowMillis < activeSession.endTimeMillis &&
+            activeSession.difficulty != DifficultyLevel.DEEP_FOCUS &&
+            (activeSession.name == ruleName || sessionMatchesTarget(activeSession, targetPackage, targetDomain))
+
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val isoDay = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
+        val prevIsoDay = if (isoDay == 1) 7 else isoDay - 1
+        val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+
+        val scheduleIds = schedules.asSequence()
+            .filter { it.isEnabled && it.difficulty != DifficultyLevel.DEEP_FOCUS }
+            .filter {
+                it.name == ruleName ||
+                    (activeScheduleEndMillis(it, cal, isoDay, prevIsoDay, minuteOfDay) != null &&
+                        scheduleMatchesTarget(it, targetPackage, targetDomain))
+            }
+            .map { it.id }
+            .toSet()
+
+        val limitIds = appLimits.asSequence()
+            .filter { it.isEnabled && it.difficulty != DifficultyLevel.DEEP_FOCUS }
+            .filter {
+                it.name == ruleName ||
+                    (isoDay in it.daysOfWeek && appLimitMatchesTarget(it, targetPackage, targetDomain))
+            }
+            .map { it.id }
+            .toSet()
+
+        return BreakGrantPlan(
+            snoozeSession = snoozeSession,
+            scheduleIdsToSnooze = scheduleIds,
+            appLimitIdsToSnooze = limitIds,
+            breakUntilMillis = until
+        )
+    }
+
     /**
      * Checks if ANY rule (session or active schedule) currently enforces Deep Focus or Timeout protection.
      */

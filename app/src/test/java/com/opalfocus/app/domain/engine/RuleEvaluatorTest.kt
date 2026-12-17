@@ -435,4 +435,106 @@ class RuleEvaluatorTest {
         val (snoozedLabel, _) = RuleEvaluator.computeSchedulePillProgress(elevenAm, snoozed)
         assertEquals("Unblocked 5m", snoozedLabel)
     }
+
+    @Test
+    fun `taking 5-min break unlocks overlapping non-strict rules and leaves Deep Focus untouched`() {
+        val now = timeAt(14, 0, Calendar.WEDNESDAY)
+        val session = FocusSession(
+            id = "sess1",
+            name = "Afternoon Focus",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.google.android.youtube"),
+            difficulty = DifficultyLevel.NORMAL,
+            startTimeMillis = now - 600_000L,
+            endTimeMillis = now + 3_600_000L
+        )
+        val overlappingSchedule = ScheduleRule(
+            id = "sched1",
+            name = "Study Window",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.google.android.youtube"),
+            difficulty = DifficultyLevel.TIMEOUT,
+            startMinuteOfDay = 12 * 60,
+            endMinuteOfDay = 18 * 60,
+            daysOfWeek = setOf(1, 2, 3, 4, 5, 6, 7),
+            isEnabled = true
+        )
+        val overlappingLimit = AppLimitRule(
+            id = "lim1",
+            name = "Video Cap",
+            targetPackages = setOf("com.google.android.youtube"),
+            dailyTimeLimitMinutes = 10,
+            dailyOpenLimit = 0,
+            difficulty = DifficultyLevel.NORMAL,
+            isEnabled = true
+        )
+        val strictSchedule = ScheduleRule(
+            id = "sched_strict",
+            name = "Midnight Vault",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startMinuteOfDay = 12 * 60,
+            endMinuteOfDay = 18 * 60,
+            daysOfWeek = setOf(1, 2, 3, 4, 5, 6, 7),
+            isEnabled = true
+        )
+
+        val beforeBreak = RuleEvaluator.evaluatePackage(
+            packageName = "com.google.android.youtube",
+            nowMillis = now,
+            activeSession = session,
+            schedules = listOf(overlappingSchedule, strictSchedule),
+            appLimits = listOf(overlappingLimit),
+            usageMinutesProvider = { 25 },
+            openCountProvider = { 0 },
+            exemptPackages = exempt
+        ) as BlockDecision.Blocked
+        assertEquals("Study Window", beforeBreak.ruleName)
+
+        val plan = RuleEvaluator.planBreakForBlockedTarget(
+            ruleName = beforeBreak.ruleName,
+            targetPackage = "com.google.android.youtube",
+            targetDomain = null,
+            nowMillis = now,
+            durationMillis = 5 * 60_000L,
+            activeSession = session,
+            schedules = listOf(overlappingSchedule, strictSchedule),
+            appLimits = listOf(overlappingLimit)
+        )
+        assertTrue(plan.snoozeSession)
+        assertTrue("sched1" in plan.scheduleIdsToSnooze)
+        assertTrue("lim1" in plan.appLimitIdsToSnooze)
+        assertFalse("sched_strict" in plan.scheduleIdsToSnooze)
+
+        val snoozedSession = session.copy(breakEndMillis = plan.breakUntilMillis)
+        val snoozedSched = overlappingSchedule.copy(snoozedUntilMillis = plan.breakUntilMillis)
+        val snoozedLimit = overlappingLimit.copy(snoozedUntilMillis = plan.breakUntilMillis)
+
+        // Immediately unlocked across all non-strict rules (100ms after tapping break)
+        val duringBreak = RuleEvaluator.evaluatePackage(
+            packageName = "com.google.android.youtube",
+            nowMillis = now + 100L,
+            activeSession = snoozedSession,
+            schedules = listOf(snoozedSched, strictSchedule),
+            appLimits = listOf(snoozedLimit),
+            usageMinutesProvider = { 25 },
+            openCountProvider = { 0 },
+            exemptPackages = exempt
+        )
+        assertEquals(BlockDecision.Allowed, duringBreak)
+
+        // Re-locks deterministically once the 5-minute break ends
+        val afterBreak = RuleEvaluator.evaluatePackage(
+            packageName = "com.google.android.youtube",
+            nowMillis = plan.breakUntilMillis + 1L,
+            activeSession = snoozedSession,
+            schedules = listOf(snoozedSched, strictSchedule),
+            appLimits = listOf(snoozedLimit),
+            usageMinutesProvider = { 25 },
+            openCountProvider = { 0 },
+            exemptPackages = exempt
+        )
+        assertTrue(afterBreak is BlockDecision.Blocked)
+    }
 }

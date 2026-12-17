@@ -40,7 +40,7 @@ import java.util.Locale
 class BlockOverlayManager(
     private val context: Context,
     private val onCloseAppAction: () -> Unit,
-    private val onTakeBreakAction: (ruleName: String, isSession: Boolean) -> Unit
+    private val onTakeBreakAction: (decision: BlockDecision.Blocked) -> Unit
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -387,9 +387,10 @@ class BlockOverlayManager(
                     setStroke(dp(1), 0x33FFFFFF)
                 }
                 setOnClickListener {
+                    isEnabled = false
                     // Mutate repository break/snooze timestamp BEFORE dismissing overlay so Android's
                     // immediate window-change event beneath the overlay sees the unlocked break state.
-                    onTakeBreakAction(decision.ruleName, isActiveSession)
+                    onTakeBreakAction(decision)
                     dismiss()
                 }
             }

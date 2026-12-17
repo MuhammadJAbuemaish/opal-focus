@@ -141,15 +141,19 @@ class FocusRepository(
         ScheduleAlarmReceiver.scheduleNextAlarm(context, _schedules.value, null)
     }
 
-    fun takeBreak(minutes: Int = 5): Boolean {
+    fun takeBreak(minutes: Int = 5): Boolean =
+        takeBreakUntil(System.currentTimeMillis() + minutes * 60_000L)
+
+    @Synchronized
+    private fun takeBreakUntil(breakUntilMillis: Long): Boolean {
         val current = _activeSession.value ?: return false
         if (current.difficulty == DifficultyLevel.DEEP_FOCUS) return false
         val updated = current.copy(
             snoozeCount = current.snoozeCount + 1,
-            breakEndMillis = System.currentTimeMillis() + minutes * 60_000L
+            breakEndMillis = breakUntilMillis
         )
-        db.upsertSession(updated)
         _activeSession.value = updated
+        db.upsertSession(updated)
         return true
     }
 
@@ -199,27 +203,52 @@ class FocusRepository(
         saveAppLimit(existing.copy(snoozedUntilMillis = System.currentTimeMillis() + minutes * 60_000L))
     }
 
+    fun grantBreakForRule(ruleName: String, minutes: Int = 5) {
+        grantBreakForTarget(ruleName = ruleName, targetPackage = "", domain = null, minutes = minutes)
+    }
+
     /**
-     * Grants a deterministic 5-minute break across whichever non-strict rule (Session, Schedule,
-     * or Daily Limit) matched [ruleName], updating in-memory StateFlows immediately before overlay dismiss.
+     * Grants a deterministic break across ALL non-strict rules (Session, Schedules, Daily Limits)
+     * blocking [targetPackage] / [domain] or matching [ruleName], updating in-memory StateFlows
+     * BEFORE DB writes so overlay dismissal sees the unlocked state immediately.
      */
     @Synchronized
-    fun grantBreakForRule(ruleName: String, minutes: Int = 5) {
+    fun grantBreakForTarget(
+        ruleName: String,
+        targetPackage: String,
+        domain: String? = null,
+        minutes: Int = 5
+    ): Long {
         val now = System.currentTimeMillis()
-        val until = now + minutes * 60_000L
-        val active = _activeSession.value
-        if (active != null && active.isActive && now < active.endTimeMillis &&
-            active.difficulty != DifficultyLevel.DEEP_FOCUS &&
-            (active.name == ruleName || ruleName.isBlank())
-        ) {
-            takeBreak(minutes)
+        val plan = RuleEvaluator.planBreakForBlockedTarget(
+            ruleName = ruleName,
+            targetPackage = targetPackage,
+            targetDomain = domain,
+            nowMillis = now,
+            durationMillis = minutes * 60_000L,
+            activeSession = _activeSession.value,
+            schedules = _schedules.value,
+            appLimits = _appLimits.value
+        )
+        if (plan.snoozeSession) {
+            takeBreakUntil(plan.breakUntilMillis)
         }
-        _schedules.value
-            .filter { it.isEnabled && it.difficulty != DifficultyLevel.DEEP_FOCUS && it.name == ruleName }
-            .forEach { saveSchedule(it.copy(snoozedUntilMillis = until)) }
-        _appLimits.value
-            .filter { it.isEnabled && it.difficulty != DifficultyLevel.DEEP_FOCUS && it.name == ruleName }
-            .forEach { saveAppLimit(it.copy(snoozedUntilMillis = until)) }
+        if (plan.scheduleIdsToSnooze.isNotEmpty()) {
+            val updatedSchedules = _schedules.value.map { s ->
+                if (s.id in plan.scheduleIdsToSnooze) s.copy(snoozedUntilMillis = plan.breakUntilMillis) else s
+            }
+            _schedules.value = updatedSchedules
+            updatedSchedules.filter { it.id in plan.scheduleIdsToSnooze }.forEach { db.upsertSchedule(it) }
+            ScheduleAlarmReceiver.scheduleNextAlarm(context, updatedSchedules, _activeSession.value)
+        }
+        if (plan.appLimitIdsToSnooze.isNotEmpty()) {
+            val updatedLimits = _appLimits.value.map { l ->
+                if (l.id in plan.appLimitIdsToSnooze) l.copy(snoozedUntilMillis = plan.breakUntilMillis) else l
+            }
+            _appLimits.value = updatedLimits
+            updatedLimits.filter { it.id in plan.appLimitIdsToSnooze }.forEach { db.upsertAppLimit(it) }
+        }
+        return plan.breakUntilMillis
     }
 
     fun saveAppLimit(limit: AppLimitRule) {
@@ -455,8 +484,7 @@ class FocusRepository(
         maintenanceUnlockUntilMillis = prefs.getLong(KEY_MAINTENANCE_UNTIL, 0L),
         autofocusOverlayEnabled = prefs.getBoolean(KEY_AUTOFOCUS_OVERLAY, true),
         blockAdultWebsites = prefs.getBoolean(KEY_BLOCK_ADULT_WEB, false),
-        neverAllowedPackages = prefs.getString(KEY_NEVER_ALLOWED_PKGS, "")
-            .orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
+        neverAllowedPackages = emptySet(),
         blockedDomains = prefs.getString(KEY_BLOCKED_DOMAINS, "")
             .orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
         blockUnsupportedBrowsers = prefs.getBoolean(KEY_BLOCK_UNSUPPORTED_BROWSERS, false),
