@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -237,7 +238,7 @@ fun OpalRuleDetailSheet(
                     AppIconCluster(packages = rule.targetPackages, maxVisible = 3)
                     Text(
                         text = formatRuleTargetSummary(
-                            appCount = rule.targetPackages.size,
+                            pkgCount = rule.targetPackages.size,
                             domainCount = if (rule.blockMode == BlockMode.ALLOW_ONLY) {
                                 rule.targetDomains.size
                             } else {
@@ -1541,7 +1542,7 @@ internal fun OpalLimitBoxCard(
         else -> 0.55f
     }
     val targetTxt = formatRuleTargetSummary(
-        appCount = limit.targetPackages.size,
+        pkgCount = limit.targetPackages.size,
         domainCount = DomainMatcher.effectiveDomains(limit.targetPackages, limit.targetDomains).size,
         isArabic = isArabic
     )
@@ -1664,7 +1665,7 @@ internal fun OpalSessionDetailSheet(
             DetailRow(
                 label = if (s.isArabic) "المحظور" else "Blocked",
                 value = formatRuleTargetSummary(
-                    appCount = session.targetPackages.size,
+                    pkgCount = session.targetPackages.size,
                     domainCount = if (session.blockMode == BlockMode.ALLOW_ONLY) {
                         session.targetDomains.size
                     } else {
@@ -1812,7 +1813,7 @@ internal fun OpalSavedSessionDetailSheet(
             DetailRow(
                 label = if (s.isArabic) "المحظور" else "Blocked",
                 value = formatRuleTargetSummary(
-                    appCount = saved.targetPackages.size,
+                    pkgCount = saved.targetPackages.size,
                     domainCount = if (saved.blockMode == BlockMode.ALLOW_ONLY) {
                         saved.targetDomains.size
                     } else {
