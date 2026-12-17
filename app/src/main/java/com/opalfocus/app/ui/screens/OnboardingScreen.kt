@@ -771,16 +771,5 @@ private fun OnboardPermRow(
         } else {
             PillBadge(text = s.enabledBadge, color = OpalColors.CyanEmerald)
         }
-        if (showAccessibilityDisclosure) {
-            com.opalfocus.app.ui.components.AccessibilityDisclosureDialog(
-                isArabic = s.isArabic,
-                onAccept = {
-                    viewModel.updateProtectionConfig(protectionConfig.copy(accessibilityConsentAccepted = true))
-                    showAccessibilityDisclosure = false
-                    PermissionHelper.openAccessibilitySettings(context)
-                },
-                onDecline = { showAccessibilityDisclosure = false }
-            )
-        }
     }
 }
