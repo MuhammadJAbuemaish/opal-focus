@@ -109,6 +109,7 @@ import com.opalfocus.app.ui.components.OpalCircleIconButton
 import com.opalfocus.app.ui.components.OpalMilestoneStoneArtwork
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.OpalSafeBottomSheet
+import com.opalfocus.app.ui.components.OpalThinProgressBar
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import com.opalfocus.app.ui.theme.OpalFocusTheme
@@ -744,32 +745,6 @@ fun GemTile(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun OpalThinProgressBar(
-    progress: Float,
-    fillColor: Color,
-    trackColor: Color,
-    modifier: Modifier = Modifier
-) {
-    val clamped = progress.coerceIn(0f, 1f)
-    Box(
-        modifier = modifier
-            .height(4.dp)
-            .clip(CircleShape)
-            .background(trackColor)
-    ) {
-        if (clamped > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(clamped)
-                    .clip(CircleShape)
-                    .background(fillColor)
-            )
         }
     }
 }

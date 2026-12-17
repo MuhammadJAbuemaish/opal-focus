@@ -28,8 +28,7 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.opalfocus.app.ui.components.OpalSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -664,14 +663,11 @@ private fun ToggleRow(
             Text(subtitle, color = OpalColors.TextMuted, fontSize = 11.sp)
         }
         Spacer(Modifier.width(8.dp))
-        Switch(
+        OpalSwitch(
             checked = checked,
             enabled = enabled,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
-                checkedTrackColor = OpalColors.PrimaryWhite
-            )
+            checkedTrackColor = OpalColors.PrimaryWhite
         )
     }
 }

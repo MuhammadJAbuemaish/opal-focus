@@ -47,8 +47,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.opalfocus.app.ui.components.OpalSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -658,10 +657,9 @@ internal fun OpalSessionRuleSheet(
                         }
                         Text(if (s.isArabic) "لا يمكن فك الحظر قبل انتهاء الوقت" else "No unblocks allowed", color = OpalColors.TextSecondary, fontSize = 12.sp)
                     }
-                    Switch(
+                    OpalSwitch(
                         checked = hardMode,
-                        onCheckedChange = { hardMode = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = OpalColors.MintSage)
+                        onCheckedChange = { hardMode = it }
                     )
                 }
             }
@@ -1084,10 +1082,9 @@ internal fun OpalLimitRuleSheet(
                             fontSize = 12.sp
                         )
                     }
-                    Switch(
+                    OpalSwitch(
                         checked = hardMode,
-                        onCheckedChange = { hardMode = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = OpalColors.MintSage)
+                        onCheckedChange = { hardMode = it }
                     )
                 }
             }

@@ -48,8 +48,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -597,13 +595,9 @@ fun OpalEditRuleSheet(
                             fontSize = 12.sp
                         )
                     }
-                    Switch(
+                    OpalSwitch(
                         checked = hardMode,
-                        onCheckedChange = { hardMode = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.Black,
-                            checkedTrackColor = OpalColors.MintSage
-                        )
+                        onCheckedChange = { hardMode = it }
                     )
                 }
             }

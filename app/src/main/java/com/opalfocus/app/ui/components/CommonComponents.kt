@@ -75,6 +75,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -239,6 +241,74 @@ fun OpalCircleIconButton(
             .clickable(onClick = onClick)
     ) {
         Box(contentAlignment = Alignment.Center, content = content)
+    }
+}
+
+/**
+ * High-contrast OLED Switch clearly visible in BOTH ON and OFF states across all dark surfaces.
+ */
+@Composable
+fun OpalSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    checkedTrackColor: Color = OpalColors.MintSage,
+    checkedThumbColor: Color = Color.Black
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        modifier = modifier,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = checkedThumbColor,
+            checkedTrackColor = checkedTrackColor,
+            checkedBorderColor = Color.Transparent,
+            uncheckedThumbColor = Color(0xFFE5E5EA),
+            uncheckedTrackColor = Color(0xFF2C2C2E),
+            uncheckedBorderColor = Color.White.copy(alpha = 0.36f),
+            disabledCheckedThumbColor = Color(0xFF1C1C1E),
+            disabledCheckedTrackColor = checkedTrackColor.copy(alpha = 0.45f),
+            disabledUncheckedThumbColor = Color(0xFF8E8E93),
+            disabledUncheckedTrackColor = Color(0xFF1C1C1E),
+            disabledUncheckedBorderColor = Color.White.copy(alpha = 0.16f)
+        )
+    )
+}
+
+/**
+ * Smooth, glitch-free rounded progress bar (zero Material3 stop-indicator dots, NaN-guarded).
+ */
+@Composable
+fun OpalThinProgressBar(
+    progress: Float,
+    fillColor: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier,
+    height: Dp = 4.dp
+) {
+    val safeTarget = if (progress.isNaN() || progress.isInfinite()) 0f else progress.coerceIn(0f, 1f)
+    val animatedFill by animateFloatAsState(
+        targetValue = safeTarget,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "opalThinProgress"
+    )
+    Box(
+        modifier = modifier
+            .height(height)
+            .clip(CircleShape)
+            .background(trackColor)
+    ) {
+        if (animatedFill > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(animatedFill)
+                    .clip(CircleShape)
+                    .background(fillColor)
+            )
+        }
     }
 }
 
@@ -1367,7 +1437,7 @@ fun OpalProgressCountdownPill(
     accentColor: Color = OpalColors.MintSage,
     modifier: Modifier = Modifier
 ) {
-    val clamped = progress.coerceIn(0f, 1f)
+    val clamped = if (progress.isNaN() || progress.isInfinite()) 0f else progress.coerceIn(0f, 1f)
     val animatedFill by animateFloatAsState(
         targetValue = if (isActive) clamped.coerceAtLeast(0.08f) else 0f,
         animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),

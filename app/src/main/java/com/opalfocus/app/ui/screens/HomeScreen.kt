@@ -40,7 +40,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +63,7 @@ import com.opalfocus.app.ui.components.InstalledAppIcon
 import com.opalfocus.app.ui.components.LockedAppBadge
 import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalCapsuleButton
+import com.opalfocus.app.ui.components.OpalThinProgressBar
 import com.opalfocus.app.ui.components.OpalCard
 import com.opalfocus.app.ui.components.OpalGemHeroWithPedestal
 import com.opalfocus.app.ui.theme.LocalStrings
@@ -326,13 +326,11 @@ fun HomeScreen(
                                         )
                                         Spacer(Modifier.height(5.dp))
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            LinearProgressIndicator(
-                                                progress = { (app.totalMinutes.toFloat() / maxMins).coerceIn(0.06f, 1f) },
-                                                color = OpalColors.MintSage,
-                                                trackColor = Color.Transparent,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(4.dp)
+                                            OpalThinProgressBar(
+                                                progress = (app.totalMinutes.toFloat() / maxMins).coerceIn(0.06f, 1f),
+                                                fillColor = OpalColors.MintSage,
+                                                trackColor = Color.White.copy(alpha = 0.08f),
+                                                modifier = Modifier.weight(1f)
                                             )
                                             Spacer(Modifier.width(10.dp))
                                             Text(

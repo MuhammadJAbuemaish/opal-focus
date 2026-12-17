@@ -52,8 +52,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.opalfocus.app.ui.components.OpalSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -804,13 +803,9 @@ private fun DailyLimitsQuickSheet(
                                 }
                                 Text(summary, color = OpalColors.TextSecondary, fontSize = 12.sp)
                             }
-                            Switch(
+                            OpalSwitch(
                                 checked = rule.isEnabled,
-                                onCheckedChange = { onToggleLimit(rule.id, it) },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.Black,
-                                    checkedTrackColor = OpalColors.MintSage
-                                )
+                                onCheckedChange = { onToggleLimit(rule.id, it) }
                             )
                         }
                     }
@@ -985,7 +980,7 @@ private fun NeverAllowedSheet(
                             fontSize = 12.sp
                         )
                     }
-                    Switch(
+                    OpalSwitch(
                         checked = config.blockAdultWebsites,
                         onCheckedChange = { checked ->
                             if (checked) {
@@ -993,11 +988,7 @@ private fun NeverAllowedSheet(
                             } else {
                                 pendingDisableAction = { onSaveConfig(config.copy(blockAdultWebsites = false)) }
                             }
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.Black,
-                            checkedTrackColor = OpalColors.MintSage
-                        )
+                        }
                     )
                 }
             }

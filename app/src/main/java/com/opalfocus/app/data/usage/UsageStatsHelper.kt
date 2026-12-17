@@ -122,6 +122,26 @@ class UsageStatsHelper(private val context: Context) {
             labelCache[pkg] = label
             result.add(InstalledAppInfo(packageName = pkg, label = label, isSystem = isSystem, todayUsageMinutes = mins))
         }
+        // Fallback scan ensures OEM app stores (Play Store, Galaxy Store, GetApps) & split-launcher apps are always blockable
+        runCatching {
+            val installedApps = packageManager.getInstalledApplications(PackageManager.MATCH_ALL)
+            for (appInfo in installedApps) {
+                val pkg = appInfo.packageName ?: continue
+                if (pkg == context.packageName || pkg in seen) continue
+                val hasLaunch = packageManager.getLaunchIntentForPackage(pkg) != null ||
+                    pkg == "com.android.vending" ||
+                    pkg == "com.sec.android.app.samsungapps" ||
+                    pkg == "com.xiaomi.market" ||
+                    pkg == "com.xiaomi.mipicks"
+                if (!hasLaunch) continue
+                seen.add(pkg)
+                val label = packageManager.getApplicationLabel(appInfo)?.toString()?.ifBlank { pkg } ?: pkg
+                val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                val mins = usageMap[pkg] ?: 0
+                labelCache[pkg] = label
+                result.add(InstalledAppInfo(packageName = pkg, label = label, isSystem = isSystem, todayUsageMinutes = mins))
+            }
+        }
         return result.sortedWith(
             compareByDescending<InstalledAppInfo> { it.todayUsageMinutes }
                 .thenBy { it.label.lowercase() }

@@ -41,12 +41,9 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,6 +79,8 @@ import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalCard
 import com.opalfocus.app.ui.components.OpalGemVisual
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
+import com.opalfocus.app.ui.components.OpalSwitch
+import com.opalfocus.app.ui.components.OpalThinProgressBar
 import com.opalfocus.app.ui.components.PillBadge
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
@@ -157,13 +156,11 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                LinearProgressIndicator(
-                    progress = { (step + 1) / 4f },
-                    color = OpalColors.MintSage,
+                OpalThinProgressBar(
+                    progress = (step + 1) / 4f,
+                    fillColor = OpalColors.MintSage,
                     trackColor = OpalColors.SurfaceElevated,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -679,13 +676,9 @@ private fun OpalPermToggleCard(
                 Spacer(Modifier.height(2.dp))
                 Text(subtitle, color = OpalColors.TextSecondary, fontSize = 12.sp)
             }
-            Switch(
+            OpalSwitch(
                 checked = granted,
-                onCheckedChange = { onToggle() },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.Black,
-                    checkedTrackColor = OpalColors.MintSage
-                )
+                onCheckedChange = { onToggle() }
             )
         }
     }

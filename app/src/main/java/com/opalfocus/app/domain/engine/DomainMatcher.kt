@@ -44,14 +44,9 @@ object DomainMatcher {
      */
     fun normalizeHost(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
-        var value = raw.trim().lowercase(Locale.US)
-        if (value.length > 2048 || value.any { it == ' ' && !value.startsWith("http") }) {
-            // If raw contains spaces (like search query), try regex host extraction below instead
-            if (' ' in value) {
-                val extracted = extractHosts(raw).firstOrNull()
-                if (extracted != null) return extracted
-            }
-        }
+        val trimmed = raw.trim()
+        if (trimmed.length > 2048 || trimmed.any { it.isWhitespace() || it < ' ' }) return null
+        var value = trimmed.lowercase(Locale.US)
 
         value = value.replace(SCHEME_REGEX, "")
         value = value.substringBefore('/').substringBefore('?').substringBefore('#')
@@ -112,6 +107,21 @@ object DomainMatcher {
         URL_CANDIDATE_REGEX.findAll(input).forEach { match ->
             val rawHost = match.groupValues.getOrNull(1).orEmpty()
             normalizeHost(rawHost)?.let { results.add(it) }
+        }
+        // Scan query & fragment values (e.g. ?q=facebook.com, &url=instagram.com) without matching path filenames
+        val queryStart = input.indexOf('?')
+        val fragStart = input.indexOf('#')
+        val extraParts = buildList {
+            if (queryStart >= 0) add(input.substring(queryStart + 1))
+            if (fragStart >= 0) add(input.substring(fragStart + 1))
+        }
+        for (extra in extraParts) {
+            extra.split('&', '=', '#', '?', ',', ';', ' ', '\n', '\t').forEach { part ->
+                val clean = part.trim()
+                if ('.' in clean && !clean.startsWith("/")) {
+                    normalizeHost(clean)?.let { results.add(it) }
+                }
+            }
         }
         return results.toList()
     }

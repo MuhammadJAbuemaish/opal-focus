@@ -51,8 +51,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.opalfocus.app.ui.components.OpalSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -275,6 +274,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
 
     val activePresetArtRes = remember(currentSession?.name, forYouPresets, detoxPresets) {
         (forYouPresets + detoxPresets).firstOrNull { it.title == currentSession?.name }?.imageRes
+            ?: R.drawable.art_deep_study
     }
 
     OpalAuroraBackground {
@@ -752,15 +752,12 @@ fun TimerScreen(viewModel: OpalViewModel) {
                                 fontSize = 12.sp
                             )
                         }
-                        Switch(
+                        OpalSwitch(
                             checked = difficulty == DifficultyLevel.DEEP_FOCUS,
                             onCheckedChange = { checked ->
                                 difficulty = if (checked) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL
                             },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.Black,
-                                checkedTrackColor = OpalColors.Crimson
-                            )
+                            checkedTrackColor = OpalColors.RoseBright
                         )
                     }
                 }
