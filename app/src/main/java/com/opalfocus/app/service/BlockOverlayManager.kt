@@ -151,12 +151,12 @@ class BlockOverlayManager(
         // Top Opal Focus crystal emblem + blocked app badge pair
         val emblemRow = FrameLayout(context)
         val opalLogoView = ImageView(context).apply {
-            setImageResource(R.drawable.ic_launcher_art)
+            setImageResource(R.drawable.ic_focus_flow_launcher)
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0xFF060910.toInt())
-                setStroke(dp(1), 0x448AB4F8)
+                setColor(0xFF000000.toInt())
+                setStroke(dp(1), 0x55A8F5D0)
             }
             clipToOutline = true
         }
@@ -556,11 +556,11 @@ class BlockOverlayManager(
         }
 
         val iconView = ImageView(context).apply {
-            setImageResource(R.drawable.ic_launcher_art)
+            setImageResource(R.drawable.ic_focus_flow_launcher)
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0xFF0A0D12.toInt())
+                setColor(0xFF000000.toInt())
             }
             clipToOutline = true
         }

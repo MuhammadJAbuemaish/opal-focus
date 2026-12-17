@@ -101,6 +101,49 @@ class UsageStatsHelper(private val context: Context) {
             }
     }
 
+    /**
+     * Automatically builds a realistic "Distracting" set from real Screen Time usage (when Usage
+     * Access is granted) plus installed Social / Video / Game category apps (Android API 26+).
+     */
+    fun getSuggestedDistractingPackages(
+        maxItems: Int = 12,
+        excludedPackages: Set<String> = emptySet()
+    ): Set<String> {
+        val excluded = HashSet<String>(getExcludedScreenTimePackages()).apply {
+            addAll(excludedPackages)
+        }
+        val picks = LinkedHashSet<String>()
+
+        // 1. Real Screen Time top culprits today (highest impact)
+        if (hasUsageStatsPermission()) {
+            getTodayTopApps(limit = maxItems).forEach { app ->
+                if (app.packageName !in excluded && picks.size < maxItems) {
+                    picks.add(app.packageName)
+                }
+            }
+        }
+
+        // 2. Installed Social / Video / Game apps via Android ApplicationInfo.category & common apps
+        val intent = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
+        val launchableInfos = runCatching {
+            packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+        }.getOrDefault(emptyList())
+
+        for (ri in launchableInfos) {
+            val ai = ri.activityInfo?.applicationInfo ?: continue
+            val pkg = ai.packageName ?: continue
+            if (pkg in excluded) continue
+            val isDistractingCategory = ai.category == ApplicationInfo.CATEGORY_SOCIAL ||
+                ai.category == ApplicationInfo.CATEGORY_VIDEO ||
+                ai.category == ApplicationInfo.CATEGORY_GAME
+            if (isDistractingCategory || pkg in KNOWN_DISTRACTING_PACKAGES) {
+                picks.add(pkg)
+                if (picks.size >= maxItems) break
+            }
+        }
+        return picks
+    }
+
     fun invalidateCache() {
         cachedToday = null
     }
@@ -238,6 +281,25 @@ class UsageStatsHelper(private val context: Context) {
 
     companion object {
         private const val CACHE_TTL_MS = 12_000L
+
+        private val KNOWN_DISTRACTING_PACKAGES = setOf(
+            "com.google.android.youtube",
+            "com.instagram.android",
+            "com.zhiliaoapp.musically",
+            "com.ss.android.ugc.trill",
+            "com.facebook.katana",
+            "com.facebook.orca",
+            "com.twitter.android",
+            "com.snapchat.android",
+            "com.reddit.frontpage",
+            "com.netflix.mediaclient",
+            "tv.twitch.android.app",
+            "com.discord",
+            "com.pinterest",
+            "com.instagram.barcelona",
+            "org.telegram.messenger",
+            "com.whatsapp"
+        )
 
         private val SYSTEM_NOISE_PACKAGES = setOf(
             "android",

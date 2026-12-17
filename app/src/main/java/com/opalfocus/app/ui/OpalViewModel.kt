@@ -100,6 +100,11 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteAppLimit(id: String) = repo.deleteAppLimit(id)
 
     fun saveAppGroup(group: AppGroup) = repo.saveAppGroup(group)
+    fun autoPopulateDistractingFromUsage() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.autoPopulateDistractingFromUsage(force = true)
+        }
+    }
 
     fun updateProtectionConfig(config: ProtectionConfig) = repo.updateProtectionConfig(config)
 

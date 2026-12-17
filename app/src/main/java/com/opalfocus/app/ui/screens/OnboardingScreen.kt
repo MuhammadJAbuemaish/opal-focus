@@ -118,6 +118,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
     }
     var showAppPicker by remember { mutableStateOf(false) }
     var showAccessibilityDisclosure by remember { mutableStateOf(false) }
+    var showAccessibilityGuide by remember { mutableStateOf(false) }
     val protectionConfig by viewModel.protectionConfig.collectAsState()
 
     // Refresh permissions + UsageStats automatically whenever user returns to Permissions/Distractions steps
@@ -468,6 +469,8 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                             OnboardPermRow(s.permAccessibilityTitle, permissions.accessibilityEnabled) {
                                 if (!protectionConfig.accessibilityConsentAccepted) {
                                     showAccessibilityDisclosure = true
+                                } else if (!permissions.accessibilityEnabled) {
+                                    showAccessibilityGuide = true
                                 } else {
                                     PermissionHelper.openAccessibilitySettings(context)
                                 }
@@ -642,9 +645,21 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
             onAccept = {
                 viewModel.updateProtectionConfig(protectionConfig.copy(accessibilityConsentAccepted = true))
                 showAccessibilityDisclosure = false
-                PermissionHelper.openAccessibilitySettings(context)
+                showAccessibilityGuide = true
             },
             onDecline = { showAccessibilityDisclosure = false }
+        )
+    }
+
+    if (showAccessibilityGuide) {
+        com.opalfocus.app.ui.components.AccessibilityGuidedSetupSheet(
+            isArabic = s.isArabic,
+            accessibilityGranted = permissions.accessibilityEnabled,
+            batteryUnrestricted = permissions.batteryOptimizationIgnored,
+            onDismiss = {
+                showAccessibilityGuide = false
+                viewModel.refreshPermissionsAndUsage()
+            }
         )
     }
 }

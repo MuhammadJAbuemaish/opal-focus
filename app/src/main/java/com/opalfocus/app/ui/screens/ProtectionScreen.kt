@@ -88,6 +88,7 @@ fun ProtectionScreen(
     var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var showStrictLockInfoDialog by remember { mutableStateOf(false) }
     var showAccessibilityDisclosure by remember { mutableStateOf(false) }
+    var showAccessibilityGuide by remember { mutableStateOf(false) }
     var restoredBanner by remember { mutableStateOf(false) }
     val liveConnected by viewModel.accessibilityLiveConnected.collectAsState()
     val streak by viewModel.currentStreak.collectAsState()
@@ -173,7 +174,7 @@ fun ProtectionScreen(
                             .fillMaxWidth()
                             .background(
                                 androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    listOf(Color(0xFF161D2B), Color(0xFF10131A))
+                                    listOf(Color(0xFF1E1015), Color(0xFF120B0E))
                                 )
                             )
                             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -238,35 +239,39 @@ fun ProtectionScreen(
                 PermissionRow(
                     title = s.permAccessibilityTitle,
                     subtitle = if (permissions.accessibilityEnabled && !liveConnected) {
-                        if (s.isArabic) "مفعل في الإعدادات لكن متوقف بالخلفية — اضغط لإعادة الربط أو تعطيل توفير البطارية."
-                        else "Enabled in Settings, binder not connected yet — check battery optimization."
+                        if (s.isArabic) "مفعل في الإعدادات لكن متوقف بالخلفية — اضغط للتفعيل السريع."
+                        else "Enabled in Settings, binder asleep — tap for 2-step unlock."
                     } else s.permAccessibilitySub,
                     granted = permissions.accessibilityEnabled && liveConnected,
                     onClick = {
                         if (!config.accessibilityConsentAccepted) {
                             showAccessibilityDisclosure = true
+                        } else if (!permissions.accessibilityEnabled || !liveConnected) {
+                            showAccessibilityGuide = true
                         } else {
                             PermissionHelper.openAccessibilitySettings(context)
                         }
                     }
                 )
 
-                if (!permissions.accessibilityEnabled) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = s.onboardRestrictedNote,
-                        color = OpalColors.Amber,
-                        fontSize = 11.sp
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OpalOutlinedCapsuleButton(
-                        onClick = { PermissionHelper.openAppInfoSettings(context) },
-                        borderColor = OpalColors.Amber.copy(alpha = 0.55f),
+                if (!permissions.accessibilityEnabled || !liveConnected) {
+                    TextButton(
+                        onClick = {
+                            if (!config.accessibilityConsentAccepted) {
+                                showAccessibilityDisclosure = true
+                            } else {
+                                showAccessibilityGuide = true
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(s.openAppInfoRestrictedBtn, color = OpalColors.Amber, fontSize = 12.sp)
+                        Text(
+                            text = if (s.isArabic) "هل تواجه صعوبة في التفعيل؟ افتح الدليل السريع (خطوتان)" else "Need help unlocking Accessibility? Open 2-step guide",
+                            color = OpalColors.Amber,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
-                    Spacer(Modifier.height(4.dp))
                 }
 
                 PermissionRow(
@@ -281,7 +286,13 @@ fun ProtectionScreen(
                     title = s.permBatteryTitle,
                     subtitle = s.permBatterySub,
                     granted = permissions.batteryOptimizationIgnored,
-                    onClick = { PermissionHelper.requestIgnoreBatteryOptimizations(context) }
+                    onClick = {
+                        if (PermissionHelper.isXiaomiOrMiui()) {
+                            PermissionHelper.openMiuiBatteryNoRestrictions(context)
+                        } else {
+                            PermissionHelper.requestIgnoreBatteryOptimizations(context)
+                        }
+                    }
                 )
                 if (PermissionHelper.isXiaomiOrMiui()) {
                     Spacer(Modifier.height(8.dp))
@@ -555,9 +566,21 @@ fun ProtectionScreen(
             onAccept = {
                 viewModel.updateProtectionConfig(config.copy(accessibilityConsentAccepted = true))
                 showAccessibilityDisclosure = false
-                PermissionHelper.openAccessibilitySettings(context)
+                showAccessibilityGuide = true
             },
             onDecline = { showAccessibilityDisclosure = false }
+        )
+    }
+
+    if (showAccessibilityGuide) {
+        com.opalfocus.app.ui.components.AccessibilityGuidedSetupSheet(
+            isArabic = s.isArabic,
+            accessibilityGranted = permissions.accessibilityEnabled,
+            batteryUnrestricted = permissions.batteryOptimizationIgnored,
+            onDismiss = {
+                showAccessibilityGuide = false
+                viewModel.refreshPermissionsAndUsage()
+            }
         )
     }
 

@@ -106,6 +106,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
@@ -133,6 +134,7 @@ import com.opalfocus.app.domain.model.AppGroup
 import com.opalfocus.app.domain.model.AppLanguage
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.InstalledAppInfo
+import com.opalfocus.app.service.PermissionHelper
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import com.opalfocus.app.ui.theme.OpalFocusTheme
@@ -633,6 +635,174 @@ fun AccessibilityDisclosureDialog(
     )
 }
 
+/**
+ * Clean 2-step guided Accessibility & Battery-Safe Unlock bottom sheet for Android 13+ / MIUI / Samsung.
+ * Eliminates hunting through menus & reassures users that No Restrictions causes 0 extra battery drain.
+ */
+@Composable
+fun AccessibilityGuidedSetupSheet(
+    isArabic: Boolean,
+    accessibilityGranted: Boolean,
+    batteryUnrestricted: Boolean,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val isXiaomi = remember { PermissionHelper.isXiaomiOrMiui() }
+
+    OpalSafeBottomSheet(onBackPressed = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OpalCircleIconButton(onClick = onDismiss, size = 40.dp) {
+                    Icon(Icons.Default.Close, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                }
+                PillBadge(
+                    text = if (accessibilityGranted) {
+                        if (isArabic) "مفعل بنجاح" else "Shield Active"
+                    } else {
+                        if (isArabic) "خطوتان سريعتان" else "2 Quick Steps"
+                    },
+                    color = if (accessibilityGranted) OpalColors.MintSage else OpalColors.Amber
+                )
+            }
+
+            Text(
+                text = if (isArabic) "تفعيل درع إمكانية الوصول بسهولة" else "Easy Accessibility Unlock",
+                color = OpalColors.TextPrimary,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            // Step 1: Android 13+ Restricted Settings + Battery No Restrictions
+            GlassCard(cornerRadius = 22.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isArabic) "1. السماح بالإعدادات + البطارية (بدون سحب)" else "1. Allow Restricted & No Battery Kill",
+                        color = OpalColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (batteryUnrestricted) {
+                        PillBadge(text = if (isArabic) "جاهز" else "OK", color = OpalColors.MintSage)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (isArabic) {
+                        "إذا ظهر لك الزر باهتاً: افتح معلومات التطبيق واضغط (⋮) فوق على اليمين ← السماح بالإعدادات المقيدة، واضبط البطارية على (بلا قيود) حتى لا يقتل النظام المحرك."
+                    } else {
+                        "If Accessibility is greyed out: tap App Info below -> 3 dots (⋮) -> Allow restricted settings, and set Battery to No restrictions so MIUI/Samsung never kills the blocker."
+                    },
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OpalOutlinedCapsuleButton(
+                        onClick = { PermissionHelper.openAppInfoSettings(context) },
+                        borderColor = OpalColors.Amber.copy(alpha = 0.55f),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = if (isArabic) "معلومات التطبيق (⋮)" else "App Info (⋮)",
+                            color = OpalColors.Amber,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                    if (!batteryUnrestricted || isXiaomi) {
+                        OpalOutlinedCapsuleButton(
+                            onClick = {
+                                if (isXiaomi) PermissionHelper.openMiuiBatteryNoRestrictions(context)
+                                else PermissionHelper.requestIgnoreBatteryOptimizations(context)
+                            },
+                            borderColor = OpalColors.MintSage.copy(alpha = 0.45f),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = if (isArabic) "البطارية: بلا قيود" else "Battery: No Restrict",
+                                color = OpalColors.MintSage,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Step 2: Open Accessibility highlighted directly to Focus Flow
+            GlassCard(cornerRadius = 22.dp) {
+                Text(
+                    text = if (isArabic) "2. شغّل Focus Flow من قائمة إمكانية الوصول" else "2. Turn ON Focus Flow in Accessibility",
+                    color = OpalColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (isArabic) {
+                        "اضغط الزر بالأسفل ← التطبيقات التي تم تنزيلها ← Focus Flow ← تشغيل."
+                    } else {
+                        "Tap below -> Downloaded apps -> Focus Flow Blocking Engine -> Toggle ON."
+                    },
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                OpalCapsuleButton(
+                    onClick = { PermissionHelper.openAccessibilitySettings(context) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (isArabic) "فتح إمكانية الوصول الآن" else "Open Accessibility Settings",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Battery reassurance banner
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = OpalColors.MintPillBg.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, OpalColors.MintSage.copy(alpha = 0.30f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isArabic) {
+                        "تطمين البطارية: خيار «بلا قيود» لا يستهلك أي طاقة إضافية لأن التطبيق يعمل بالأحداث الفورية فقط ويتوقف تماماً عند إطفاء الشاشة."
+                    } else {
+                        "Battery Safe: \"No restrictions\" uses 0 extra polling battery — Focus Flow only wakes on app/browser window changes and sleeps when your screen is off."
+                    },
+                    color = OpalColors.MintSage,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun LanguagePillSwitcher(
     current: AppLanguage,
@@ -798,7 +968,7 @@ fun OpalGemHeroWithPedestal(
                 )
         ) {
             Image(
-                painter = painterResource(id = R.drawable.ic_launcher_art),
+                painter = painterResource(id = R.drawable.ic_focus_flow_launcher),
                 contentDescription = "Focus Flow Icon",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

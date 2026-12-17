@@ -206,9 +206,43 @@ class FocusRepository(
         _appLimits.value = db.getAllAppLimits()
     }
 
-    fun saveAppGroup(group: AppGroup) {
+    fun saveAppGroup(group: AppGroup, markCustomized: Boolean = true) {
+        if (markCustomized && group.id == "group_social") {
+            prefs.edit().putBoolean(KEY_DISTRACTING_CUSTOMIZED, true).apply()
+        }
         db.upsertAppGroup(group)
         _appGroups.value = db.getAllAppGroups()
+    }
+
+    /**
+     * Automatically populates "Distracting" (group_social) from real Screen Time + installed
+     * Social/Video/Game apps whenever empty or not yet manually customized (or on manual auto-fill).
+     */
+    fun autoPopulateDistractingFromUsage(force: Boolean = false): Set<String> {
+        val currentGroups = _appGroups.value.ifEmpty { db.getAllAppGroups() }
+        val existing = currentGroups.firstOrNull { it.id == "group_social" }
+        val userCustomized = prefs.getBoolean(KEY_DISTRACTING_CUSTOMIZED, false)
+        if (!force && userCustomized && !existing?.packages.isNullOrEmpty()) {
+            return existing?.packages.orEmpty()
+        }
+        val alwaysAllowed = currentGroups.firstOrNull { it.id == "group_always_allowed" }?.packages.orEmpty()
+        val excluded = RuleEvaluator.CORE_SAFETY_EXEMPT + alwaysAllowed + setOf(context.packageName)
+        val suggested = usageHelper.getSuggestedDistractingPackages(
+            maxItems = 12,
+            excludedPackages = excluded
+        )
+        if (suggested.isEmpty()) return existing?.packages.orEmpty()
+
+        val merged = if (force) (existing?.packages.orEmpty() + suggested) else suggested
+        val targetGroup = existing?.copy(packages = merged) ?: AppGroup(
+            id = "group_social",
+            name = "Distracting",
+            iconKey = "social",
+            packages = merged
+        )
+        db.upsertAppGroup(targetGroup)
+        _appGroups.value = db.getAllAppGroups()
+        return merged
     }
 
     fun updateProtectionConfig(config: ProtectionConfig) {
@@ -355,6 +389,7 @@ class FocusRepository(
         }
         _todayStats.value = withScore
         _weeklyStats.value = db.getRecentStats(7)
+        autoPopulateDistractingFromUsage(force = false)
     }
 
     private fun addTotalGems(delta: Int) {
@@ -418,6 +453,7 @@ class FocusRepository(
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_USER_NAME = "user_display_name"
+        private const val KEY_DISTRACTING_CUSTOMIZED = "distracting_user_customized"
 
         fun todayKey(): String =
             SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

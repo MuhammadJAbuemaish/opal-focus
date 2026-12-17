@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
@@ -78,9 +79,19 @@ object PermissionHelper {
     }
 
     fun openAccessibilitySettings(context: Context) {
-        context.startActivity(
-            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+        val serviceComponent = ComponentName(context, FocusAccessibilityService::class.java).flattenToString()
+        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(":settings:fragment_args_key", serviceComponent)
+            putExtra(":settings:show_fragment_args", Bundle().apply {
+                putString(":settings:fragment_args_key", serviceComponent)
+            })
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            context.startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
     }
 
     fun openOverlaySettings(context: Context) {
@@ -115,7 +126,37 @@ object PermissionHelper {
             Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
             Uri.parse("package:${context.packageName}")
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }.onFailure {
+            openAppInfoSettings(context)
+        }
+    }
+
+    /**
+     * Opens OEM "Battery saver -> No restrictions" directly on Xiaomi/Redmi/POCO PowerKeeper
+     * (where MIUI hides background killing switches), falling back to standard Battery/App Info.
+     */
+    fun openMiuiBatteryNoRestrictions(context: Context) {
+        val appLabel = runCatching {
+            val ai = context.applicationInfo
+            context.packageManager.getApplicationLabel(ai).toString()
+        }.getOrDefault("Focus Flow")
+
+        val powerKeeperIntent = Intent().apply {
+            component = ComponentName(
+                "com.miui.powerkeeper",
+                "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"
+            )
+            putExtra("package_name", context.packageName)
+            putExtra("package_label", appLabel)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val opened = runCatching {
+            context.startActivity(powerKeeperIntent)
+            true
+        }.getOrDefault(false)
+        if (!opened) {
+            requestIgnoreBatteryOptimizations(context)
+        }
     }
 
     fun isXiaomiOrMiui(): Boolean {
