@@ -193,6 +193,35 @@ class FocusRepository(
         saveSchedule(existing.copy(snoozedUntilMillis = System.currentTimeMillis() + minutes * 60_000L))
     }
 
+    fun snoozeAppLimit(ruleName: String, minutes: Int = 5) {
+        val existing = _appLimits.value.firstOrNull { it.name == ruleName } ?: return
+        if (existing.difficulty == DifficultyLevel.DEEP_FOCUS) return
+        saveAppLimit(existing.copy(snoozedUntilMillis = System.currentTimeMillis() + minutes * 60_000L))
+    }
+
+    /**
+     * Grants a deterministic 5-minute break across whichever non-strict rule (Session, Schedule,
+     * or Daily Limit) matched [ruleName], updating in-memory StateFlows immediately before overlay dismiss.
+     */
+    @Synchronized
+    fun grantBreakForRule(ruleName: String, minutes: Int = 5) {
+        val now = System.currentTimeMillis()
+        val until = now + minutes * 60_000L
+        val active = _activeSession.value
+        if (active != null && active.isActive && now < active.endTimeMillis &&
+            active.difficulty != DifficultyLevel.DEEP_FOCUS &&
+            (active.name == ruleName || ruleName.isBlank())
+        ) {
+            takeBreak(minutes)
+        }
+        _schedules.value
+            .filter { it.isEnabled && it.difficulty != DifficultyLevel.DEEP_FOCUS && it.name == ruleName }
+            .forEach { saveSchedule(it.copy(snoozedUntilMillis = until)) }
+        _appLimits.value
+            .filter { it.isEnabled && it.difficulty != DifficultyLevel.DEEP_FOCUS && it.name == ruleName }
+            .forEach { saveAppLimit(it.copy(snoozedUntilMillis = until)) }
+    }
+
     fun saveAppLimit(limit: AppLimitRule) {
         db.upsertAppLimit(limit)
         _appLimits.value = db.getAllAppLimits()

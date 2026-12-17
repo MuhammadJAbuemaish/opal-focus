@@ -387,8 +387,10 @@ class BlockOverlayManager(
                     setStroke(dp(1), 0x33FFFFFF)
                 }
                 setOnClickListener {
-                    dismiss()
+                    // Mutate repository break/snooze timestamp BEFORE dismissing overlay so Android's
+                    // immediate window-change event beneath the overlay sees the unlocked break state.
                     onTakeBreakAction(decision.ruleName, isActiveSession)
+                    dismiss()
                 }
             }
             container.addView(breakButton, LinearLayout.LayoutParams(

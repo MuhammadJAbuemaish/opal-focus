@@ -94,12 +94,7 @@ class BlockedActivity : ComponentActivity() {
                     blockedAttemptsToday = todayStats.blockedAttempts,
                     onBackToFocus = { goHome() },
                     onTakeBreak = {
-                        val active = repo.activeSession.value
-                        if (active != null && active.isActive) {
-                            repo.takeBreak(5)
-                        } else {
-                            repo.snoozeSchedule(ruleName, 5)
-                        }
+                        repo.grantBreakForRule(ruleName, 5)
                         finish()
                     },
                     onEndSession = {

@@ -80,10 +80,10 @@ class FocusAccessibilityService : AccessibilityService() {
                 }
             },
             onTakeBreakAction = { ruleName, isSession ->
-                if (isSession) {
+                if (isSession && app.repository.activeSession.value?.name == ruleName) {
                     app.repository.takeBreak(5)
                 } else {
-                    app.repository.snoozeSchedule(ruleName, 5)
+                    app.repository.grantBreakForRule(ruleName, 5)
                 }
             }
         )
