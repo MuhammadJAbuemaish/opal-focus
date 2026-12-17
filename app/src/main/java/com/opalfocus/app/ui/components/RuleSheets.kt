@@ -345,6 +345,7 @@ fun OpalEditRuleSheet(
     var endMinOfDay by remember { mutableIntStateOf(initialRule.endMinuteOfDay) }
     var days by remember { mutableStateOf(initialRule.daysOfWeek) }
     var packages by remember { mutableStateOf(initialRule.targetPackages) }
+    var domains by remember { mutableStateOf(initialRule.targetDomains) }
     var blockMode by remember { mutableStateOf(initialRule.blockMode) }
     var hardMode by remember { mutableStateOf(initialRule.difficulty == DifficultyLevel.DEEP_FOCUS) }
     var isEnabled by remember { mutableStateOf(initialRule.isEnabled) }
@@ -362,6 +363,7 @@ fun OpalEditRuleSheet(
         endMinOfDay != initialRule.endMinuteOfDay ||
         days != initialRule.daysOfWeek ||
         packages != initialRule.targetPackages ||
+        domains != initialRule.targetDomains ||
         hardMode != (initialRule.difficulty == DifficultyLevel.DEEP_FOCUS)
 
     OpalSafeBottomSheet(
@@ -442,7 +444,12 @@ fun OpalEditRuleSheet(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppIconCluster(packages = packages, maxVisible = 3)
                         Text(
-                            text = if (s.isArabic) "${packages.size} تطبيق" else "${packages.size} apps",
+                            text = when {
+                                domains.isNotEmpty() && s.isArabic -> "${packages.size} تطبيق • ${domains.size} موقع"
+                                domains.isNotEmpty() -> "${packages.size} apps • ${domains.size} sites"
+                                s.isArabic -> "${packages.size} تطبيق"
+                                else -> "${packages.size} apps"
+                            },
                             color = OpalColors.TextSecondary,
                             fontSize = 13.sp
                         )
@@ -611,25 +618,27 @@ fun OpalEditRuleSheet(
             }
 
             // Signature Opal Iridescent Mint-Cyan Gradient Save Button
+            val canSaveRule = (packages.isNotEmpty() || domains.isNotEmpty()) && startMinOfDay != endMinOfDay
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
                     .clip(CircleShape)
                     .background(
-                        if (packages.isNotEmpty() && startMinOfDay != endMinOfDay) {
+                        if (canSaveRule) {
                             Brush.horizontalGradient(OpalColors.PearlGradientColors)
                         } else {
                             Brush.horizontalGradient(listOf(Color(0xFF333635), Color(0xFF333635)))
                         }
                     )
-                    .clickable(enabled = packages.isNotEmpty() && startMinOfDay != endMinOfDay) {
+                    .clickable(enabled = canSaveRule) {
                         // Saving a rule in Opal activates it immediately unless Pause rule is tapped
                         onSave(
                             initialRule.copy(
                                 name = name.ifBlank { "Custom Rule" },
                                 blockMode = blockMode,
                                 targetPackages = packages,
+                                targetDomains = domains,
                                 difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
                                 startMinuteOfDay = startMinOfDay,
                                 endMinuteOfDay = endMinOfDay,
@@ -854,9 +863,12 @@ fun OpalEditRuleSheet(
             installedApps = installedApps,
             appGroups = appGroups,
             initialSelected = packages,
+            initialDomains = domains,
             onDismiss = { showAppPicker = false },
-            onConfirm = {
-                packages = it
+            onConfirm = { showAppPicker = false },
+            onConfirmWithDomains = { pkgs, doms ->
+                packages = pkgs
+                domains = doms
                 showAppPicker = false
             }
         )

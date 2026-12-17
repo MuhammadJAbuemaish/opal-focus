@@ -159,6 +159,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
     var allowedOnlyPackages by remember(defaultAlwaysAllowedPackages) {
         mutableStateOf(defaultAlwaysAllowedPackages)
     }
+    var selectedDomains by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showBlockConfigDialog by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     var showDurationSheet by remember { mutableStateOf(false) }
@@ -423,7 +424,8 @@ fun TimerScreen(viewModel: OpalViewModel) {
                                     durationMinutes = durationMinutes,
                                     blockMode = blockMode,
                                     packages = if (blockMode == BlockMode.ALLOW_ONLY) allowedOnlyPackages else selectedPackages.ifEmpty { defaultDistractingPackages },
-                                    difficulty = difficulty
+                                    difficulty = difficulty,
+                                    targetDomains = selectedDomains
                                 )
                             }
                         )
@@ -435,7 +437,8 @@ fun TimerScreen(viewModel: OpalViewModel) {
                                     durationMinutes = durationMinutes,
                                     blockMode = blockMode,
                                     packages = if (blockMode == BlockMode.ALLOW_ONLY) allowedOnlyPackages else selectedPackages.ifEmpty { defaultDistractingPackages },
-                                    difficulty = difficulty
+                                    difficulty = difficulty,
+                                    targetDomains = selectedDomains
                                 )
                             },
                             enabled = true,
@@ -585,13 +588,16 @@ fun TimerScreen(viewModel: OpalViewModel) {
             installedApps = installedApps,
             appGroups = appGroups,
             initialSelected = if (blockMode == BlockMode.ALLOW_ONLY) allowedOnlyPackages else selectedPackages,
+            initialDomains = selectedDomains,
             onDismiss = { showAppPicker = false },
-            onConfirm = {
+            onConfirm = { showAppPicker = false },
+            onConfirmWithDomains = { pkgs, doms ->
                 if (blockMode == BlockMode.ALLOW_ONLY) {
-                    allowedOnlyPackages = it
+                    allowedOnlyPackages = pkgs
                 } else {
-                    selectedPackages = it
+                    selectedPackages = pkgs
                 }
+                selectedDomains = doms
                 showAppPicker = false
             }
         )
@@ -777,7 +783,8 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             durationMinutes = activePreset.durationMinutes,
                             blockMode = blockMode,
                             packages = if (blockMode == BlockMode.ALLOW_ONLY) allowedOnlyPackages else selectedPackages.ifEmpty { defaultDistractingPackages },
-                            difficulty = difficulty
+                            difficulty = difficulty,
+                            targetDomains = selectedDomains
                         )
                     }
                 )

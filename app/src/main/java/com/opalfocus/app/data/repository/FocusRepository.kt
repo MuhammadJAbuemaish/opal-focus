@@ -100,7 +100,8 @@ class FocusRepository(
         durationMinutes: Int,
         blockMode: BlockMode,
         targetPackages: Set<String>,
-        difficulty: DifficultyLevel
+        difficulty: DifficultyLevel,
+        targetDomains: Set<String> = emptySet()
     ) {
         val safeDuration = durationMinutes.coerceIn(1, RuleEvaluator.MAX_SESSION_MINUTES)
         val now = System.currentTimeMillis()
@@ -112,7 +113,8 @@ class FocusRepository(
             difficulty = difficulty,
             startTimeMillis = now,
             endTimeMillis = now + safeDuration * 60_000L,
-            isActive = true
+            isActive = true,
+            targetDomains = targetDomains
         )
         db.upsertSession(session)
         _activeSession.value = session

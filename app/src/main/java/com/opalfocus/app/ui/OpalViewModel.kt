@@ -82,9 +82,10 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
         durationMinutes: Int,
         blockMode: BlockMode,
         packages: Set<String>,
-        difficulty: DifficultyLevel
+        difficulty: DifficultyLevel,
+        targetDomains: Set<String> = emptySet()
     ) {
-        repo.startFocusSession(name, durationMinutes, blockMode, packages, difficulty)
+        repo.startFocusSession(name, durationMinutes, blockMode, packages, difficulty, targetDomains)
     }
 
     fun endSessionEarly() = repo.endActiveSessionEarly()

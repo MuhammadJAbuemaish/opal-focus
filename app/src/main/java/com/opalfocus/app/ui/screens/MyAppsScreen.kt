@@ -1,4 +1,4 @@
-﻿package com.opalfocus.app.ui.screens
+package com.opalfocus.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
@@ -194,7 +195,7 @@ fun MyAppsScreen(
                             }
                         }
                         Text(
-                            text = if (s.isArabic) "Ù„Ø§ ØªÙˆØ¬Ø¯ ØªØ·Ø¨ÙŠÙ‚Ø§Øª Ù…Ø­Ø¸ÙˆØ±Ø© Ø­Ø§Ù„ÙŠØ§Ù‹" else "No apps are blocked currently",
+                            text = if (s.isArabic) "لا توجد تطبيقات محظورة حالياً" else "No apps are blocked currently",
                             color = OpalColors.TextMuted,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -279,13 +280,6 @@ fun MyAppsScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    OpalAddRuleBoxCard(
-                        isArabic = s.isArabic,
-                        onClick = { showRuleTypeChooser = true },
-                        modifier = Modifier
-                            .width(236.dp)
-                            .height(258.dp)
-                    )
                     ruleCards.forEach { item ->
                         OpalRuleBoxCard(
                             rule = item,
@@ -296,10 +290,17 @@ fun MyAppsScreen(
                                 .height(258.dp)
                         )
                     }
+                    OpalAddRuleBoxCard(
+                        isArabic = s.isArabic,
+                        onClick = { showRuleTypeChooser = true },
+                        modifier = Modifier
+                            .width(236.dp)
+                            .height(258.dp)
+                    )
                 }
             }
 
-            // Apps Category Boxes: Exact 3 Opal Boxes ("Distracting", "Always allowed", "Never allowed")
+            // Apps Category Boxes: Exact 3 Opal Boxes ("Distracting", "Always allowed", "Daily limits")
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(s.appsSectionHeader, color = OpalColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
 
@@ -329,7 +330,7 @@ fun MyAppsScreen(
                         appLimits.flatMap { it.targetPackages }.toSet()
                     }
                     AppCategoryBox(
-                        title = if (s.isArabic) "Ø§Ù„Ø­Ø¯ÙˆØ¯ Ø§Ù„ÙŠÙˆÙ…ÙŠØ©" else "Daily limits",
+                        title = if (s.isArabic) "الحدود اليومية" else "Daily limits",
                         subtitle = s.itemsCount(dailyLimitPackages.size),
                         packages = dailyLimitPackages,
                         onClick = { showDailyLimitsSheet = true }
@@ -429,7 +430,7 @@ fun MyAppsScreen(
                 val endLaterMin = (startNowMin + 120) % 1440
                 editingRulePair = ScheduleRule(
                     id = UUID.randomUUID().toString(),
-                    name = if (s.isArabic) "Ù‚Ø§Ø¹Ø¯Ø© ØªØ±ÙƒÙŠØ²" else "Focus Rule",
+                    name = if (s.isArabic) "قاعدة تركيز" else "Focus Rule",
                     blockMode = BlockMode.BLOCK_LIST,
                     targetPackages = emptySet(),
                     difficulty = DifficultyLevel.DEEP_FOCUS,
@@ -455,13 +456,14 @@ fun MyAppsScreen(
             installedApps = installedApps,
             appGroups = appGroups,
             onDismiss = { showSessionCreatorSheet = false },
-            onCommit = { name, durationMin, packages, hardMode ->
+            onCommit = { name, durationMin, packages, domains, hardMode ->
                 viewModel.startSession(
                     name = name,
                     durationMinutes = durationMin,
                     blockMode = BlockMode.BLOCK_LIST,
                     packages = packages,
-                    difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL
+                    difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
+                    targetDomains = domains
                 )
                 showSessionCreatorSheet = false
             }
@@ -503,7 +505,7 @@ fun MyAppsScreen(
 
     pendingPinAction?.let { action ->
         PinVerifyDialog(
-            title = if (s.isArabic) "ØªØ£ÙƒÙŠØ¯ Ø±Ù…Ø² PIN" else "Verify PIN",
+            title = if (s.isArabic) "تأكيد رمز PIN" else "Verify PIN",
             expectedPin = protectionConfig.pinCode.orEmpty(),
             onDismiss = { pendingPinAction = null },
             onVerified = {
@@ -597,10 +599,10 @@ private fun CategoryGroupDetailSheet(
                     )
                     Text(
                         text = if (isAlwaysAllowed) {
-                            if (isArabic) "Ø§Ù„ØªØ·Ø¨ÙŠÙ‚Ø§Øª Ù‡Ù†Ø§ ØªØ¨Ù‚Ù‰ Ù…Ø³Ù…ÙˆØ­Ø© Ø¯Ø§Ø¦Ù…Ø§Ù‹ Ø­ØªÙ‰ Ø£Ø«Ù†Ø§Ø¡ Ø§Ù„Ø¬Ù„Ø³Ø§Øª ÙˆØ§Ù„Ù‚ÙˆØ§Ø¹Ø¯."
+                            if (isArabic) "التطبيقات هنا تبقى مسموحة دائماً حتى أثناء الجلسات والقواعد."
                             else "Apps here stay allowed during active Focus sessions & rules."
                         } else {
-                            if (isArabic) "Ø³ÙŠØ¶ÙŠÙ Focus Flow Ø§Ù„ØªØ·Ø¨ÙŠÙ‚Ø§Øª ÙˆØ§Ù„Ù…ÙˆØ§Ù‚Ø¹ Ø§Ù„Ù…Ø´ØªØªØ© Ø­Ø³Ø¨ Ø§Ø³ØªØ®Ø¯Ø§Ù…Ùƒ."
+                            if (isArabic) "سيضيف Focus Flow التطبيقات والمواقع المشتتة حسب استخدامك."
                             else "Focus Flow will add distracting apps & websites based on your usage."
                         },
                         color = OpalColors.TextSecondary,
@@ -621,7 +623,7 @@ private fun CategoryGroupDetailSheet(
                 if (appsInBox.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text = if (isArabic) "Ù„Ù… ØªÙØ¶Ù ØªØ·Ø¨ÙŠÙ‚Ø§Øª ÙÙŠ Ù‡Ø°Ù‡ Ø§Ù„Ù‚Ø§Ø¦Ù…Ø© Ø¨Ø¹Ø¯" else "No apps added to this box yet",
+                            text = if (isArabic) "لم تُضف تطبيقات في هذه القائمة بعد" else "No apps added to this box yet",
                             color = OpalColors.TextMuted,
                             fontSize = 13.sp
                         )
@@ -671,7 +673,7 @@ private fun CategoryGroupDetailSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = if (isArabic) "ØªØ¹Ø¨Ø¦Ø© ØªÙ„Ù‚Ø§Ø¦ÙŠØ© Ù…Ù† ÙˆÙ‚Øª Ø§Ù„Ø´Ø§Ø´Ø©" else "Auto-fill from Screen Time",
+                        text = if (isArabic) "تعبئة تلقائية من وقت الشاشة" else "Auto-fill from Screen Time",
                         color = OpalColors.MintSage,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -687,7 +689,7 @@ private fun CategoryGroupDetailSheet(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (isArabic) "Ø¥Ø¶Ø§ÙØ© ØªØ·Ø¨ÙŠÙ‚ Ø£Ùˆ Ù…ÙˆÙ‚Ø¹" else "Add app or website", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(if (isArabic) "إضافة تطبيق أو موقع" else "Add app or website", fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(6.dp))
         }
@@ -714,20 +716,20 @@ private fun DailyLimitsQuickSheet(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Icons.Default.HourglassTop, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(22.dp))
                 Text(
-                    text = if (isArabic) "Ø§Ù„Ø­Ø¯ÙˆØ¯ Ø§Ù„ÙŠÙˆÙ…ÙŠØ© (Ø§Ù„ÙˆÙ‚Øª ÙˆØ¹Ø¯Ø¯ Ø§Ù„ÙØªØ­)" else "Daily Limits",
+                    text = if (isArabic) "الحدود اليومية (الوقت وعدد الفتح)" else "Daily Limits",
                     color = OpalColors.TextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
             Text(
-                text = if (isArabic) "ÙŠØªÙ… Ø­Ø¸Ø± Ø§Ù„ØªØ·Ø¨ÙŠÙ‚ ØªÙ„Ù‚Ø§Ø¦ÙŠØ§Ù‹ Ø¨Ù…Ø¬Ø±Ø¯ Ø§Ø³ØªÙ‡Ù„Ø§Ùƒ Ø§Ù„Ù…Ø¯Ø© Ø§Ù„Ù…Ø³Ù…ÙˆØ­Ø© Ø£Ùˆ Ø¹Ø¯Ø¯ Ù…Ø±Ø§Øª Ø§Ù„ÙØªØ­ Ø§Ù„ÙŠÙˆÙ…ÙŠØ©." else "Apps lock automatically once daily allowed time or open limit is reached.",
+                text = if (isArabic) "يتم حظر التطبيق تلقائياً بمجرد استهلاك المدة المسموحة أو عدد مرات الفتح اليومية." else "Apps lock automatically once daily allowed time or open limit is reached.",
                 color = OpalColors.TextSecondary,
                 fontSize = 13.sp
             )
             if (limits.isEmpty()) {
                 Text(
-                    text = if (isArabic) "Ù„Ø§ ØªÙˆØ¬Ø¯ Ø­Ø¯ÙˆØ¯ ÙŠÙˆÙ…ÙŠØ© Ù…Ø¶Ø§ÙØ© Ø¨Ø¹Ø¯." else "No daily limits added yet.",
+                    text = if (isArabic) "لا توجد حدود يومية مضافة بعد." else "No daily limits added yet.",
                     color = OpalColors.TextMuted,
                     fontSize = 13.sp
                 )
@@ -751,8 +753,8 @@ private fun DailyLimitsQuickSheet(
                                         append(RuleEvaluator.formatDurationLabel(rule.dailyTimeLimitMinutes, isArabic))
                                     }
                                     if (rule.dailyOpenLimit > 0) {
-                                        if (isNotEmpty()) append(" â€¢ ")
-                                        append(if (isArabic) "${rule.dailyOpenLimit} ÙØªØ­Ø§Øª" else "${rule.dailyOpenLimit} opens")
+                                        if (isNotEmpty()) append(" • ")
+                                        append(if (isArabic) "${rule.dailyOpenLimit} فتحات" else "${rule.dailyOpenLimit} opens")
                                     }
                                 }
                                 Text(summary, color = OpalColors.TextSecondary, fontSize = 12.sp)
@@ -766,7 +768,7 @@ private fun DailyLimitsQuickSheet(
                 }
             }
             OpalCapsuleButton(onClick = onOpenRulesManager, modifier = Modifier.fillMaxWidth()) {
-                Text(if (isArabic) "Ø¥Ø¯Ø§Ø±Ø© Ø£Ùˆ Ø¥Ø¶Ø§ÙØ© Ø­Ø¯ ÙŠÙˆÙ…ÙŠ" else "Manage / Add Daily Limit", fontWeight = FontWeight.Bold)
+                Text(if (isArabic) "إدارة أو إضافة حد يومي" else "Manage / Add Daily Limit", fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -830,7 +832,7 @@ private fun OpalRuleBoxCard(
             Spacer(Modifier.height(14.dp))
 
             OpalProgressCountdownPill(
-                text = if (!rule.isEnabled && s.isArabic) "Ù…ØªÙˆÙ‚Ù" else pillText,
+                text = if (!rule.isEnabled && s.isArabic) "متوقف" else pillText,
                 progress = pillProgress,
                 isActive = isActiveNow,
                 modifier = Modifier.fillMaxWidth()
@@ -848,7 +850,7 @@ private fun OpalRuleBoxCard(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (!rule.isEnabled) {
-                    if (s.isArabic) "Ù…ØªÙˆÙ‚Ù Ù…Ø¤Ù‚ØªØ§Ù‹" else "Paused â€¢ Tap to configure"
+                    if (s.isArabic) "متوقف مؤقتاً" else "Paused • Tap to configure"
                 } else if (rule.blockMode == BlockMode.ALLOW_ONLY) {
                     s.selectAppsToAllow(rule.targetPackages.size)
                 } else {
@@ -888,7 +890,7 @@ private fun OpalAddRuleBoxCard(
                 modifier = Modifier.size(26.dp)
             )
             Text(
-                text = if (isArabic) "Ø¥Ø¶Ø§ÙØ© Ù‚Ø§Ø¹Ø¯Ø©" else "Add Rule",
+                text = if (isArabic) "إضافة قاعدة" else "Add Rule",
                 color = OpalColors.TextSecondary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,

@@ -381,21 +381,22 @@ fun RulesScreen(
     }
 
     if (showSessionCreatorSheet) {
-        OpalSessionRuleSheet(
-            installedApps = installedApps,
-            appGroups = appGroups,
-            onDismiss = { showSessionCreatorSheet = false },
-            onCommit = { name, durationMin, packages, hardMode ->
-                viewModel.startSession(
-                    name = name,
-                    durationMinutes = durationMin,
-                    blockMode = BlockMode.BLOCK_LIST,
-                    packages = packages,
-                    difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL
-                )
-                showSessionCreatorSheet = false
-            }
-        )
+            OpalSessionRuleSheet(
+                installedApps = installedApps,
+                appGroups = appGroups,
+                onDismiss = { showSessionCreatorSheet = false },
+                onCommit = { name, durationMin, packages, domains, hardMode ->
+                    viewModel.startSession(
+                        name = name,
+                        durationMinutes = durationMin,
+                        blockMode = BlockMode.BLOCK_LIST,
+                        packages = packages,
+                        difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
+                        targetDomains = domains
+                    )
+                    showSessionCreatorSheet = false
+                }
+            )
     }
 
     editingLimitPair?.let { (existingLimit, mode) ->
@@ -545,18 +546,19 @@ internal fun OpalSessionRuleSheet(
     installedApps: List<com.opalfocus.app.domain.model.InstalledAppInfo>,
     appGroups: List<AppGroup>,
     onDismiss: () -> Unit,
-    onCommit: (name: String, durationMinutes: Int, packages: Set<String>, hardMode: Boolean) -> Unit
+    onCommit: (name: String, durationMinutes: Int, packages: Set<String>, domains: Set<String>, hardMode: Boolean) -> Unit
 ) {
     val s = LocalStrings.current
     var name by remember { mutableStateOf("Focus Rule") }
     var durationMinutes by remember { mutableIntStateOf(20) }
     var hardMode by remember { mutableStateOf(false) }
     var packages by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var domains by remember { mutableStateOf<Set<String>>(emptySet()) }
     var editingTitle by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     var showDurationPicker by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
-    val hasChanges = packages.isNotEmpty() || name != "Focus Rule" || durationMinutes != 20 || hardMode
+    val hasChanges = packages.isNotEmpty() || domains.isNotEmpty() || name != "Focus Rule" || durationMinutes != 20 || hardMode
 
     com.opalfocus.app.ui.components.OpalSafeBottomSheet(
         onBackPressed = { showDiscardDialog = true },
@@ -671,9 +673,9 @@ internal fun OpalSessionRuleSheet(
                 baseColor = Color(0xFF2B352D),
                 textColor = OpalColors.PrimaryWhite,
                 holdDurationMs = 1300,
-                enabled = packages.isNotEmpty(),
+                enabled = packages.isNotEmpty() || domains.isNotEmpty(),
                 onConfirmed = {
-                    onCommit(name.ifBlank { "Focus Rule" }, durationMinutes, packages, hardMode)
+                    onCommit(name.ifBlank { "Focus Rule" }, durationMinutes, packages, domains, hardMode)
                 }
             )
             Spacer(Modifier.height(10.dp))
@@ -700,8 +702,14 @@ internal fun OpalSessionRuleSheet(
             installedApps = installedApps,
             appGroups = appGroups,
             initialSelected = packages,
+            initialDomains = domains,
             onDismiss = { showAppPicker = false },
-            onConfirm = { packages = it; showAppPicker = false }
+            onConfirm = { showAppPicker = false },
+            onConfirmWithDomains = { pkgs, doms ->
+                packages = pkgs
+                domains = doms
+                showAppPicker = false
+            }
         )
     }
 
@@ -761,6 +769,7 @@ internal fun OpalLimitRuleSheet(
     var days by remember { mutableStateOf(initialLimit?.daysOfWeek ?: setOf(1, 2, 3, 4, 5, 6, 7)) }
     var hardMode by remember { mutableStateOf((initialLimit?.difficulty ?: DifficultyLevel.DEEP_FOCUS) == DifficultyLevel.DEEP_FOCUS) }
     var packages by remember { mutableStateOf(initialLimit?.targetPackages ?: emptySet()) }
+    var domains by remember { mutableStateOf(initialLimit?.targetDomains ?: emptySet()) }
     var isEnabled by remember { mutableStateOf(initialLimit?.isEnabled ?: true) }
     var editingTitle by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
@@ -1096,7 +1105,7 @@ internal fun OpalLimitRuleSheet(
                 baseColor = Color(0xFF2B352D),
                 textColor = OpalColors.PrimaryWhite,
                 holdDurationMs = 1200,
-                enabled = packages.isNotEmpty() && (timeLimitMin > 0 || openLimit > 0),
+                enabled = (packages.isNotEmpty() || domains.isNotEmpty()) && (timeLimitMin > 0 || openLimit > 0),
                 onConfirmed = {
                     onSave(
                         AppLimitRule(
@@ -1109,7 +1118,8 @@ internal fun OpalLimitRuleSheet(
                             isEnabled = true,
                             perOpenLimitMinutes = if (isOpenMode) perOpenMin else untilMinutes,
                             daysOfWeek = days,
-                            snoozedUntilMillis = 0L
+                            snoozedUntilMillis = 0L,
+                            targetDomains = domains
                         )
                     )
                 }
@@ -1199,9 +1209,12 @@ internal fun OpalLimitRuleSheet(
             installedApps = installedApps,
             appGroups = appGroups,
             initialSelected = packages,
+            initialDomains = domains,
             onDismiss = { showPicker = false },
-            onConfirm = {
-                packages = it
+            onConfirm = { showPicker = false },
+            onConfirmWithDomains = { pkgs, doms ->
+                packages = pkgs
+                domains = doms
                 showPicker = false
             }
         )

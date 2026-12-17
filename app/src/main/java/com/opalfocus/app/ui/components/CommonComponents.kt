@@ -56,6 +56,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -123,11 +124,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.opalfocus.app.R
+import com.opalfocus.app.domain.engine.DomainMatcher
 import com.opalfocus.app.domain.engine.MilestoneCategory
 import com.opalfocus.app.domain.engine.PinSecurity
 import com.opalfocus.app.domain.model.AppGroup
@@ -1058,9 +1062,10 @@ fun DifficultySelector(
             fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.height(8.dp))
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             DifficultyLevel.entries.forEach { level ->
                 val isSelected = selected == level
@@ -1077,12 +1082,11 @@ fun DifficultySelector(
                         if (isSelected) accent.copy(alpha = 0.65f) else OpalColors.CardBorder
                     ),
                     modifier = Modifier
-                        .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { onSelect(level) }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1091,17 +1095,16 @@ fun DifficultySelector(
                                 Icons.Default.Lock,
                                 contentDescription = null,
                                 tint = if (isSelected) accent else OpalColors.TextSecondary,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(13.dp)
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(5.dp))
                         }
                         Text(
                             text = label,
                             color = if (isSelected) accent else OpalColors.TextSecondary,
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 1
                         )
                     }
                 }
@@ -1317,6 +1320,7 @@ fun OpalSafeBottomSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppPickerDialog(
     title: String,
@@ -1324,7 +1328,9 @@ fun AppPickerDialog(
     appGroups: List<AppGroup>,
     initialSelected: Set<String>,
     onDismiss: () -> Unit,
-    onConfirm: (Set<String>) -> Unit
+    onConfirm: (Set<String>) -> Unit,
+    initialDomains: Set<String> = emptySet(),
+    onConfirmWithDomains: ((Set<String>, Set<String>) -> Unit)? = null
 ) {
     val s = LocalStrings.current
     val installedPackageSet = remember(installedApps) {
@@ -1336,7 +1342,22 @@ fun AppPickerDialog(
             else initialSelected.intersect(installedPackageSet)
         )
     }
+    var domains by remember(initialDomains) { mutableStateOf(initialDomains) }
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Apps, 1 = Websites
     var search by remember { mutableStateOf("") }
+    var domainInput by remember { mutableStateOf("") }
+    var domainError by remember { mutableStateOf(false) }
+
+    fun addDomainInput() {
+        val parts = domainInput.split(',', ' ', '\n').mapNotNull { DomainMatcher.normalizeHost(it) }
+        if (parts.isEmpty()) {
+            domainError = domainInput.isNotBlank()
+            return
+        }
+        domains = domains + parts
+        domainInput = ""
+        domainError = false
+    }
 
     val filtered = remember(installedApps, search, selected) {
         val matching = if (search.isBlank()) installedApps
@@ -1360,7 +1381,6 @@ fun AppPickerDialog(
                 .fillMaxSize()
                 .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
-            // Subtle Opal centered sheet handle
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
@@ -1371,7 +1391,6 @@ fun AppPickerDialog(
             )
             Spacer(Modifier.height(10.dp))
 
-            // Top bar: Circular X left | Centered Title | Subtle Clear right
             Box(modifier = Modifier.fillMaxWidth()) {
                 Surface(
                     shape = CircleShape,
@@ -1402,9 +1421,12 @@ fun AppPickerDialog(
                         .align(Alignment.Center)
                         .padding(horizontal = 56.dp)
                 )
-                if (selected.isNotEmpty()) {
+                if (selected.isNotEmpty() || domains.isNotEmpty()) {
                     TextButton(
-                        onClick = { selected = emptySet() },
+                        onClick = {
+                            selected = emptySet()
+                            domains = emptySet()
+                        },
                         modifier = Modifier.align(Alignment.CenterEnd)
                     ) {
                         Text(
@@ -1417,110 +1439,253 @@ fun AppPickerDialog(
                 }
             }
 
-            if (appGroups.isNotEmpty()) {
+            if (onConfirmWithDomains != null) {
                 Spacer(Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    appGroups.forEach { group ->
-                        val availableInGroup = remember(group.packages, installedPackageSet) {
-                            if (installedPackageSet.isEmpty()) group.packages
-                            else group.packages.intersect(installedPackageSet)
-                        }
-                        if (availableInGroup.isNotEmpty()) {
-                            val allIn = availableInGroup.all { it in selected }
-                            FilterChip(
-                                selected = allIn,
-                                onClick = {
-                                    selected = if (allIn) selected - availableInGroup else selected + availableInGroup
-                                },
-                                label = { Text("${group.name} (${availableInGroup.size})", fontSize = 11.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = OpalColors.MintPillBg,
-                                    selectedLabelColor = OpalColors.MintSage
+                    listOf(
+                        0 to (if (s.isArabic) "التطبيقات (${selected.size})" else "Apps (${selected.size})"),
+                        1 to (if (s.isArabic) "المواقع (${domains.size})" else "Websites (${domains.size})")
+                    ).forEach { (tabIdx, tabLabel) ->
+                        val isTab = activeTab == tabIdx
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isTab) OpalColors.MintPillBg else Color(0xFF171A19),
+                            border = BorderStroke(1.dp, if (isTab) OpalColors.MintSage.copy(alpha = 0.55f) else OpalColors.CardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(CircleShape)
+                                .clickable { activeTab = tabIdx }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = tabLabel,
+                                    color = if (isTab) OpalColors.MintSage else OpalColors.TextSecondary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (activeTab == 0) {
+                if (appGroups.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        appGroups.forEach { group ->
+                            val availableInGroup = remember(group.packages, installedPackageSet) {
+                                if (installedPackageSet.isEmpty()) group.packages
+                                else group.packages.intersect(installedPackageSet)
+                            }
+                            if (availableInGroup.isNotEmpty()) {
+                                val allIn = availableInGroup.all { it in selected }
+                                FilterChip(
+                                    selected = allIn,
+                                    onClick = {
+                                        selected = if (allIn) selected - availableInGroup else selected + availableInGroup
+                                    },
+                                    label = { Text("${group.name} (${availableInGroup.size})", fontSize = 11.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = OpalColors.MintPillBg,
+                                        selectedLabelColor = OpalColors.MintSage
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    placeholder = {
+                        Text(
+                            text = if (s.isArabic) "بحث" else "Search",
+                            color = OpalColors.TextSecondary,
+                            fontSize = 15.sp
+                        )
+                    },
+                    trailingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = OpalColors.TextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    singleLine = true,
+                    shape = CircleShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Color(0xFF191C1B),
+                        unfocusedContainerColor = Color(0xFF161918),
+                        focusedBorderColor = Color(0x38FFFFFF),
+                        unfocusedBorderColor = OpalColors.CardBorder,
+                        focusedTextColor = OpalColors.TextPrimary,
+                        unfocusedTextColor = OpalColors.TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF141716),
+                    border = BorderStroke(1.dp, OpalColors.CardBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(filtered, key = { it.packageName }) { app ->
+                            val isChecked = app.packageName in selected
+                            OpalAppPickerRow(
+                                app = app,
+                                isChecked = isChecked,
+                                isArabic = s.isArabic,
+                                checkColor = OpalColors.PrimaryWhite,
+                                onToggle = {
+                                    selected = if (isChecked) selected - app.packageName else selected + app.packageName
+                                }
                             )
                         }
                     }
                 }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // Full-width Capsule Search Field with trailing Search icon (matches Opal UI)
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = {
+            } else {
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = domainInput,
+                        onValueChange = {
+                            domainInput = it
+                            domainError = false
+                        },
+                        placeholder = {
+                            Text(
+                                text = if (s.isArabic) "أدخل النطاق مثل: youtube.com" else "Add domain e.g. youtube.com",
+                                color = OpalColors.TextSecondary,
+                                fontSize = 14.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Default.Language, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(18.dp))
+                        },
+                        isError = domainError,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { addDomainInput() }),
+                        shape = CircleShape,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Color(0xFF191C1B),
+                            unfocusedContainerColor = Color(0xFF161918),
+                            focusedBorderColor = OpalColors.MintSage.copy(alpha = 0.55f),
+                            unfocusedBorderColor = OpalColors.CardBorder,
+                            focusedTextColor = OpalColors.TextPrimary,
+                            unfocusedTextColor = OpalColors.TextPrimary
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OpalCapsuleButton(
+                        onClick = { addDomainInput() },
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text(if (s.isArabic) "إضافة" else "Add", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (domainError) {
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = if (s.isArabic) "بحث" else "Search",
-                        color = OpalColors.TextSecondary,
-                        fontSize = 15.sp
+                        text = if (s.isArabic) "أدخل رابطاً أو نطاقاً صحيحاً مثل instagram.com" else "Enter a valid domain like instagram.com",
+                        color = OpalColors.RoseBright,
+                        fontSize = 12.sp
                     )
-                },
-                trailingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = OpalColors.TextPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                },
-                singleLine = true,
-                shape = CircleShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color(0xFF191C1B),
-                    unfocusedContainerColor = Color(0xFF161918),
-                    focusedBorderColor = Color(0x38FFFFFF),
-                    unfocusedBorderColor = OpalColors.CardBorder,
-                    focusedTextColor = OpalColors.TextPrimary,
-                    unfocusedTextColor = OpalColors.TextPrimary
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
+                }
 
-            Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(14.dp))
 
-            // Rounded Dark Glass Container holding full-height scrollable apps list
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = Color(0xFF141716),
-                border = BorderStroke(1.dp, OpalColors.CardBorder),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(filtered, key = { it.packageName }) { app ->
-                        val isChecked = app.packageName in selected
-                        OpalAppPickerRow(
-                            app = app,
-                            isChecked = isChecked,
-                            isArabic = s.isArabic,
-                            checkColor = OpalColors.PrimaryWhite,
-                            onToggle = {
-                                selected = if (isChecked) selected - app.packageName else selected + app.packageName
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = Color(0xFF141716),
+                    border = BorderStroke(1.dp, OpalColors.CardBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp)
+                ) {
+                    if (domains.isEmpty()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (s.isArabic) "أضف أي موقع (مثل google.com) ليتم حجبه فور فتحه" else "Add any domain (e.g. google.com) to block it in all supported browsers",
+                                color = OpalColors.TextMuted,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(24.dp)
+                            )
+                        }
+                    } else {
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            domains.sorted().forEach { dom ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { domains = domains - dom },
+                                    label = { Text(dom, fontSize = 13.sp) },
+                                    trailingIcon = { Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = OpalColors.MintPillBg,
+                                        selectedLabelColor = OpalColors.MintSage
+                                    )
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
 
             Spacer(Modifier.height(14.dp))
 
-            // Full-width bottom CTA capsule matching Opal's Add / Save button
+            val totalChosen = selected.size + domains.size
             val ctaText = if (s.isArabic) {
-                if (selected.isNotEmpty()) "إضافة (${selected.size})" else "إضافة"
+                if (totalChosen > 0) "إضافة ($totalChosen)" else "إضافة"
             } else {
-                if (selected.isNotEmpty()) "Add (${selected.size})" else "Add"
+                if (totalChosen > 0) "Add ($totalChosen)" else "Add"
             }
             OpalCapsuleButton(
-                onClick = { onConfirm(selected) },
+                onClick = {
+                    val committedDomains = if (domainInput.isNotBlank()) {
+                        domains + domainInput.split(',', ' ', '\n').mapNotNull { DomainMatcher.normalizeHost(it) }
+                    } else domains
+                    if (onConfirmWithDomains != null) {
+                        onConfirmWithDomains(selected, committedDomains)
+                    } else {
+                        onConfirm(selected)
+                    }
+                },
                 enabled = true,
-                containerColor = if (selected.isNotEmpty()) OpalColors.PrimaryWhite else Color(0xFF6B6D70),
+                containerColor = if (totalChosen > 0) OpalColors.PrimaryWhite else Color(0xFF6B6D70),
                 contentColor = Color.Black,
                 modifier = Modifier.fillMaxWidth()
             ) {

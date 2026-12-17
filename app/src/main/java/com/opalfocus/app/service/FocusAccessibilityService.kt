@@ -140,8 +140,8 @@ class FocusAccessibilityService : AccessibilityService() {
             nowMillis = now,
             activeSession = sessionSnapshot,
             schedules = schedulesSnapshot,
-            neverAllowedDomains = config.blockedDomains,
-            blockExplicitSites = config.blockAdultWebsites
+            neverAllowedDomains = emptySet(),
+            blockExplicitSites = false
         )
 
         // Optional Layer 6: Block unsupported browsers while website rules are active
@@ -186,8 +186,8 @@ class FocusAccessibilityService : AccessibilityService() {
                     activeSession = sessionSnapshot,
                     schedules = schedulesSnapshot,
                     appLimits = limitsSnapshot,
-                    blockExplicitSites = config.blockAdultWebsites,
-                    neverAllowedDomains = config.blockedDomains,
+                    blockExplicitSites = false,
+                    neverAllowedDomains = emptySet(),
                     usageMinutesProvider = { repo.usageHelper.getTodayUsageMinutes(it) },
                     openCountProvider = { repo.usageHelper.getTodayOpenCount(it) }
                 )
@@ -323,7 +323,7 @@ class FocusAccessibilityService : AccessibilityService() {
                 if (needsUsageCheck) repo.usageHelper.getTodayOpenCount(target) else 0
             },
             exemptPackages = cachedExemptPackages,
-            neverAllowedPackages = config.neverAllowedPackages,
+            neverAllowedPackages = emptySet(),
             alwaysAllowedPackages = alwaysAllowedPkgs
         )
 

@@ -79,42 +79,42 @@ fun LcdClock(
         }
 
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(28.dp),
             color = Color(0xFF111111),
             border = BorderStroke(
                 3.5.dp,
-                Brush.verticalGradient(listOf(Color(0xFF3A3C3E), Color(0xFF111111)))
+                Brush.verticalGradient(listOf(Color(0xFF424649), Color(0xFF111111)))
             ),
             shadowElevation = 18.dp,
             modifier = Modifier
-                .fillMaxWidth(0.76f)
-                .widthIn(max = 272.dp)
-                .height(126.dp)
+                .fillMaxWidth(0.84f)
+                .widthIn(max = 310.dp)
+                .height(136.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .padding(5.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color(0xFF6F97AA), Color(0xFF567F93), Color(0xFF3E6A82))
+                            listOf(Color(0xFF8DB9CE), Color(0xFF74A2B8), Color(0xFF5D8DA4))
                         )
                     )
                     .border(
                         width = 1.dp,
-                        brush = Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x18000000))),
-                        shape = RoundedCornerShape(20.dp)
+                        brush = Brush.verticalGradient(listOf(Color(0x55FFFFFF), Color(0x20000000))),
+                        shape = RoundedCornerShape(22.dp)
                     )
             ) {
                 Canvas(
                     modifier = Modifier
                         .matchParentSize()
-                        .padding(horizontal = 22.dp, vertical = 18.dp)
+                        .padding(horizontal = 24.dp, vertical = 18.dp)
                 ) {
                     val w = size.width
                     val h = size.height
-                    val colonSlotW = w * 0.08f
-                    val gap = w * 0.032f
+                    val colonSlotW = w * 0.09f
+                    val gap = w * 0.036f
                     val digitW = (w - colonSlotW - gap * 3f) / 4f
                     val digitH = h
 
@@ -122,9 +122,9 @@ fun LcdClock(
                     drawSevenSegmentDigit(d1, Offset(digitW + gap, 0f), digitW, digitH)
 
                     val colonX = digitW * 2f + gap * 1.5f + colonSlotW * 0.5f
-                    val dotRadius = (digitW * 0.13f).coerceIn(2.5.dp.toPx(), 4.5.dp.toPx())
-                    val dotColor = Color(0xFF0A1014)
-                    val dotAlpha = if (colonVisible) 0.92f else 0.12f
+                    val dotRadius = (digitW * 0.12f).coerceIn(3.dp.toPx(), 5.dp.toPx())
+                    val dotColor = Color(0xFF04070A)
+                    val dotAlpha = if (colonVisible) 0.96f else 0.05f
                     drawCircle(color = dotColor.copy(alpha = dotAlpha), radius = dotRadius, center = Offset(colonX, digitH * 0.34f))
                     drawCircle(color = dotColor.copy(alpha = dotAlpha), radius = dotRadius, center = Offset(colonX, digitH * 0.66f))
 
@@ -172,13 +172,13 @@ private fun DrawScope.drawSevenSegmentDigit(
     h: Float
 ) {
     val mask = SEGMENT_MASKS[digit.coerceIn(0, 9)]
-    val t = (w * 0.21f).coerceAtLeast(3f) // segment thickness
-    val bevel = t * 0.48f
-    val sep = (t * 0.16f).coerceAtLeast(1f)
+    val t = (w * 0.23f).coerceAtLeast(3.5f) // bold, readable segment stroke
+    val bevel = t * 0.36f
+    val sep = (t * 0.065f).coerceAtLeast(0.8f) // crisp hairline gap so digits never look fragmented/dotted
     val midY = h * 0.5f
 
-    val litColor = Color(0xFF0A1014).copy(alpha = 0.94f)
-    val ghostColor = Color(0xFF0A1014).copy(alpha = 0.12f)
+    val litColor = Color(0xFF04070A).copy(alpha = 0.97f)
+    val ghostColor = Color(0xFF04070A).copy(alpha = 0.04f)
 
     fun colorFor(bit: Int): Color = if ((mask and (1 shl bit)) != 0) litColor else ghostColor
 
