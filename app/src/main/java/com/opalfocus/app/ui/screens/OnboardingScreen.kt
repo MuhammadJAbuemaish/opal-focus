@@ -637,17 +637,18 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                 showAppPicker = false
             }
         )
-        if (showAccessibilityDisclosure) {
-            com.opalfocus.app.ui.components.AccessibilityDisclosureDialog(
-                isArabic = s.isArabic,
-                onAccept = {
-                    viewModel.updateProtectionConfig(protectionConfig.copy(accessibilityConsentAccepted = true))
-                    showAccessibilityDisclosure = false
-                    PermissionHelper.openAccessibilitySettings(context)
-                },
-                onDecline = { showAccessibilityDisclosure = false }
-            )
-        }
+    }
+
+    if (showAccessibilityDisclosure) {
+        com.opalfocus.app.ui.components.AccessibilityDisclosureDialog(
+            isArabic = s.isArabic,
+            onAccept = {
+                viewModel.updateProtectionConfig(protectionConfig.copy(accessibilityConsentAccepted = true))
+                showAccessibilityDisclosure = false
+                PermissionHelper.openAccessibilitySettings(context)
+            },
+            onDecline = { showAccessibilityDisclosure = false }
+        )
     }
 }
 
@@ -685,17 +686,6 @@ private fun OpalPermToggleCard(
                     checkedThumbColor = Color.Black,
                     checkedTrackColor = OpalColors.MintSage
                 )
-            )
-        }
-        if (showAccessibilityDisclosure) {
-            com.opalfocus.app.ui.components.AccessibilityDisclosureDialog(
-                isArabic = s.isArabic,
-                onAccept = {
-                    viewModel.updateProtectionConfig(protectionConfig.copy(accessibilityConsentAccepted = true))
-                    showAccessibilityDisclosure = false
-                    PermissionHelper.openAccessibilitySettings(context)
-                },
-                onDecline = { showAccessibilityDisclosure = false }
             )
         }
     }
@@ -739,17 +729,6 @@ private fun CrackedMineralShell(crackProgress: Float) {
                 end = Offset(w * 0.72f, h * 0.74f),
                 strokeWidth = 1.8.dp.toPx(),
                 cap = StrokeCap.Round
-            )
-        }
-        if (showAccessibilityDisclosure) {
-            com.opalfocus.app.ui.components.AccessibilityDisclosureDialog(
-                isArabic = s.isArabic,
-                onAccept = {
-                    viewModel.updateProtectionConfig(protectionConfig.copy(accessibilityConsentAccepted = true))
-                    showAccessibilityDisclosure = false
-                    PermissionHelper.openAccessibilitySettings(context)
-                },
-                onDecline = { showAccessibilityDisclosure = false }
             )
         }
     }
