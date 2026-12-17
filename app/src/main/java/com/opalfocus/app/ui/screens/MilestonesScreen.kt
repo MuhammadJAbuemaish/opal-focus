@@ -22,6 +22,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -64,9 +66,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -81,6 +85,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +96,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import com.opalfocus.app.R
 import com.opalfocus.app.domain.engine.MilestoneCategory
 import com.opalfocus.app.domain.engine.MilestoneDefinition
@@ -114,6 +121,7 @@ import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import com.opalfocus.app.ui.theme.OpalFocusTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -986,6 +994,448 @@ private fun MilestoneRevealCelebrationDialog(
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Opal-exact Auto Fullscreen Milestone Celebration Overlay ("MileStone reached!" -> "TAP TO REVEAL").
+ * Automatically pops over Focus Flow when an unrevealed milestone is earned, showing the hovering
+ * uncracked stone on its dark rock pedestal flanked by neighbor gems until the user taps to reveal
+ * or dismisses/skips cleanly.
+ */
+@Composable
+fun OpalAutoMilestoneCelebrationOverlay(
+    stone: MilestoneProgress,
+    previousUnlockedStone: MilestoneProgress?,
+    nextLockedStone: MilestoneProgress?,
+    isArabic: Boolean,
+    onRevealedPersist: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val hapticRamp = remember(context) { HapticRampController(context) }
+    val toneGenerator = remember {
+        runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 45) }.getOrNull()
+    }
+    var cracked by remember(stone.definition.id) { mutableStateOf(false) }
+    var revealing by remember(stone.definition.id) { mutableStateOf(false) }
+    val burstProgress = remember(stone.definition.id) { Animatable(0f) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            hapticRamp.cancel()
+            runCatching { toneGenerator?.release() }
+        }
+    }
+
+    val accent = if (stone.definition.category == MilestoneCategory.DAY_STREAK) {
+        OpalColors.Amber
+    } else {
+        OpalColors.MintSage
+    }
+    val stoneName = if (isArabic) stone.definition.titleAr else stone.title
+    val earnedLabel = localizeStoneProgress(stone, isArabic, revealed = true)
+
+    val floatTransition = rememberInfiniteTransition(label = "autoMilestoneFloat")
+    val hoverOffsetY by floatTransition.animateFloat(
+        initialValue = -7f,
+        targetValue = 5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "milestoneHoverY"
+    )
+    val hoverSwayDeg by floatTransition.animateFloat(
+        initialValue = -1.2f,
+        targetValue = 1.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "milestoneSwayDeg"
+    )
+    val promptAlpha by floatTransition.animateFloat(
+        initialValue = 0.58f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tapToRevealPulse"
+    )
+
+    val gemScale by animateFloatAsState(
+        targetValue = when {
+            cracked -> 1.06f
+            revealing -> 0.84f
+            else -> 1f
+        },
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "autoRevealScale"
+    )
+
+    fun triggerReveal() {
+        if (cracked || revealing) return
+        revealing = true
+        hapticRamp.playConfirmClick()
+        scope.launch {
+            delay(180L)
+            cracked = true
+            revealing = false
+            onRevealedPersist()
+            hapticRamp.playConfirmClick()
+            runCatching { toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 180) }
+            burstProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(dialogWindow) {
+            dialogWindow?.let { win ->
+                WindowCompat.setDecorFitsSystemWindows(win, false)
+                @Suppress("DEPRECATION")
+                win.statusBarColor = android.graphics.Color.TRANSPARENT
+                @Suppress("DEPRECATION")
+                win.navigationBarColor = android.graphics.Color.TRANSPARENT
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            // Atmospheric cavern backdrop + spotlight glow
+            Image(
+                painter = painterResource(id = R.drawable.bg_block_shield),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(if (cracked) 0.56f else 0.72f)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.00f to Color(0xCC040508),
+                                0.45f to Color(0x78070910),
+                                1.00f to Color(0xEE040507)
+                            )
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    (if (cracked) accent else Color(0xFF8B99D6)).copy(
+                                        alpha = if (cracked) 0.30f else 0.17f
+                                    ),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.5f, size.height * 0.46f),
+                                radius = size.minDimension * 0.75f
+                            )
+                        )
+                    }
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                // Top Left X Close & Top Right Skip Pill (matches Opal reference)
+                OpalCircleIconButton(
+                    onClick = onDismiss,
+                    size = 48.dp,
+                    modifier = Modifier.align(Alignment.TopStart)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = if (isArabic) "إغلاق" else "Close",
+                        tint = OpalColors.PrimaryWhite,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                if (!cracked) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss)
+                    ) {
+                        Text(
+                            text = if (isArabic) "تخطي" else "Skip",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 64.dp, bottom = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    // Upper Headline
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) {
+                        if (!cracked) {
+                            val reachedLine = if (isArabic) {
+                                "وصلت لمحطة إنجاز جديدة!\nحافظت على تركيزك لمدة $earnedLabel."
+                            } else {
+                                "MileStone reached! You\nstayed focused for $earnedLabel."
+                            }
+                            Text(
+                                text = reachedLine,
+                                color = Color.White,
+                                fontSize = 23.sp,
+                                lineHeight = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                        } else {
+                            Text(
+                                text = if (isArabic) "تم فتح محطة إنجاز جديدة" else "MILESTONE UNLOCKED",
+                                color = accent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.6.sp
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = stoneName,
+                                color = OpalColors.PrimaryWhite,
+                                fontSize = 36.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = earnedLabel,
+                                color = accent,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    // Center Stage: Neighbor Peeks + Pedestal Shadow + Floating Tappable Stone + Dust Burst
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(290.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                enabled = !cracked,
+                                onClick = ::triggerReveal
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (previousUnlockedStone != null && !cracked) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = (-168).dp, y = 10.dp)
+                                    .alpha(0.75f)
+                            ) {
+                                OpalMilestoneStoneArtwork(
+                                    unlocked = true,
+                                    category = previousUnlockedStone.definition.category,
+                                    variantIndex = previousUnlockedStone.definition.variantIndex,
+                                    size = 112.dp,
+                                    highlighted = false
+                                )
+                            }
+                        }
+
+                        if (nextLockedStone != null && !cracked) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = 168.dp, y = 12.dp)
+                                    .alpha(0.68f)
+                            ) {
+                                OpalMilestoneStoneArtwork(
+                                    unlocked = false,
+                                    category = nextLockedStone.definition.category,
+                                    variantIndex = nextLockedStone.definition.variantIndex,
+                                    size = 108.dp,
+                                    highlighted = false
+                                )
+                            }
+                        }
+
+                        // Dark stone pedestal base under center gem
+                        Canvas(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 26.dp)
+                                .size(width = 160.dp, height = 38.dp)
+                        ) {
+                            drawOval(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0xFF0A0B0F), Color(0xCC12141A), Color.Transparent),
+                                    center = center,
+                                    radius = size.width * 0.52f
+                                )
+                            )
+                            drawOval(
+                                color = Color(0xFF151821),
+                                topLeft = Offset(size.width * 0.25f, size.height * 0.22f),
+                                size = androidx.compose.ui.geometry.Size(size.width * 0.50f, size.height * 0.44f)
+                            )
+                        }
+
+                        // Particle burst on reveal
+                        Canvas(modifier = Modifier.size(260.dp)) {
+                            val p = burstProgress.value
+                            if (p > 0f && p < 1f) {
+                                val particleCount = 28
+                                val maxRadius = size.minDimension * 0.48f
+                                val fade = (1f - p).coerceIn(0f, 1f)
+                                for (i in 0 until particleCount) {
+                                    val angle = (2.0 * PI * i / particleCount) + (i % 3) * 0.14
+                                    val dist = maxRadius * (0.28f + 0.72f * p) * (0.75f + (i % 4) * 0.12f)
+                                    val px = center.x + (cos(angle) * dist).toFloat()
+                                    val py = center.y + (sin(angle) * dist).toFloat()
+                                    val radius = (4.dp.toPx() * (1f - p * 0.55f)).coerceAtLeast(1.dp.toPx())
+                                    drawCircle(
+                                        color = if (i % 2 == 0) accent.copy(alpha = fade * 0.9f) else Color.White.copy(alpha = fade * 0.8f),
+                                        radius = radius,
+                                        center = Offset(px, py)
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = gemScale
+                                scaleY = gemScale
+                                translationY = if (cracked) 0f else hoverOffsetY
+                                rotationZ = if (cracked) 0f else hoverSwayDeg
+                            }
+                        ) {
+                            OpalMilestoneStoneArtwork(
+                                unlocked = cracked,
+                                category = stone.definition.category,
+                                variantIndex = stone.definition.variantIndex,
+                                size = 196.dp,
+                                highlighted = true
+                            )
+                        }
+                    }
+
+                    // Bottom Prompt / Post-Reveal Actions
+                    if (!cracked) {
+                        Text(
+                            text = if (isArabic) "اضغط للكشف" else "TAP TO REVEAL",
+                            color = Color(0xFFC4CCFF).copy(alpha = promptAlpha),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.6.sp,
+                            modifier = Modifier
+                                .clickable(onClick = ::triggerReveal)
+                                .padding(horizontal = 24.dp, vertical = 18.dp)
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) {
+                                    "أحسنت! أضفت هذه الجوهرة إلى مجموعتك بالالتزام والتركيز المستمر."
+                                } else {
+                                    "You earned this crystal stone through steady focus and consistency."
+                                },
+                                color = OpalColors.TextSecondary,
+                                fontSize = 15.sp,
+                                lineHeight = 21.sp,
+                                textAlign = TextAlign.Center
+                            )
+
+                            OpalCapsuleButton(
+                                onClick = {
+                                    val shareText = if (isArabic) {
+                                        "فتحت جوهرة \"$stoneName\" ($earnedLabel) في تطبيق Focus Flow!"
+                                    } else {
+                                        "I just unlocked the \"$stoneName\" milestone ($earnedLabel) in Focus Flow!"
+                                    }
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent.createChooser(
+                                                sendIntent,
+                                                if (isArabic) "مشاركة الإنجاز" else "Share Milestone"
+                                            )
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (isArabic) "مشاركة" else "Share",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            OpalOutlinedCapsuleButton(
+                                onClick = onDismiss,
+                                borderColor = Color.White.copy(alpha = 0.14f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (isArabic) "متابعة" else "Continue",
+                                    color = OpalColors.PrimaryWhite,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }

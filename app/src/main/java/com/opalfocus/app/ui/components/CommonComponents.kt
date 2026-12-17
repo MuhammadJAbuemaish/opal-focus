@@ -1863,7 +1863,7 @@ fun OpalHoldToConfirmButton(
     textColor: Color = OpalColors.TextPrimary,
     holdDurationMs: Int = 2000,
     enabled: Boolean = true,
-    @Suppress("UNUSED_PARAMETER") doneText: String = "Done"
+    doneText: String = "Done"
 ) {
     HoldToConfirmButton(
         label = idleText,
@@ -1874,7 +1874,8 @@ fun OpalHoldToConfirmButton(
         idleColor = baseColor,
         activeFillColor = accentColor,
         textColor = textColor,
-        enabled = enabled
+        enabled = enabled,
+        doneLabel = doneText
     )
 }
 
@@ -2370,6 +2371,144 @@ fun OpalBreathingUnblockDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Opal-authentic Hard Mode / Strict Shield Confirmation Bottom Sheet.
+ * Slides up over dark frosted gradient sheet before enabling any irreversible lock so the user
+ * knows beforehand that unblocks, breaks, rule edits/deletes, and shield weakening are locked.
+ */
+@Composable
+fun OpalHardModeConfirmSheet(
+    title: String,
+    subtitle: String,
+    bullets: List<String>,
+    isArabic: Boolean,
+    confirmLabel: String = if (isArabic) "تأكيد وتفعيل الوضع الصارم" else "Enable Hard mode",
+    cancelLabel: String = if (isArabic) "إلغاء" else "Cancel",
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    OpalSafeBottomSheet(
+        onBackPressed = onDismiss,
+        topGlowColor = OpalColors.Crimson
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(44.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x55FFFFFF))
+            )
+            Surface(
+                shape = CircleShape,
+                color = OpalColors.Crimson.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, OpalColors.Crimson.copy(alpha = 0.42f)),
+                modifier = Modifier.size(52.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = OpalColors.Crimson,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = title,
+                    color = OpalColors.TextPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = subtitle,
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xFF1B1E1D),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    bullets.forEach { bullet ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(OpalColors.Crimson)
+                            )
+                            Text(
+                                text = bullet,
+                                color = OpalColors.TextPrimary,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+
+            OpalCapsuleButton(
+                onClick = onConfirm,
+                containerColor = Color.White,
+                contentColor = Color(0xFF0A0A0A),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = confirmLabel,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            OpalOutlinedCapsuleButton(
+                onClick = onDismiss,
+                borderColor = Color.White.copy(alpha = 0.14f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = cancelLabel,
+                    color = OpalColors.TextSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

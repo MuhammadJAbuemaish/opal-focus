@@ -81,6 +81,7 @@ import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalCard
 import com.opalfocus.app.ui.components.OpalEditRuleSheet
+import com.opalfocus.app.ui.components.OpalHardModeConfirmSheet
 import com.opalfocus.app.ui.components.OpalHoldToConfirmButton
 import com.opalfocus.app.ui.components.OpalLimitBoxCard
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
@@ -720,28 +721,32 @@ internal fun OpalSessionRuleSheet(
     }
 
     if (showSessionHardModeConfirm) {
-        AlertDialog(
-            onDismissRequest = { showSessionHardModeConfirm = false },
-            containerColor = OpalColors.Surface,
-            title = { Text(if (s.isArabic) "تفعيل الوضع الصارم؟" else "Enable Hard Mode?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    text = if (s.isArabic) {
-                        "عند بدء الجلسة بالوضع الصارم، لن تتمكن من إنهائها أو أخذ استراحة أو فتح التطبيقات حتى ينتهي المؤقت بالكامل."
-                    } else {
-                        "Once started in Hard Mode, you cannot end the session, take breaks, or unblock apps until the timer finishes."
-                    },
-                    color = OpalColors.TextSecondary,
-                    fontSize = 13.sp
+        OpalHardModeConfirmSheet(
+            title = if (s.isArabic) "تفعيل الوضع الصارم للجلسة؟" else "Hard mode — No way out",
+            subtitle = if (s.isArabic) {
+                "عند بدء الجلسة في الوضع الصارم، يغلق التطبيق كل طرق الإيقاف المبكر حتى ينتهي العداد بالكامل."
+            } else {
+                "You can't turn this off. Once the session starts, there is no early exit until the timer reaches zero."
+            },
+            bullets = if (s.isArabic) {
+                listOf(
+                    "لا يُسمح بأي استراحة أو فك حظر للتطبيقات والمواقع المحددة.",
+                    "لا يمكنك إنهاء الجلسة أو حذف هذه القاعدة أثناء تشغيلها.",
+                    "يدخل الجهاز في وضع التركيز الصارم حتى انتهاء المدة المحددة."
+                )
+            } else {
+                listOf(
+                    "No breaks or temporary unblocks are allowed for blocked apps or sites.",
+                    "You cannot cancel the session, edit limits, or delete the rule while active.",
+                    "Protection shields stay locked until the focus countdown completes."
                 )
             },
-            confirmButton = {
-                OpalCapsuleButton(
-                    onClick = { hardMode = true; showSessionHardModeConfirm = false },
-                    modifier = Modifier.height(40.dp)
-                ) { Text(if (s.isArabic) "تأكيد" else "Confirm", fontWeight = FontWeight.Bold) }
+            isArabic = s.isArabic,
+            onConfirm = {
+                hardMode = true
+                showSessionHardModeConfirm = false
             },
-            dismissButton = { TextButton(onClick = { showSessionHardModeConfirm = false }) { Text(s.cancel) } }
+            onDismiss = { showSessionHardModeConfirm = false }
         )
     }
 
@@ -1382,28 +1387,32 @@ internal fun OpalLimitRuleSheet(
     }
 
     if (showLimitHardModeConfirm) {
-        AlertDialog(
-            onDismissRequest = { showLimitHardModeConfirm = false },
-            containerColor = OpalColors.Surface,
-            title = { Text(if (s.isArabic) "تفعيل الوضع الصارم؟" else "Enable Hard Mode?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    text = if (s.isArabic) {
-                        "عند تفعيل الوضع الصارم على هذه القاعدة، لن يمكنك حذفها أو تعطيلها أو تغيير الحد طوال أيام تشغيلها حتى منتصف الليل."
-                    } else {
-                        "Once enabled in Hard Mode, this rule cannot be paused, weakened, or deleted on active days."
-                    },
-                    color = OpalColors.TextSecondary,
-                    fontSize = 13.sp
+        OpalHardModeConfirmSheet(
+            title = if (s.isArabic) "تفعيل الوضع الصارم للحد اليومي؟" else "Hard mode — No resets allowed",
+            subtitle = if (s.isArabic) {
+                "في الوضع الصارم، بمجرد استهلاك حدك اليومي أو فتح التطبيقات المسموحة لا يمكن تمديد الوقت أو إلغاء القاعدة."
+            } else {
+                "No resets allowed. Once your daily time or open limit triggers, you cannot bypass or delete this rule until midnight."
+            },
+            bullets = if (s.isArabic) {
+                listOf(
+                    "لا يمكن تمديد الوقت أو أخذ استراحات إضافية بعد انتهاء الحد.",
+                    "لا يمكنك حذف القاعدة أو إيقافها في أيام التفعيل النشطة حتى منتصف الليل.",
+                    "تلتزم بالحد اليومي بدقة دون أي استثناءات."
+                )
+            } else {
+                listOf(
+                    "No breaks or time extensions once the limit is reached.",
+                    "Cannot be paused, weakened, or deleted on active days until midnight reset.",
+                    "Protection remains enforced across every launch attempt."
                 )
             },
-            confirmButton = {
-                OpalCapsuleButton(
-                    onClick = { hardMode = true; showLimitHardModeConfirm = false },
-                    modifier = Modifier.height(40.dp)
-                ) { Text(if (s.isArabic) "تأكيد وتفعيل" else "Confirm Hard Mode", fontWeight = FontWeight.Bold) }
+            isArabic = s.isArabic,
+            onConfirm = {
+                hardMode = true
+                showLimitHardModeConfirm = false
             },
-            dismissButton = { TextButton(onClick = { showLimitHardModeConfirm = false }) { Text(s.cancel) } }
+            onDismiss = { showLimitHardModeConfirm = false }
         )
     }
 

@@ -55,6 +55,7 @@ import com.opalfocus.app.ui.components.LanguagePillSwitcher
 import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalCard
+import com.opalfocus.app.ui.components.OpalHardModeConfirmSheet
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.PillBadge
 import com.opalfocus.app.ui.components.PinVerifyDialog
@@ -112,11 +113,10 @@ fun ProtectionScreen(
         warningTitle: String,
         action: () -> Unit
     ) {
-        val needsConfirm = turningOn && (strictLockNow || warningTitle.contains("Always-On", true) || warningTitle.contains("الدائمة"))
-        if (needsConfirm) {
+        if (turningOn) {
             pendingStrictEnableWarning = warningTitle to { guardMutation(allowDuringStrict = true, action = action) }
         } else {
-            guardMutation(allowDuringStrict = turningOn, action = action)
+            guardMutation(allowDuringStrict = false, action = action)
         }
     }
 
@@ -610,43 +610,33 @@ fun ProtectionScreen(
     }
 
     pendingStrictEnableWarning?.let { (featureTitle, onConfirmEnable) ->
-        AlertDialog(
-            onDismissRequest = { pendingStrictEnableWarning = null },
-            containerColor = OpalColors.Surface,
-            title = {
-                Text(
-                    text = if (s.isArabic) "تأكيد تفعيل الحماية المشددة" else "Confirm Strict Shield",
-                    color = OpalColors.TextPrimary,
-                    fontWeight = FontWeight.Bold
+        OpalHardModeConfirmSheet(
+            title = if (s.isArabic) "تفعيل وضع الحماية الصارمة؟" else "Enable Strict Shield?",
+            subtitle = if (s.isArabic) {
+                "أنت على وشك تفعيل «$featureTitle». يدخل هذا الخيار التطبيق في وضع حماية صارمة لا يمكن التراجع عنه أثناء تشغيل أي جلسة أو قاعدة صارمة."
+            } else {
+                "You are enabling \"$featureTitle\". In Hard Mode, there is no way out while a strict rule or session is active."
+            },
+            bullets = if (s.isArabic) {
+                listOf(
+                    "لن تتمكن من إيقاف هذا الدرع أو إضعاف الحماية أثناء عمل الوضع الصارم (Hard Mode).",
+                    "يحمي الجلسات والقواعد النشطة من محاولات الإغلاق أو التحايل عبر إعدادات الهاتف.",
+                    "يُعاد السماح بالتعديل فور انتهاء مدة الجلسة أو الجدول الصارم."
+                )
+            } else {
+                listOf(
+                    "You won't be able to turn this shield back off while Hard Mode is active.",
+                    "Blocks bypass attempts through system settings, uninstall, or clock changes.",
+                    "Editing unlocks automatically as soon as your active Hard Mode window ends."
                 )
             },
-            text = {
-                Text(
-                    text = if (s.isArabic) {
-                        "أنت على وشك تفعيل «$featureTitle». أثناء تشغيل الوضع الصارم (Hard Mode)، لن تتمكن من إيقاف هذا الخيار مرة أخرى حتى انتهاء الجلسة أو القاعدة النشطة."
-                    } else {
-                        "You are enabling \"$featureTitle\". While Hard Mode is active, you will NOT be able to turn this shield back off until the lock period ends."
-                    },
-                    color = OpalColors.TextSecondary,
-                    fontSize = 13.sp
-                )
+            isArabic = s.isArabic,
+            confirmLabel = if (s.isArabic) "تأكيد وتفعيل الحماية" else "Confirm & Enable",
+            onConfirm = {
+                pendingStrictEnableWarning = null
+                onConfirmEnable()
             },
-            confirmButton = {
-                OpalCapsuleButton(
-                    onClick = {
-                        pendingStrictEnableWarning = null
-                        onConfirmEnable()
-                    },
-                    modifier = Modifier.height(40.dp)
-                ) {
-                    Text(if (s.isArabic) "تأكيد وتفعيل" else "Confirm & Enable", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingStrictEnableWarning = null }) {
-                    Text(s.cancel, color = OpalColors.TextSecondary)
-                }
-            }
+            onDismiss = { pendingStrictEnableWarning = null }
         )
     }
 

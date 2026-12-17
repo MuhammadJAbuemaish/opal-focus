@@ -91,6 +91,7 @@ import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalBreathingUnblockDialog
 import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalDurationWheelDialog
+import com.opalfocus.app.ui.components.OpalHardModeConfirmSheet
 import com.opalfocus.app.ui.components.OpalHoldToConfirmButton
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.OpalSafeBottomSheet
@@ -167,6 +168,11 @@ fun TimerScreen(viewModel: OpalViewModel) {
     var showBreathingBreakDialog by remember { mutableStateOf(false) }
     var selectedPresetForSheet by remember { mutableStateOf<TimerPresetCardData?>(null) }
     var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingHardModeConfirm by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun requestHardModeConfirmation(onConfirmed: () -> Unit) {
+        pendingHardModeConfirm = onConfirmed
+    }
 
     fun guardTimerMutation(action: () -> Unit) {
         if (!config.pinCode.isNullOrBlank()) {
@@ -588,7 +594,16 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             else s.selectAppsToAllow(activeList.size)
                         )
                     }
-                    DifficultySelector(selected = difficulty, onSelect = { difficulty = it })
+                    DifficultySelector(
+                        selected = difficulty,
+                        onSelect = { chosen ->
+                            if (chosen == DifficultyLevel.DEEP_FOCUS && difficulty != DifficultyLevel.DEEP_FOCUS) {
+                                requestHardModeConfirmation { difficulty = DifficultyLevel.DEEP_FOCUS }
+                            } else {
+                                difficulty = chosen
+                            }
+                        }
+                    )
                 }
             },
             confirmButton = {
@@ -781,7 +796,11 @@ fun TimerScreen(viewModel: OpalViewModel) {
                         OpalSwitch(
                             checked = difficulty == DifficultyLevel.DEEP_FOCUS,
                             onCheckedChange = { checked ->
-                                difficulty = if (checked) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL
+                                if (checked && difficulty != DifficultyLevel.DEEP_FOCUS) {
+                                    requestHardModeConfirmation { difficulty = DifficultyLevel.DEEP_FOCUS }
+                                } else {
+                                    difficulty = DifficultyLevel.NORMAL
+                                }
                             },
                             checkedTrackColor = OpalColors.RoseBright
                         )
@@ -811,6 +830,36 @@ fun TimerScreen(viewModel: OpalViewModel) {
                 Spacer(Modifier.height(10.dp))
             }
         }
+    }
+
+    pendingHardModeConfirm?.let { onConfirmEnable ->
+        OpalHardModeConfirmSheet(
+            title = if (s.isArabic) "تفعيل الوضع الصارم؟" else "Hard mode — No way out",
+            subtitle = if (s.isArabic) {
+                "أنت على وشك دخول وضع التركيز الصارم؛ لن تتمكن من إيقاف المؤقت أو أخذ استراحة قبل انتهاء الوقت."
+            } else {
+                "You can't turn it off. Once this timer starts in Hard mode, early exit and breaks are completely locked."
+            },
+            bullets = if (s.isArabic) {
+                listOf(
+                    "لا يُسمح بأي استراحة أو فك حظر للتطبيقات والمواقع طوال الجلسة.",
+                    "يختفي زر المغادرة المبكرة ولا يمكن إيقاف الجلسة حتى يصل العداد للصفر.",
+                    "تُقفل دروع الحماية النشطة وإعدادات النظام لمنع التحايل."
+                )
+            } else {
+                listOf(
+                    "No unblocks or 5-minute breaks allowed for any blocked app or site.",
+                    "Leave Early is locked out until the focus countdown finishes.",
+                    "Active protection shields stay locked during the session."
+                )
+            },
+            isArabic = s.isArabic,
+            onConfirm = {
+                pendingHardModeConfirm = null
+                onConfirmEnable()
+            },
+            onDismiss = { pendingHardModeConfirm = null }
+        )
     }
 
     if (showLeaveEarlySheet && currentSession != null) {

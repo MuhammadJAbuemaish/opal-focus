@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,11 +69,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.opalfocus.app.domain.engine.MilestoneEngine
 import com.opalfocus.app.ui.OpalViewModel
 import com.opalfocus.app.ui.screens.HomeScreen
 import com.opalfocus.app.ui.screens.MilestonesScreen
 import com.opalfocus.app.ui.screens.MyAppsScreen
 import com.opalfocus.app.ui.screens.OnboardingScreen
+import com.opalfocus.app.ui.screens.OpalAutoMilestoneCelebrationOverlay
 import com.opalfocus.app.ui.screens.ProtectionScreen
 import com.opalfocus.app.ui.screens.RulesScreen
 import com.opalfocus.app.ui.screens.TimerScreen
@@ -130,6 +133,57 @@ private fun OpalRoot(
         OnboardingScreen(viewModel = viewModel)
     } else {
         OpalMainScaffold(viewModel = viewModel)
+
+        val s = LocalStrings.current
+        val streak by viewModel.currentStreak.collectAsState()
+        val todayStats by viewModel.todayStats.collectAsState()
+        val totalFocusMinutes by viewModel.totalFocusMinutes.collectAsState()
+        val revealedIds by viewModel.revealedMilestones.collectAsState()
+        var sessionDismissedMilestoneIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+        var activeAutoMilestoneId by remember { mutableStateOf<String?>(null) }
+
+        val milestoneSnapshot = remember(streak, totalFocusMinutes, todayStats.focusMinutes, revealedIds) {
+            MilestoneEngine.evaluate(
+                streak = streak,
+                cumulativeFocusMinutes = totalFocusMinutes,
+                todayFocusMinutes = todayStats.focusMinutes,
+                revealedIds = revealedIds
+            )
+        }
+        val orderedStones = remember(milestoneSnapshot) {
+            milestoneSnapshot.streakStones + milestoneSnapshot.focusHourStones
+        }
+        LaunchedEffect(orderedStones, revealedIds, sessionDismissedMilestoneIds, activeAutoMilestoneId) {
+            if (activeAutoMilestoneId == null) {
+                val nextUnrevealed = orderedStones.firstOrNull { stone ->
+                    stone.unlocked &&
+                        stone.definition.id !in revealedIds &&
+                        stone.definition.id !in sessionDismissedMilestoneIds
+                }
+                if (nextUnrevealed != null) {
+                    activeAutoMilestoneId = nextUnrevealed.definition.id
+                }
+            }
+        }
+        val activeIndex = activeAutoMilestoneId?.let { id ->
+            orderedStones.indexOfFirst { it.definition.id == id }
+        } ?: -1
+        if (activeIndex >= 0) {
+            val stone = orderedStones[activeIndex]
+            val prevUnlocked = orderedStones.take(activeIndex).lastOrNull { it.unlocked }
+            val nextLocked = orderedStones.drop(activeIndex + 1).firstOrNull { !it.unlocked }
+            OpalAutoMilestoneCelebrationOverlay(
+                stone = stone,
+                previousUnlockedStone = prevUnlocked,
+                nextLockedStone = nextLocked,
+                isArabic = s.isArabic,
+                onRevealedPersist = { viewModel.revealMilestone(stone.definition.id) },
+                onDismiss = {
+                    sessionDismissedMilestoneIds = sessionDismissedMilestoneIds + stone.definition.id
+                    activeAutoMilestoneId = null
+                }
+            )
+        }
     }
 }
 

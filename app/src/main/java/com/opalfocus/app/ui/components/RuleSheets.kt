@@ -1014,43 +1014,32 @@ fun OpalEditRuleSheet(
     }
 
     if (showHardModeConfirm) {
-        AlertDialog(
-            onDismissRequest = { showHardModeConfirm = false },
-            containerColor = OpalColors.Surface,
-            title = {
-                Text(
-                    text = if (s.isArabic) "تفعيل الوضع الصارم؟" else "Enable Hard Mode?",
-                    color = OpalColors.TextPrimary,
-                    fontWeight = FontWeight.Bold
+        OpalHardModeConfirmSheet(
+            title = if (s.isArabic) "تفعيل الوضع الصارم؟" else "Hard mode — No way out",
+            subtitle = if (s.isArabic) {
+                "تنبيه: عند تفعيل الوضع الصارم ستدخل هذه القاعدة في قفل محكم لا يمكن التراجع عنه أثناء تشغيلها."
+            } else {
+                "You can't turn this off. Once active, strict locking removes all escape routes until the schedule window ends."
+            },
+            bullets = if (s.isArabic) {
+                listOf(
+                    "لا يُسمح بأخذ استراحات أو فك حظر التطبيقات أو المواقع أثناء القفل.",
+                    "لا يمكنك إيقاف القاعدة مؤقتاً أو تعديلها أو حذفها طوال وقت تفعيلها.",
+                    "إذا كانت دروع الحماية مفعلة، تظل الإعدادات وإلغاء التثبيت محمية حتى انتهاء الجدول."
+                )
+            } else {
+                listOf(
+                    "No unblocks or breaks are allowed while this schedule is active.",
+                    "You cannot pause, weaken, edit, or delete this rule until its window finishes.",
+                    "If protection shields are on, settings and app uninstall stay guarded."
                 )
             },
-            text = {
-                Text(
-                    text = if (s.isArabic) {
-                        "عند تفعيل الوضع الصارم على هذه القاعدة، لن تتمكن من إيقافها أو تعديلها أو حذفها أثناء فترة عملها حتى ينتهي الوقت."
-                    } else {
-                        "Once active in Hard Mode, you won't be able to pause, weaken, or delete this rule until its active window finishes."
-                    },
-                    color = OpalColors.TextSecondary,
-                    fontSize = 13.sp
-                )
+            isArabic = s.isArabic,
+            onConfirm = {
+                hardMode = true
+                showHardModeConfirm = false
             },
-            confirmButton = {
-                OpalCapsuleButton(
-                    onClick = {
-                        hardMode = true
-                        showHardModeConfirm = false
-                    },
-                    modifier = Modifier.height(40.dp)
-                ) {
-                    Text(if (s.isArabic) "تأكيد وتفعيل" else "Confirm Hard Mode", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showHardModeConfirm = false }) {
-                    Text(s.cancel, color = OpalColors.TextSecondary)
-                }
-            }
+            onDismiss = { showHardModeConfirm = false }
         )
     }
 

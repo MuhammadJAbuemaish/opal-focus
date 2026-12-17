@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opalfocus.app.ui.theme.OpalColors
 import com.opalfocus.app.ui.theme.OpalFocusTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -97,7 +98,8 @@ fun HoldToConfirmButton(
     activeFillColor: Color = OpalColors.RoseBright,
     trackColor: Color = Color(0xFF222222),
     textColor: Color = Color.White,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    doneLabel: String = "Done"
 ) {
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
@@ -106,6 +108,7 @@ fun HoldToConfirmButton(
     val machine = remember { HoldButtonStateMachine() }
     val progress = remember { Animatable(0f) }
     var isHolding by remember { mutableStateOf(false) }
+    var showDoneFlash by remember { mutableStateOf(false) }
 
     DisposableEffect(ramp) {
         onDispose {
@@ -159,32 +162,41 @@ fun HoldToConfirmButton(
                 )
                 onDrawBehind {
                     val p = progress.value
-                    if (isHolding || p > 0.002f) {
+                    if (showDoneFlash) {
                         drawRoundRect(
-                            brush = featheredFillBrush(
-                                progress = p,
-                                fillColor = activeFillColor,
-                                trackColor = trackColor
-                            ),
+                            color = Color.White,
                             cornerRadius = corner,
                             size = Size(size.width, size.height)
                         )
                     } else {
-                        drawRoundRect(
-                            color = idleColor,
-                            cornerRadius = corner,
-                            size = Size(size.width, size.height)
-                        )
+                        if (isHolding || p > 0.002f) {
+                            drawRoundRect(
+                                brush = featheredFillBrush(
+                                    progress = p,
+                                    fillColor = activeFillColor,
+                                    trackColor = trackColor
+                                ),
+                                cornerRadius = corner,
+                                size = Size(size.width, size.height)
+                            )
+                        } else {
+                            drawRoundRect(
+                                color = idleColor,
+                                cornerRadius = corner,
+                                size = Size(size.width, size.height)
+                            )
+                        }
+                        // Subtle top-center & bottom-center organic dark radial blobs stay anchored cleanly
+                        drawRect(brush = topBlobBrush)
+                        drawRect(brush = bottomBlobBrush)
                     }
-                    // Subtle top-center & bottom-center organic dark radial blobs stay anchored cleanly
-                    drawRect(brush = topBlobBrush)
-                    drawRect(brush = bottomBlobBrush)
                 }
             }
             .pointerInput(enabled, holdMillis) {
                 if (!enabled) return@pointerInput
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    if (showDoneFlash) return@awaitEachGesture
                     isHolding = true
                     machine.onPressDown()
                     ramp.startRamp(holdMillis)
@@ -197,15 +209,21 @@ fun HoldToConfirmButton(
                         val result = machine.onProgressTick(1f)
                         if (result is HoldState.Completed) {
                             isHolding = false
+                            showDoneFlash = true
                             ramp.playConfirmClick()
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                            progress.snapTo(0f)
-                            machine.onReset()
+                            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            try {
+                                delay(300L)
+                            } finally {
+                                progress.snapTo(0f)
+                                showDoneFlash = false
+                                machine.onReset()
+                            }
                             onConfirm()
                         }
                     }
                     waitForUpOrCancellation()
-                    if (animJob.isActive) {
+                    if (animJob.isActive && !showDoneFlash) {
                         animJob.cancel()
                         ramp.cancel()
                         isHolding = false
@@ -224,14 +242,23 @@ fun HoldToConfirmButton(
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier.padding(horizontal = 20.dp)
         ) {
+            val visualState = when {
+                showDoneFlash -> 2
+                isHolding -> 1
+                else -> 0
+            }
             AnimatedContent(
-                targetState = isHolding,
+                targetState = visualState,
                 transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(100)) },
                 label = "holdLabelSwap"
-            ) { holdingNow ->
+            ) { state ->
                 Text(
-                    text = if (holdingNow) holdLabel else label,
-                    color = textColor,
+                    text = when (state) {
+                        2 -> doneLabel
+                        1 -> holdLabel
+                        else -> label
+                    },
+                    color = if (state == 2) Color(0xFF050505) else textColor,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.2.sp,
