@@ -3,19 +3,34 @@ package com.opalfocus.app.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,8 +41,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -58,15 +75,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -96,7 +115,36 @@ import kotlin.math.roundToInt
 fun OnboardingScreen(viewModel: OpalViewModel) {
     val s = LocalStrings.current
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val language by viewModel.appLanguage.collectAsState()
+    val ambientTransition = rememberInfiniteTransition(label = "onboardingAmbient")
+    val gemFloatOffsetPx by ambientTransition.animateFloat(
+        initialValue = -7f,
+        targetValue = 7f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "gemLevitation"
+    )
+    val auraPulse by ambientTransition.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "auraPulse"
+    )
+    val tapPromptAlpha by ambientTransition.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 0.96f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tapPromptAlpha"
+    )
     val permissions by viewModel.permissionStatus.collectAsState()
     val appGroups by viewModel.appGroups.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
@@ -158,9 +206,11 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(20.dp),
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.SpaceBetween
-        ) {
+            ) {
             Column {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -187,93 +237,176 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                when (step) {
-                    0 -> {
-                        val storyHeadlines = if (s.isArabic) {
-                            listOf(
-                                "التركيز الحقيقي لا يُظهر صفاءه\nإلا لمن يتمهل لينظر.",
-                                "انظر عن قرب.",
-                                "أقرب...",
-                                "تركيزك أيضاً مثل هذا الجوهر.",
-                                "تُعتِمه الضوضاء والتطبيقات\nوكل ما يشتت انتباهك."
-                            )
-                        } else {
-                            listOf(
-                                "Clarity only reveals its\nflow to those who slow\ndown enough to look.",
-                                "Look closer.",
-                                "Closer...",
-                                "Your focus is like this\ntoo.",
-                                "Dimmed by noise, apps,\nand everything else\npulling at you."
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (storyStage < storyHeadlines.lastIndex) {
-                                        storyStage++
-                                    } else {
-                                        step = 1
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                AnimatedContent(
-                                    targetState = storyStage,
-                                    transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(220)) },
-                                    label = "storyHeadline"
-                                ) { idx ->
-                                    Text(
-                                        text = storyHeadlines[idx],
-                                        color = OpalColors.TextPrimary,
-                                        fontSize = 25.sp,
-                                        lineHeight = 33.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        textAlign = TextAlign.Center
+            AnimatedContent(
+                targetState = step,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    val forward = targetState >= initialState
+                    val slideIn = slideInHorizontally(
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                    ) { width -> if (forward) (width * 0.25f).roundToInt() else -(width * 0.25f).roundToInt() }
+                    val slideOut = slideOutHorizontally(
+                        animationSpec = tween(220)
+                    ) { width -> if (forward) -(width * 0.2f).roundToInt() else (width * 0.2f).roundToInt() }
+                    (slideIn + fadeIn(tween(300)) + scaleIn(initialScale = 0.97f, animationSpec = tween(300))) togetherWith
+                        (slideOut + fadeOut(tween(180)))
+                },
+                label = "onboardingStepTransition"
+            ) { animatedStep ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    when (animatedStep) {
+                        0 -> {
+                            val storyHeadlines = if (s.isArabic) {
+                                listOf(
+                                    "التركيز الحقيقي لا يُظهر صفاءه\nإلا لمن يتمهل لينظر.",
+                                    "انظر عن قرب.",
+                                    "أقرب...",
+                                    "تركيزك أيضاً مثل هذا الجوهر.",
+                                    "تُعتِمه الضوضاء والتطبيقات\nوكل ما يشتت انتباهك."
+                                )
+                            } else {
+                                listOf(
+                                    "Clarity only reveals its\nflow to those who slow\ndown enough to look.",
+                                    "Look closer.",
+                                    "Closer...",
+                                    "Your focus is like this\ntoo.",
+                                    "Dimmed by noise, apps,\nand everything else\npulling at you."
+                                )
+                            }
+                            val tapShake = remember { Animatable(0f) }
+                            LaunchedEffect(storyStage) {
+                                if (storyStage in 1..3) {
+                                    tapShake.snapTo(-10f)
+                                    tapShake.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioHighBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
                                     )
                                 }
-                                Spacer(Modifier.height(28.dp))
-                                if (storyStage < 3) {
-                                    // Unrevealed dark mineral stone cracking open on tap
-                                    val gemScale by animateFloatAsState(
-                                        targetValue = 1f + storyStage * 0.08f,
-                                        animationSpec = tween(420),
+                            }
+                            val interaction = remember { MutableInteractionSource() }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(
+                                        interactionSource = interaction,
+                                        indication = null
+                                    ) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (storyStage < storyHeadlines.lastIndex) {
+                                            storyStage++
+                                        } else {
+                                            step = 1
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    AnimatedContent(
+                                        targetState = storyStage,
+                                        transitionSpec = {
+                                            (slideInVertically(tween(340)) { it / 4 } + fadeIn(tween(340))) togetherWith
+                                                (slideOutVertically(tween(200)) { -it / 5 } + fadeOut(tween(180)))
+                                        },
+                                        label = "storyHeadline"
+                                    ) { idx ->
+                                        Text(
+                                            text = storyHeadlines[idx],
+                                            color = OpalColors.TextPrimary,
+                                            fontSize = 25.sp,
+                                            lineHeight = 33.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                    Spacer(Modifier.height(30.dp))
+                                    val revealSpringScale by animateFloatAsState(
+                                        targetValue = when (storyStage) {
+                                            0 -> 0.94f
+                                            1 -> 1.04f
+                                            2 -> 1.12f
+                                            else -> 1.08f
+                                        },
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                            stiffness = Spring.StiffnessLow
+                                        ),
                                         label = "stoneRevealScale"
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .size(170.dp)
-                                            .scale(gemScale),
+                                            .size(210.dp)
+                                            .graphicsLayer {
+                                                scaleX = revealSpringScale
+                                                scaleY = revealSpringScale
+                                                translationY = gemFloatOffsetPx
+                                                rotationZ = tapShake.value * 0.45f
+                                            },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (storyStage >= 1) {
-                                            OpalGemVisual(size = (70 + storyStage * 25).dp)
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            val glowStrength = (0.12f + storyStage * 0.14f) * auraPulse
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(
+                                                        OpalColors.MintSage.copy(alpha = glowStrength.coerceIn(0f, 0.72f)),
+                                                        OpalColors.CyanEmerald.copy(alpha = glowStrength * 0.42f),
+                                                        Color.Transparent
+                                                    )
+                                                ),
+                                                radius = size.minDimension * 0.52f
+                                            )
                                         }
-                                        CrackedMineralShell(crackProgress = storyStage / 3f)
+                                        AnimatedContent(
+                                            targetState = storyStage >= 3,
+                                            transitionSpec = {
+                                                (scaleIn(
+                                                    initialScale = 0.65f,
+                                                    animationSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                        stiffness = Spring.StiffnessLow
+                                                    )
+                                                ) + fadeIn(tween(380))) togetherWith
+                                                    (scaleOut(targetScale = 1.25f, animationSpec = tween(220)) + fadeOut(tween(220)))
+                                            },
+                                            label = "stoneToGemSwap"
+                                        ) { gemRevealed ->
+                                            if (!gemRevealed) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    if (storyStage >= 1) {
+                                                        OpalGemVisual(size = (72 + storyStage * 26).dp)
+                                                    }
+                                                    CrackedMineralShell(
+                                                        crackProgress = storyStage / 3f,
+                                                        pulsePhase = auraPulse
+                                                    )
+                                                }
+                                            } else {
+                                                OpalGemVisual(size = 158.dp)
+                                            }
+                                        }
                                     }
-                                } else {
-                                    OpalGemVisual(size = 152.dp)
+                                    Spacer(Modifier.height(26.dp))
+                                    Text(
+                                        text = if (s.isArabic) "اضغط للمتابعة" else "TAP TO CONTINUE",
+                                        color = OpalColors.MintSage,
+                                        fontSize = 12.sp,
+                                        letterSpacing = 2.2.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.graphicsLayer { alpha = tapPromptAlpha }
+                                    )
                                 }
-                                Spacer(Modifier.height(26.dp))
-                                Text(
-                                    text = if (s.isArabic) "اضغط للمتابعة" else "TAP TO CONTINUE",
-                                    color = OpalColors.TextMuted,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 2.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
                             }
                         }
-                    }
 
                     1 -> {
                         val goalOptions = if (s.isArabic) {
@@ -306,7 +439,10 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                             }
                         }
 
-                        OpalGemVisual(size = 74.dp)
+                        OpalGemVisual(
+                            size = 74.dp,
+                            modifier = Modifier.graphicsLayer { translationY = gemFloatOffsetPx * 0.55f }
+                        )
                         Spacer(Modifier.height(14.dp))
                         Text(
                             text = if (s.isArabic) "ما اسمك؟ (اختياري)" else "What's your name? (optional)",
@@ -401,7 +537,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                         }
 
                         Spacer(Modifier.height(16.dp))
-                        OpalCard {
+                        OpalCard(modifier = Modifier.animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))) {
                             val isUnknownGuess = selectedScreenGuess == "I don't know"
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -452,7 +588,10 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                     }
 
                     2 -> {
-                        OpalGemVisual(size = 76.dp)
+                        OpalGemVisual(
+                            size = 76.dp,
+                            modifier = Modifier.graphicsLayer { translationY = gemFloatOffsetPx * 0.55f }
+                        )
                         Spacer(Modifier.height(14.dp))
                         Text(
                             text = if (s.isArabic) {
@@ -468,7 +607,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                         Spacer(Modifier.height(16.dp))
 
                         // Opal's 2 Primary Onboarding Switches: Display over other apps + Screen time
-                        OpalCard {
+                        OpalCard(modifier = Modifier.animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))) {
                             OpalPermToggleCard(
                                 icon = Icons.Default.Layers,
                                 title = if (s.isArabic) "الظهور فوق التطبيقات" else "Display over other apps",
@@ -487,7 +626,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                         }
 
                         Spacer(Modifier.height(12.dp))
-                        OpalCard {
+                        OpalCard(modifier = Modifier.animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))) {
                             OnboardPermRow(s.permAccessibilityTitle, permissions.accessibilityEnabled) {
                                 if (!protectionConfig.accessibilityConsentAccepted) {
                                     showAccessibilityDisclosure = true
@@ -531,7 +670,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                         )
                         Spacer(Modifier.height(16.dp))
 
-                        OpalCard {
+                        OpalCard(modifier = Modifier.animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))) {
                             val topMap = topUsedApps.associateBy { it.packageName }
                             if (selectedPackages.isEmpty()) {
                                 Text(
@@ -596,6 +735,7 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                         }
                     }
                 }
+            }
             }
 
             Row(
@@ -723,8 +863,11 @@ private fun OpalPermToggleCard(
 }
 
 @Composable
-private fun CrackedMineralShell(crackProgress: Float) {
-    Canvas(modifier = Modifier.size(160.dp)) {
+private fun CrackedMineralShell(
+    crackProgress: Float,
+    pulsePhase: Float = 1f
+) {
+    Canvas(modifier = Modifier.size(164.dp)) {
         val w = size.width
         val h = size.height
         val rock = Path().apply {
@@ -738,27 +881,38 @@ private fun CrackedMineralShell(crackProgress: Float) {
         }
         drawPath(
             path = rock,
-            brush = Brush.verticalGradient(listOf(Color(0xFF434745), Color(0xFF1E2120), Color(0xFF0E100F))),
-            alpha = (1f - crackProgress * 0.35f).coerceIn(0.45f, 1f)
+            brush = Brush.verticalGradient(listOf(Color(0xFF474C4A), Color(0xFF1E2221), Color(0xFF0C0E0D))),
+            alpha = (1f - crackProgress * 0.38f).coerceIn(0.40f, 1f)
         )
         drawPath(
             path = rock,
-            color = if (crackProgress > 0.2f) OpalColors.CyanEmerald.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.15f),
-            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+            color = if (crackProgress > 0.15f) {
+                OpalColors.MintSage.copy(alpha = (0.35f + crackProgress * 0.45f) * pulsePhase)
+            } else {
+                Color.White.copy(alpha = 0.18f * pulsePhase)
+            },
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
         )
         if (crackProgress > 0.1f) {
             drawLine(
-                color = OpalColors.MintSage.copy(alpha = (0.4f + crackProgress * 0.5f).coerceIn(0f, 1f)),
-                start = Offset(w * 0.52f, h * 0.15f),
+                color = OpalColors.MintSage.copy(alpha = (0.45f + crackProgress * 0.5f).coerceIn(0f, 1f)),
+                start = Offset(w * 0.52f, h * 0.14f),
                 end = Offset(w * 0.44f, h * 0.56f),
-                strokeWidth = 2.2.dp.toPx(),
+                strokeWidth = 2.6.dp.toPx(),
                 cap = StrokeCap.Round
             )
             drawLine(
                 color = OpalColors.CyanEmerald.copy(alpha = crackProgress.coerceIn(0f, 1f)),
                 start = Offset(w * 0.44f, h * 0.56f),
-                end = Offset(w * 0.72f, h * 0.74f),
-                strokeWidth = 1.8.dp.toPx(),
+                end = Offset(w * 0.74f, h * 0.76f),
+                strokeWidth = 2.2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = OpalColors.MintSage.copy(alpha = (crackProgress * 0.85f).coerceIn(0f, 1f)),
+                start = Offset(w * 0.44f, h * 0.56f),
+                end = Offset(w * 0.23f, h * 0.68f),
+                strokeWidth = 1.7.dp.toPx(),
                 cap = StrokeCap.Round
             )
         }

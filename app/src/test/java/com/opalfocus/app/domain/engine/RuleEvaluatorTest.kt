@@ -622,4 +622,204 @@ class RuleEvaluatorTest {
         assertTrue(blocked is BlockDecision.Blocked)
         assertEquals("youtube.com", (blocked as BlockDecision.Blocked).customTargetLabel)
     }
+
+    @Test
+    fun `overlapping normal session and deep focus schedule enforces hard mode`() {
+        val now = timeAt(10, 30, Calendar.MONDAY)
+        val pkg = "com.zhiliaoapp.musically"
+        val normalSession = FocusSession(
+            id = "sess_norm",
+            name = "Morning Flow",
+            blockMode = BlockMode.BLOCK_LIST,
+            difficulty = DifficultyLevel.NORMAL,
+            targetPackages = setOf(pkg),
+            startTimeMillis = now - 10 * 60_000L,
+            endTimeMillis = now + 50 * 60_000L,
+            isActive = true
+        )
+        val strictSchedule = ScheduleRule(
+            id = "sched_deep",
+            name = "Deep Work Block",
+            daysOfWeek = setOf(1),
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 17 * 60,
+            blockMode = BlockMode.BLOCK_LIST,
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            targetPackages = setOf(pkg),
+            isEnabled = true
+        )
+
+        val decision = RuleEvaluator.evaluatePackage(
+            packageName = pkg,
+            nowMillis = now,
+            activeSession = normalSession,
+            schedules = listOf(strictSchedule),
+            appLimits = emptyList(),
+            usageMinutesProvider = { 0 },
+            openCountProvider = { 0 },
+            exemptPackages = exempt
+        )
+        assertTrue(decision is BlockDecision.Blocked)
+        val b = decision as BlockDecision.Blocked
+        assertEquals("Deep Work Block", b.ruleName)
+        assertEquals(DifficultyLevel.DEEP_FOCUS, b.difficulty)
+
+        // Break planner must never snooze the DEEP_FOCUS schedule when overlapping a NORMAL session
+        val breakPlan = RuleEvaluator.planBreakForBlockedTarget(
+            ruleName = b.ruleName,
+            targetPackage = pkg,
+            targetDomain = null,
+            nowMillis = now,
+            durationMillis = 5 * 60_000L,
+            activeSession = normalSession,
+            schedules = listOf(strictSchedule),
+            appLimits = emptyList()
+        )
+        assertTrue(breakPlan.snoozeSession)
+        assertTrue(breakPlan.scheduleIdsToSnooze.isEmpty())
+    }
+
+    @Test
+    fun `overlapping time limit and open limit trigger on first violated threshold`() {
+        val now = timeAt(14, 0, Calendar.TUESDAY)
+        val pkg = "com.instagram.android"
+        val timeLimit = AppLimitRule(
+            id = "lim_time",
+            name = "IG Daily Time",
+            targetPackages = setOf(pkg),
+            dailyTimeLimitMinutes = 30,
+            difficulty = DifficultyLevel.NORMAL,
+            daysOfWeek = setOf(2),
+            isEnabled = true
+        )
+        val openLimit = AppLimitRule(
+            id = "lim_open",
+            name = "IG Open Cap",
+            targetPackages = setOf(pkg),
+            dailyOpenLimit = 5,
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            daysOfWeek = setOf(2),
+            isEnabled = true
+        )
+
+        // Case A: Time limit exceeded while open count is under limit -> NORMAL Time Limit blocks
+        val timeOnlyBlock = RuleEvaluator.evaluatePackage(
+            packageName = pkg,
+            nowMillis = now,
+            activeSession = null,
+            schedules = emptyList(),
+            appLimits = listOf(timeLimit, openLimit),
+            usageMinutesProvider = { 30 },
+            openCountProvider = { 2 },
+            exemptPackages = exempt
+        ) as BlockDecision.Blocked
+        assertEquals("IG Daily Time", timeOnlyBlock.ruleName)
+        assertEquals(DifficultyLevel.NORMAL, timeOnlyBlock.difficulty)
+
+        // Case B: Both thresholds violated -> DEEP_FOCUS Open Limit wins
+        val bothBlock = RuleEvaluator.evaluatePackage(
+            packageName = pkg,
+            nowMillis = now,
+            activeSession = null,
+            schedules = emptyList(),
+            appLimits = listOf(timeLimit, openLimit),
+            usageMinutesProvider = { 35 },
+            openCountProvider = { 6 },
+            exemptPackages = exempt
+        ) as BlockDecision.Blocked
+        assertEquals("IG Open Cap", bothBlock.ruleName)
+        assertEquals(DifficultyLevel.DEEP_FOCUS, bothBlock.difficulty)
+    }
+
+    @Test
+    fun `four-way normal overlap unlocks cleanly together on 5-minute break and allow-only respects whitelist`() {
+        val now = timeAt(11, 0, Calendar.WEDNESDAY)
+        val target = "com.google.android.youtube"
+        val essential = "com.whatsapp"
+        val session = FocusSession(
+            id = "s4",
+            name = "Session 4-Way",
+            blockMode = BlockMode.ALLOW_ONLY,
+            difficulty = DifficultyLevel.NORMAL,
+            targetPackages = setOf("com.slack"),
+            startTimeMillis = now - 5 * 60_000L,
+            endTimeMillis = now + 55 * 60_000L,
+            isActive = true
+        )
+        val schedule = ScheduleRule(
+            id = "sc4",
+            name = "Schedule 4-Way",
+            daysOfWeek = setOf(3),
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 17 * 60,
+            blockMode = BlockMode.BLOCK_LIST,
+            difficulty = DifficultyLevel.NORMAL,
+            targetPackages = setOf(target),
+            isEnabled = true
+        )
+        val timeLimit = AppLimitRule(
+            id = "tl4",
+            name = "Time 4-Way",
+            targetPackages = setOf(target),
+            dailyTimeLimitMinutes = 10,
+            difficulty = DifficultyLevel.NORMAL,
+            daysOfWeek = setOf(3),
+            isEnabled = true
+        )
+        val openLimit = AppLimitRule(
+            id = "ol4",
+            name = "Open 4-Way",
+            targetPackages = setOf(target),
+            dailyOpenLimit = 3,
+            difficulty = DifficultyLevel.NORMAL,
+            daysOfWeek = setOf(3),
+            isEnabled = true
+        )
+
+        // Always Allowed bypasses Allow-Only session + overlaps
+        assertEquals(
+            BlockDecision.Allowed,
+            RuleEvaluator.evaluatePackage(
+                packageName = essential,
+                nowMillis = now,
+                activeSession = session,
+                schedules = listOf(schedule),
+                appLimits = listOf(timeLimit, openLimit),
+                usageMinutesProvider = { 0 },
+                openCountProvider = { 0 },
+                exemptPackages = exempt,
+                alwaysAllowedPackages = setOf(essential)
+            )
+        )
+
+        // Taking a 5-min break unlocks ALL four overlapping non-strict rules simultaneously
+        val plan = RuleEvaluator.planBreakForBlockedTarget(
+            ruleName = "Schedule 4-Way",
+            targetPackage = target,
+            targetDomain = null,
+            nowMillis = now,
+            durationMillis = 5 * 60_000L,
+            activeSession = session,
+            schedules = listOf(schedule),
+            appLimits = listOf(timeLimit, openLimit)
+        )
+        assertTrue(plan.snoozeSession)
+        assertEquals(setOf("sc4"), plan.scheduleIdsToSnooze)
+        assertEquals(setOf("tl4", "ol4"), plan.appLimitIdsToSnooze)
+
+        val decisionAfterBreak = RuleEvaluator.evaluatePackage(
+            packageName = target,
+            nowMillis = now + 60_000L,
+            activeSession = session.copy(breakEndMillis = plan.breakUntilMillis),
+            schedules = listOf(schedule.copy(snoozedUntilMillis = plan.breakUntilMillis)),
+            appLimits = listOf(
+                timeLimit.copy(snoozedUntilMillis = plan.breakUntilMillis),
+                openLimit.copy(snoozedUntilMillis = plan.breakUntilMillis)
+            ),
+            usageMinutesProvider = { 20 },
+            openCountProvider = { 8 },
+            exemptPackages = exempt
+        )
+        assertEquals(BlockDecision.Allowed, decisionAfterBreak)
+    }
 }

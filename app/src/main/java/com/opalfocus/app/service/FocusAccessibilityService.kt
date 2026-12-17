@@ -38,6 +38,9 @@ class FocusAccessibilityService : AccessibilityService() {
     private var breakExpiryRunnable: Runnable? = null
     private var lastBlockedPkg: String? = null
     private var lastBlockedTimestamp: Long = 0L
+    private var closedDismissTargetPkg: String? = null
+    private var closedDismissDomain: String? = null
+    private var closedDismissUntilMs: Long = 0L
     private var lastForegroundPkg: String? = null
     private var lastBrowserCheckTimestamp: Long = 0L
     private var lastGeminiTrampolineAt: Long = 0L
@@ -71,7 +74,16 @@ class FocusAccessibilityService : AccessibilityService() {
         val app = applicationContext as OpalFocusApp
         overlayManager = BlockOverlayManager(
             context = this,
-            onCloseAppAction = { isWebsiteBlock, targetPkg ->
+            onCloseAppAction = { isWebsiteBlock, targetPkg, closedDomain ->
+                val dismissNow = System.currentTimeMillis()
+                closedDismissTargetPkg = targetPkg
+                closedDismissDomain = if (isWebsiteBlock) closedDomain?.lowercase() else null
+                closedDismissUntilMs = dismissNow + 1400L
+                lastBlockedPkg = null
+                cancelPendingLimitCheck()
+                browserRecheckRunnable?.let { handler.removeCallbacks(it) }
+                browserRecheckRunnable = null
+
                 if (isWebsiteBlock) {
                     // Navigate back INSIDE Chrome/Brave without kicking the user out of the browser.
                     performGlobalAction(GLOBAL_ACTION_BACK)
@@ -114,17 +126,22 @@ class FocusAccessibilityService : AccessibilityService() {
                         }
                     }, 180L)
                 } else {
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                    runCatching {
-                        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                            addCategory(Intent.CATEGORY_HOME)
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                    val wentHome = performGlobalAction(GLOBAL_ACTION_HOME)
+                    if (!wentHome) {
+                        runCatching {
+                            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                                addCategory(Intent.CATEGORY_HOME)
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                            }
+                            startActivity(homeIntent)
                         }
-                        startActivity(homeIntent)
                     }
                 }
             },
             onTakeBreakAction = { decision ->
+                closedDismissTargetPkg = null
+                closedDismissDomain = null
+                closedDismissUntilMs = 0L
                 cancelPendingLimitCheck()
                 browserRecheckRunnable?.let { handler.removeCallbacks(it) }
                 browserRecheckRunnable = null
@@ -175,13 +192,21 @@ class FocusAccessibilityService : AccessibilityService() {
             return
         }
 
+        val now = System.currentTimeMillis()
+        // As soon as Android genuinely moves foreground to Launcher or another app, clear close-suppression
+        // so re-opening the blocked app triggers the shield immediately (0ms delay).
+        if (closedDismissTargetPkg != null && rawPkg != closedDismissTargetPkg) {
+            closedDismissTargetPkg = null
+            closedDismissDomain = null
+            closedDismissUntilMs = 0L
+        }
+
         if (cachedExemptPackages.isEmpty()) {
             refreshExemptPackages()
         }
 
         val app = applicationContext as OpalFocusApp
         val repo = app.repository
-        val now = System.currentTimeMillis()
         val config = repo.protectionConfig.value
 
         val sessionSnapshot = repo.activeSession.value
@@ -253,8 +278,20 @@ class FocusAccessibilityService : AccessibilityService() {
                     openCountProvider = { repo.usageHelper.getTodayOpenCount(it) }
                 )
                 if (webDecision is BlockDecision.Blocked) {
-                    triggerBlockScreen(decision = webDecision, recordAttempt = true)
-                    return true
+                    val suppressedWebsiteClose = closedDismissTargetPkg == rawPkg &&
+                        evalNow < closedDismissUntilMs &&
+                        closedDismissDomain != null &&
+                        webDecision.customTargetLabel?.lowercase() == closedDismissDomain
+                    if (!suppressedWebsiteClose) {
+                        triggerBlockScreen(decision = webDecision, recordAttempt = true)
+                        return true
+                    }
+                    return false
+                } else if (closedDismissTargetPkg == rawPkg && closedDismissDomain != null && detection.candidates.isNotEmpty()) {
+                    // Browser successfully navigated back to a non-blocked URL / about:blank
+                    closedDismissTargetPkg = null
+                    closedDismissDomain = null
+                    closedDismissUntilMs = 0L
                 }
                 return false
             }
@@ -299,6 +336,11 @@ class FocusAccessibilityService : AccessibilityService() {
             nowMillis = now,
             rootNode = activeRoot
         )
+
+        // Ignore trailing exit-transition window events for the exact app whose Close button was just tapped
+        if (closedDismissTargetPkg == pkg && closedDismissDomain == null && now < closedDismissUntilMs) {
+            return
+        }
 
         // If our overlay is already up for this exact app, skip teardown/rebuild to prevent flicker
         if (::overlayManager.isInitialized && overlayManager.isShowingFor(pkg)) {
@@ -629,7 +671,10 @@ class FocusAccessibilityService : AccessibilityService() {
 
     private fun triggerBlockScreen(decision: BlockDecision.Blocked, recordAttempt: Boolean) {
         val now = System.currentTimeMillis()
-        val isDuplicate = lastBlockedPkg == decision.targetPackage && (now - lastBlockedTimestamp) < 700L
+        if (::overlayManager.isInitialized && overlayManager.isShowingFor(decision.targetPackage, decision.customTargetLabel)) {
+            return
+        }
+        val isDuplicate = lastBlockedPkg == decision.targetPackage && (now - lastBlockedTimestamp) < 250L
         lastBlockedPkg = decision.targetPackage
         lastBlockedTimestamp = now
 

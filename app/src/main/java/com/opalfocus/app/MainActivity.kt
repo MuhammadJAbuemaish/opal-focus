@@ -11,6 +11,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,6 +23,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,10 +37,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,10 +50,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -103,7 +110,7 @@ private enum class SubRoute {
     ALL_RULES
 }
 
-private data class NavTab(val label: String, val icon: ImageVector)
+private data class NavTab(val label: String)
 
 @Composable
 private fun OpalRoot(
@@ -164,9 +171,9 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
     }
 
     val tabs = listOf(
-        NavTab(s.navHome, Icons.Default.GridView),
-        NavTab(s.navMyApps, Icons.Default.GridView),
-        NavTab(s.navTimer, Icons.Default.Timer)
+        NavTab(s.navHome),
+        NavTab(s.navMyApps),
+        NavTab(s.navTimer)
     )
 
     Box(
@@ -245,64 +252,153 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
                     tabs.forEachIndexed { index, tab ->
                         val selected = (subRoute == SubRoute.NONE && currentTab == index) ||
                             (subRoute == SubRoute.MILESTONES && index == 0)
-                        val tint = if (selected) OpalColors.MintSage else OpalColors.TextSecondary
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) OpalColors.MintSage else OpalColors.TextSecondary,
+                            animationSpec = tween(180),
+                            label = "navTint_$index"
+                        )
+                        val pillBg by animateColorAsState(
+                            targetValue = if (selected) OpalColors.MintPillBg else Color.Transparent,
+                            animationSpec = tween(180),
+                            label = "navPill_$index"
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.04f else 0.96f,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                            label = "navScale_$index"
+                        )
+                        val interaction = remember { MutableInteractionSource() }
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .clickable {
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null
+                                ) {
                                     subRoute = SubRoute.NONE
                                     currentTab = index
                                 }
-                                .padding(horizontal = 12.dp, vertical = 2.dp)
+                                .padding(horizontal = 14.dp, vertical = 2.dp)
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (selected) OpalColors.MintPillBg else Color.Transparent,
+                                color = pillBg,
                                 modifier = Modifier
                                     .width(64.dp)
-                                    .height(34.dp)
+                                    .height(32.dp)
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (index == 0) {
-                                        // Opal-style organic pentagon ring outline
-                                        Canvas(modifier = Modifier.size(20.dp)) {
-                                            val w = size.width
-                                            val h = size.height
-                                            val ringPath = Path().apply {
-                                                moveTo(w * 0.50f, h * 0.08f)
-                                                cubicTo(w * 0.85f, h * 0.12f, w * 0.94f, h * 0.36f, w * 0.88f, h * 0.62f)
-                                                cubicTo(w * 0.82f, h * 0.86f, w * 0.64f, h * 0.94f, w * 0.42f, h * 0.92f)
-                                                cubicTo(w * 0.16f, h * 0.90f, w * 0.08f, h * 0.66f, w * 0.10f, h * 0.42f)
-                                                cubicTo(w * 0.12f, h * 0.18f, w * 0.28f, h * 0.06f, w * 0.50f, h * 0.08f)
-                                                close()
-                                            }
-                                            drawPath(
-                                                path = ringPath,
-                                                color = tint,
-                                                style = Stroke(
-                                                    width = if (selected) 2.5.dp.toPx() else 2.1.dp.toPx(),
-                                                    cap = StrokeCap.Round,
-                                                    join = StrokeJoin.Round
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                                ) {
+                                    Canvas(modifier = Modifier.size(23.dp)) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val strokeW = (if (selected) 2.25f else 1.85f).dp.toPx()
+                                        when (index) {
+                                            0 -> {
+                                                // Opal organic faceted pentagon ring (Home)
+                                                val ringPath = Path().apply {
+                                                    moveTo(w * 0.50f, h * 0.08f)
+                                                    cubicTo(w * 0.84f, h * 0.12f, w * 0.93f, h * 0.36f, w * 0.88f, h * 0.62f)
+                                                    cubicTo(w * 0.82f, h * 0.85f, w * 0.63f, h * 0.93f, w * 0.42f, h * 0.92f)
+                                                    cubicTo(w * 0.16f, h * 0.90f, w * 0.08f, h * 0.66f, w * 0.10f, h * 0.42f)
+                                                    cubicTo(w * 0.12f, h * 0.18f, w * 0.28f, h * 0.06f, w * 0.50f, h * 0.08f)
+                                                    close()
+                                                }
+                                                drawPath(
+                                                    path = ringPath,
+                                                    color = tint,
+                                                    style = Stroke(
+                                                        width = strokeW,
+                                                        cap = StrokeCap.Round,
+                                                        join = StrokeJoin.Round
+                                                    )
                                                 )
-                                            )
+                                            }
+                                            1 -> {
+                                                // Opal crisp 2x2 rounded-square window grid (My apps)
+                                                val gap = w * 0.14f
+                                                val cell = (w - gap * 3f) * 0.5f
+                                                val radius = CornerRadius(w * 0.13f, w * 0.13f)
+                                                val strokeStyle = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                                val topY = gap * 0.72f
+                                                val leftX = gap * 0.72f
+                                                val secondX = leftX + cell + gap * 1.1f
+                                                val secondY = topY + cell + gap * 1.1f
+                                                listOf(
+                                                    Offset(leftX, topY),
+                                                    Offset(secondX, topY),
+                                                    Offset(leftX, secondY),
+                                                    Offset(secondX, secondY)
+                                                ).forEach { topLeft ->
+                                                    drawRoundRect(
+                                                        color = tint,
+                                                        topLeft = topLeft,
+                                                        size = Size(cell, cell),
+                                                        cornerRadius = radius,
+                                                        style = strokeStyle
+                                                    )
+                                                }
+                                            }
+                                            else -> {
+                                                // Opal signature stopwatch icon (Timer)
+                                                val strokeStyle = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                                val center = Offset(w * 0.50f, h * 0.58f)
+                                                val radius = w * 0.34f
+                                                // Top button bar + stem
+                                                drawLine(
+                                                    color = tint,
+                                                    start = Offset(w * 0.38f, h * 0.12f),
+                                                    end = Offset(w * 0.62f, h * 0.12f),
+                                                    strokeWidth = strokeW,
+                                                    cap = StrokeCap.Round
+                                                )
+                                                drawLine(
+                                                    color = tint,
+                                                    start = Offset(w * 0.50f, h * 0.12f),
+                                                    end = Offset(w * 0.50f, center.y - radius),
+                                                    strokeWidth = strokeW,
+                                                    cap = StrokeCap.Round
+                                                )
+                                                // Outer watch dial
+                                                drawCircle(
+                                                    color = tint,
+                                                    radius = radius,
+                                                    center = center,
+                                                    style = strokeStyle
+                                                )
+                                                // Upper-right diagonal side pusher
+                                                drawLine(
+                                                    color = tint,
+                                                    start = Offset(w * 0.74f, h * 0.34f),
+                                                    end = Offset(w * 0.84f, h * 0.24f),
+                                                    strokeWidth = strokeW,
+                                                    cap = StrokeCap.Round
+                                                )
+                                                // Clock hand leaning forward from center
+                                                drawLine(
+                                                    color = tint,
+                                                    start = center,
+                                                    end = Offset(center.x + radius * 0.44f, center.y - radius * 0.44f),
+                                                    strokeWidth = strokeW,
+                                                    cap = StrokeCap.Round
+                                                )
+                                            }
                                         }
-                                    } else {
-                                        Icon(
-                                            imageVector = tab.icon,
-                                            contentDescription = tab.label,
-                                            tint = tint,
-                                            modifier = Modifier.size(21.dp)
-                                        )
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(3.dp))
+                            Spacer(Modifier.height(4.dp))
                             Text(
                                 text = tab.label,
                                 color = tint,
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                             )
                         }
                     }

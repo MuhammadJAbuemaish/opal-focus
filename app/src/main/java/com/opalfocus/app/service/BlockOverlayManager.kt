@@ -36,7 +36,7 @@ import java.util.Locale
  */
 class BlockOverlayManager(
     private val context: Context,
-    private val onCloseAppAction: (isWebsiteBlock: Boolean, targetPackage: String) -> Unit,
+    private val onCloseAppAction: (isWebsiteBlock: Boolean, targetPackage: String, closedDomain: String?) -> Unit,
     private val onTakeBreakAction: (decision: BlockDecision.Blocked) -> Unit
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -44,6 +44,8 @@ class BlockOverlayManager(
 
     private var currentOverlay: View? = null
     private var currentBlockedPkg: String? = null
+    private var currentBlockedDomain: String? = null
+    private var isDismissing: Boolean = false
     private var dismissRunnable: Runnable? = null
 
     private var floatingPillView: View? = null
@@ -59,8 +61,10 @@ class BlockOverlayManager(
 
     fun isShowing(): Boolean = currentOverlay != null
 
-    fun isShowingFor(packageName: String): Boolean =
-        currentOverlay != null && currentBlockedPkg == packageName
+    fun isShowingFor(packageName: String, domainLabel: String? = null): Boolean =
+        currentOverlay != null &&
+            currentBlockedPkg == packageName &&
+            currentBlockedDomain.orEmpty().equals(domainLabel.orEmpty(), ignoreCase = true)
 
     fun show(
         decision: BlockDecision.Blocked,
@@ -73,8 +77,10 @@ class BlockOverlayManager(
     ) {
         dismissFloatingPill()
         dismiss()
+        isDismissing = false
 
         val isWebsiteBlock = !decision.customTargetLabel.isNullOrBlank()
+        val blockedDomain = decision.customTargetLabel
         val root = object : FrameLayout(context) {
             private var backCallback: Any? = null
 
@@ -83,7 +89,7 @@ class BlockOverlayManager(
                 requestFocus()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     val cb = android.window.OnBackInvokedCallback {
-                        dismissAndGoHome(isWebsiteBlock, decision.targetPackage)
+                        dismissAndGoHome(isWebsiteBlock, decision.targetPackage, blockedDomain)
                     }
                     backCallback = cb
                     runCatching {
@@ -110,7 +116,7 @@ class BlockOverlayManager(
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                     if (event.action == KeyEvent.ACTION_DOWN) return true
                     if (event.action == KeyEvent.ACTION_UP) {
-                        dismissAndGoHome(isWebsiteBlock, decision.targetPackage)
+                        dismissAndGoHome(isWebsiteBlock, decision.targetPackage, blockedDomain)
                         return true
                     }
                 }
@@ -277,7 +283,10 @@ class BlockOverlayManager(
                 cornerRadius = dp(100).toFloat()
                 setColor(Color.WHITE)
             }
-            setOnClickListener { dismissAndGoHome(isWebsiteBlock, decision.targetPackage) }
+            setOnClickListener {
+                isEnabled = false
+                dismissAndGoHome(isWebsiteBlock, decision.targetPackage, blockedDomain)
+            }
         }
         container.addView(closeButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -445,26 +454,35 @@ class BlockOverlayManager(
             windowManager.addView(root, params)
             currentOverlay = root
             currentBlockedPkg = decision.targetPackage
-            root.animate().alpha(1f).setDuration(160L).start()
+            currentBlockedDomain = blockedDomain
+            root.animate().alpha(1f).setDuration(120L).start()
         }
     }
 
     fun dismiss() {
         dismissRunnable?.let { handler.removeCallbacks(it) }
         dismissRunnable = null
+        isDismissing = false
         currentBlockedPkg = null
+        currentBlockedDomain = null
         val view = currentOverlay ?: return
         currentOverlay = null
         runCatching { windowManager.removeViewImmediate(view) }
     }
 
-    private fun dismissAndGoHome(isWebsiteBlock: Boolean, targetPackage: String) {
-        // Trigger Back (browser) or Home (app) FIRST while overlay remains opaque, then remove overlay cleanly
-        onCloseAppAction(isWebsiteBlock, targetPackage)
+    private fun dismissAndGoHome(
+        isWebsiteBlock: Boolean,
+        targetPackage: String,
+        closedDomain: String?
+    ) {
+        if (isDismissing) return
+        isDismissing = true
+        // Trigger Back (browser) or Home (app) + close-suppression window FIRST while overlay stays opaque
+        onCloseAppAction(isWebsiteBlock, targetPackage, closedDomain)
         dismissRunnable?.let { handler.removeCallbacks(it) }
         val r = Runnable { dismiss() }
         dismissRunnable = r
-        handler.postDelayed(r, 260L)
+        handler.postDelayed(r, 340L)
     }
 
     /**
