@@ -30,7 +30,8 @@ data class FocusSession(
     val endTimeMillis: Long,
     val isActive: Boolean = true,
     val snoozeCount: Int = 0,
-    val breakEndMillis: Long = 0L
+    val breakEndMillis: Long = 0L,
+    val targetDomains: Set<String> = emptySet()
 )
 
 data class ScheduleRule(
@@ -46,7 +47,8 @@ data class ScheduleRule(
     /** ISO day-of-week: 1 = Monday .. 7 = Sunday */
     val daysOfWeek: Set<Int>,
     val isEnabled: Boolean = true,
-    val snoozedUntilMillis: Long = 0L
+    val snoozedUntilMillis: Long = 0L,
+    val targetDomains: Set<String> = emptySet()
 )
 
 data class AppLimitRule(
@@ -63,7 +65,8 @@ data class AppLimitRule(
     val perOpenLimitMinutes: Int = 5,
     /** ISO day-of-week: 1 = Monday .. 7 = Sunday */
     val daysOfWeek: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7),
-    val snoozedUntilMillis: Long = 0L
+    val snoozedUntilMillis: Long = 0L,
+    val targetDomains: Set<String> = emptySet()
 )
 
 data class AppGroup(
@@ -115,7 +118,9 @@ data class ProtectionConfig(
     /** Opal "Never allowed" hidden section (biometric-protected) */
     val blockAdultWebsites: Boolean = false,
     val neverAllowedPackages: Set<String> = emptySet(),
-    val blockedDomains: Set<String> = emptySet()
+    val blockedDomains: Set<String> = emptySet(),
+    val blockUnsupportedBrowsers: Boolean = false,
+    val accessibilityConsentAccepted: Boolean = false
 )
 
 enum class GemTier(

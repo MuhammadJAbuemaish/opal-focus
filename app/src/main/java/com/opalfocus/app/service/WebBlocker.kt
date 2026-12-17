@@ -2,11 +2,10 @@ package com.opalfocus.app.service
 
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.opalfocus.app.domain.engine.DomainMatcher
 
 /**
- * High-speed, BFS-based browser & search inspector for Opal's "Never allowed" website protection.
- * Uses Breadth-First Search across the active window, interactive windows, and event source so
- * Chrome/MIUI omnibox URLs and search queries are inspected immediately before deep page DOM nodes.
+ * Compatibility facade delegating to DomainMatcher & BrowserUrlDetector / BrowserRegistry.
  */
 object WebBlocker {
 
@@ -14,6 +13,7 @@ object WebBlocker {
         "com.android.chrome",
         "com.chrome.beta",
         "com.chrome.dev",
+        "com.chrome.canary",
         "com.brave.browser",
         "com.sec.android.app.sbrowser",
         "com.microsoft.emmx",
@@ -21,6 +21,7 @@ object WebBlocker {
         "com.opera.mini.native",
         "com.opera.gx",
         "org.mozilla.firefox",
+        "org.mozilla.firefox_beta",
         "org.mozilla.fenix",
         "com.mi.globalbrowser",
         "com.xiaomi.browser",
@@ -218,72 +219,18 @@ object WebBlocker {
         candidates: List<String>,
         blockExplicitSites: Boolean,
         customBlockedDomains: Set<String>
-    ): String? {
-        for (text in candidates) {
-            val hit = matchBlockedUrl(text, blockExplicitSites, customBlockedDomains)
-            if (hit != null) return hit
-        }
-        return null
-    }
+    ): String? = DomainMatcher.findBlockedMatch(candidates, blockExplicitSites, customBlockedDomains)
 
-    /**
-     * Pure evaluator suitable for unit testing.
-     * Validates host/word boundaries so e.g. blocking "x.com" never false-positives on "mybox.company".
-     */
     fun matchBlockedUrl(
         urlText: String?,
         blockAdultWebsites: Boolean,
         customBlockedDomains: Set<String>
-    ): String? {
-        if (urlText.isNullOrBlank()) return null
-        val lower = urlText.lowercase().trim()
-        if (lower.length > 2048) return null
+    ): String? = DomainMatcher.findBlockedMatch(
+        candidates = listOfNotNull(urlText),
+        blockExplicitSites = blockAdultWebsites,
+        customBlockedDomains = customBlockedDomains
+    )
 
-        if (blockAdultWebsites) {
-            val hit = EXPLICIT_MARKERS.firstOrNull { marker ->
-                containsHostOrWordBoundary(lower, marker)
-            }
-            if (hit != null) return hit
-        }
-        for (domain in customBlockedDomains) {
-            val clean = sanitizeDomain(domain)
-            if (clean != null && containsHostOrWordBoundary(lower, clean)) {
-                return clean
-            }
-        }
-        return null
-    }
-
-    fun sanitizeDomain(raw: String): String? {
-        val clean = raw.lowercase().trim()
-            .removePrefix("https://")
-            .removePrefix("http://")
-            .removePrefix("www.")
-            .substringBefore("/")
-            .substringBefore("?")
-            .substringBefore("#")
-            .substringBefore(":")
-            .trimStart('.')
-            .trim()
-        if (clean.length < 3 || clean.length > 253 || clean.any { it.isWhitespace() }) return null
-        return clean
-    }
-
-    private fun containsHostOrWordBoundary(text: String, token: String): Boolean {
-        var startIndex = 0
-        while (startIndex <= text.length - token.length) {
-            val idx = text.indexOf(token, startIndex)
-            if (idx < 0) return false
-            val beforeOk = idx == 0 || !isDomainChar(text[idx - 1])
-            val afterPos = idx + token.length
-            val afterOk = afterPos == text.length || !isDomainChar(text[afterPos])
-            if (beforeOk && afterOk) return true
-            startIndex = idx + 1
-        }
-        return false
-    }
-
-    private fun isDomainChar(c: Char): Boolean =
-        c.isLetterOrDigit() || c == '-'
+    fun sanitizeDomain(raw: String): String? = DomainMatcher.normalizeHost(raw)
 }
 

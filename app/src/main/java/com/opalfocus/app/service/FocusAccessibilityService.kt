@@ -64,6 +64,8 @@ class FocusAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        ServiceStatusMonitor.markConnected()
+        BrowserRegistry.ensureLoaded(this)
         val app = applicationContext as OpalFocusApp
         overlayManager = BlockOverlayManager(
             context = this,
@@ -97,6 +99,7 @@ class FocusAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         if (!powerManager.isInteractive) return
+        ServiceStatusMonitor.recordEventHeartbeat()
 
         val eventType = event.eventType
         val isWindowState = eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -110,9 +113,9 @@ class FocusAccessibilityService : AccessibilityService() {
                 ?: activeRoot?.packageName?.toString()?.takeIf { it.isNotBlank() }
         } ?: return
 
+        val knownBrowser = rawPkg in WebBlocker.BROWSER_PACKAGES || BrowserRegistry.isKnownBrowser(this, rawPkg)
         val isBrowserContent = (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
-            eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) &&
-            rawPkg in WebBlocker.BROWSER_PACKAGES
+            eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) && knownBrowser
         if (!isWindowState && !isWindowsChanged && !isBrowserContent) return
 
         // Own overlay / system bars / keyboard popups must NOT re-trigger or tear down active block screen
@@ -130,45 +133,75 @@ class FocusAccessibilityService : AccessibilityService() {
         val now = System.currentTimeMillis()
         val config = repo.protectionConfig.value
 
-        // 0. Browser URL Blocker (Explicit sites & custom blocked domains from "Never allowed")
-        if (rawPkg in WebBlocker.BROWSER_PACKAGES &&
-            (config.blockAdultWebsites || config.blockedDomains.isNotEmpty())
-        ) {
-            fun inspectAndBlockBrowser(src: AccessibilityNodeInfo?, root: AccessibilityNodeInfo?, eventText: String): Boolean {
-                val signals = WebBlocker.extractBrowserSignals(
+        val sessionSnapshot = repo.activeSession.value
+        val schedulesSnapshot = repo.schedules.value
+        val limitsSnapshot = repo.appLimits.value
+        val anyWebsiteRuleActive = RuleEvaluator.hasAnyActiveWebsiteRule(
+            nowMillis = now,
+            activeSession = sessionSnapshot,
+            schedules = schedulesSnapshot,
+            neverAllowedDomains = config.blockedDomains,
+            blockExplicitSites = config.blockAdultWebsites
+        )
+
+        // Optional Layer 6: Block unsupported browsers while website rules are active
+        if (config.blockUnsupportedBrowsers && anyWebsiteRuleActive && !knownBrowser) {
+            val installedBrowsers = BrowserRegistry.getInstalledBrowserPackages(this)
+            if (rawPkg in installedBrowsers) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                triggerBlockScreen(
+                    decision = BlockDecision.Blocked(
+                        reasonTitle = "Unsupported Browser Blocked",
+                        reasonSubtitle = "Unsupported browser blocked while website protection rules are active.",
+                        ruleName = "Website Guard",
+                        difficulty = DifficultyLevel.DEEP_FOCUS,
+                        unlockAtMillis = 0L,
+                        targetPackage = rawPkg
+                    ),
+                    recordAttempt = true
+                )
+                return
+            }
+        }
+
+        // 0. Unified Website Blocker (Never Allowed, Adult Filter, Schedules, Sessions, Limits, Allow-Only)
+        if (knownBrowser && anyWebsiteRuleActive) {
+            val eventTexts = event.text.mapNotNull { it?.toString() }
+            val clsName = event.className?.toString()
+            fun inspectAndBlockBrowser(src: AccessibilityNodeInfo?, root: AccessibilityNodeInfo?, texts: List<String>): Boolean {
+                BrowserUrlDetector.debugDumpWindowIfDebug(eventType, rawPkg, root)
+                val detection = BrowserUrlDetector.extractCandidates(
+                    context = this,
+                    browserPkg = rawPkg,
                     eventSource = src,
                     rootNode = root,
-                    windows = runCatching { windows }.getOrDefault(emptyList())
+                    windows = runCatching { windows }.getOrDefault(emptyList()),
+                    eventTexts = texts,
+                    className = clsName
                 )
-                val allCandidates = if (eventText.isNotBlank()) signals + eventText else signals
-                val matched = WebBlocker.findBlockedMatch(
-                    candidates = allCandidates,
+                val webDecision = RuleEvaluator.evaluateWebsite(
+                    browserPackage = rawPkg,
+                    detectedCandidates = detection.candidates,
+                    nowMillis = now,
+                    activeSession = sessionSnapshot,
+                    schedules = schedulesSnapshot,
+                    appLimits = limitsSnapshot,
                     blockExplicitSites = config.blockAdultWebsites,
-                    customBlockedDomains = config.blockedDomains
+                    neverAllowedDomains = config.blockedDomains,
+                    usageMinutesProvider = { repo.usageHelper.getTodayUsageMinutes(it) },
+                    openCountProvider = { repo.usageHelper.getTodayOpenCount(it) }
                 )
-                if (matched != null) {
+                if (webDecision is BlockDecision.Blocked) {
                     performGlobalAction(GLOBAL_ACTION_BACK)
-                    triggerBlockScreen(
-                        decision = BlockDecision.Blocked(
-                            reasonTitle = "Website Blocked",
-                            reasonSubtitle = "Blocked '$matched' via Never Allowed filter.",
-                            ruleName = "Never Allowed",
-                            difficulty = DifficultyLevel.DEEP_FOCUS,
-                            unlockAtMillis = 0L,
-                            targetPackage = rawPkg,
-                            customTargetLabel = matched
-                        ),
-                        recordAttempt = true
-                    )
+                    triggerBlockScreen(decision = webDecision, recordAttempt = true)
                     return true
                 }
                 return false
             }
 
-            if (isWindowState || isWindowsChanged || (now - lastBrowserCheckTimestamp) >= 80L) {
+            if (isWindowState || isWindowsChanged || (now - lastBrowserCheckTimestamp) >= 180L) {
                 lastBrowserCheckTimestamp = now
-                val eventTextCandidate = event.text.joinToString(" ") { it?.toString().orEmpty() }.trim()
-                if (inspectAndBlockBrowser(event.source, activeRoot, eventTextCandidate)) {
+                if (inspectAndBlockBrowser(event.source, activeRoot, eventTexts)) {
                     browserRecheckRunnable?.let { handler.removeCallbacks(it) }
                     return
                 }
@@ -179,8 +212,8 @@ class FocusAccessibilityService : AccessibilityService() {
                         if (!powerManager.isInteractive) return@Runnable
                         val latestRoot = rootInActiveWindow ?: return@Runnable
                         val latestPkg = latestRoot.packageName?.toString().orEmpty()
-                        if (latestPkg in WebBlocker.BROWSER_PACKAGES) {
-                            inspectAndBlockBrowser(null, latestRoot, "")
+                        if (latestPkg in WebBlocker.BROWSER_PACKAGES || BrowserRegistry.isKnownBrowser(this, latestPkg)) {
+                            inspectAndBlockBrowser(null, latestRoot, emptyList())
                         }
                     }
                     browserRecheckRunnable = delayedCheck
@@ -405,6 +438,7 @@ class FocusAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        ServiceStatusMonitor.markDisconnected()
         cancelPendingLimitCheck()
         browserRecheckRunnable?.let { handler.removeCallbacks(it) }
         if (::overlayManager.isInitialized) {

@@ -118,6 +118,8 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
         )
     }
     var showAppPicker by remember { mutableStateOf(false) }
+    var showAccessibilityDisclosure by remember { mutableStateOf(false) }
+    val protectionConfig by viewModel.protectionConfig.collectAsState()
 
     // Refresh permissions + UsageStats automatically whenever user returns to Permissions/Distractions steps
     LaunchedEffect(step) {
@@ -467,7 +469,11 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                         Spacer(Modifier.height(12.dp))
                         OpalCard {
                             OnboardPermRow(s.permAccessibilityTitle, permissions.accessibilityEnabled) {
-                                PermissionHelper.openAccessibilitySettings(context)
+                                if (!protectionConfig.accessibilityConsentAccepted) {
+                                    showAccessibilityDisclosure = true
+                                } else {
+                                    PermissionHelper.openAccessibilitySettings(context)
+                                }
                             }
                             OnboardPermRow(s.permDeviceAdminTitle, permissions.deviceAdminActive) {
                                 deviceAdminLauncher.launch(PermissionHelper.createDeviceAdminIntent(context))
@@ -631,6 +637,17 @@ fun OnboardingScreen(viewModel: OpalViewModel) {
                 showAppPicker = false
             }
         )
+        if (showAccessibilityDisclosure) {
+            com.opalfocus.app.ui.components.AccessibilityDisclosureDialog(
+                isArabic = s.isArabic,
+                onAccept = {
+                    viewModel.updateProtectionConfig(protectionConfig.copy(accessibilityConsentAccepted = true))
+                    showAccessibilityDisclosure = false
+                    PermissionHelper.openAccessibilitySettings(context)
+                },
+                onDecline = { showAccessibilityDisclosure = false }
+            )
+        }
     }
 }
 
@@ -668,6 +685,17 @@ private fun OpalPermToggleCard(
                     checkedThumbColor = Color.Black,
                     checkedTrackColor = OpalColors.MintSage
                 )
+            )
+        }
+        if (showAccessibilityDisclosure) {
+            com.opalfocus.app.ui.components.AccessibilityDisclosureDialog(
+                isArabic = s.isArabic,
+                onAccept = {
+                    viewModel.updateProtectionConfig(protectionConfig.copy(accessibilityConsentAccepted = true))
+                    showAccessibilityDisclosure = false
+                    PermissionHelper.openAccessibilitySettings(context)
+                },
+                onDecline = { showAccessibilityDisclosure = false }
             )
         }
     }
@@ -713,6 +741,17 @@ private fun CrackedMineralShell(crackProgress: Float) {
                 cap = StrokeCap.Round
             )
         }
+        if (showAccessibilityDisclosure) {
+            com.opalfocus.app.ui.components.AccessibilityDisclosureDialog(
+                isArabic = s.isArabic,
+                onAccept = {
+                    viewModel.updateProtectionConfig(protectionConfig.copy(accessibilityConsentAccepted = true))
+                    showAccessibilityDisclosure = false
+                    PermissionHelper.openAccessibilitySettings(context)
+                },
+                onDecline = { showAccessibilityDisclosure = false }
+            )
+        }
     }
 }
 
@@ -752,6 +791,17 @@ private fun OnboardPermRow(
             }
         } else {
             PillBadge(text = s.enabledBadge, color = OpalColors.CyanEmerald)
+        }
+        if (showAccessibilityDisclosure) {
+            com.opalfocus.app.ui.components.AccessibilityDisclosureDialog(
+                isArabic = s.isArabic,
+                onAccept = {
+                    viewModel.updateProtectionConfig(protectionConfig.copy(accessibilityConsentAccepted = true))
+                    showAccessibilityDisclosure = false
+                    PermissionHelper.openAccessibilitySettings(context)
+                },
+                onDecline = { showAccessibilityDisclosure = false }
+            )
         }
     }
 }

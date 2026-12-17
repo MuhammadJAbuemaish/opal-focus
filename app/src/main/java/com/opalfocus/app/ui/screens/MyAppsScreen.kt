@@ -334,23 +334,23 @@ fun MyAppsScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    OpalAddRuleBoxCard(
+                        isArabic = s.isArabic,
+                        onClick = { showRuleTypeChooser = true },
+                        modifier = Modifier
+                            .width(236.dp)
+                            .height(258.dp)
+                    )
                     ruleCards.forEach { item ->
                         OpalRuleBoxCard(
                             rule = item,
                             now = now,
                             onClick = { inspectingRule = item },
                             modifier = Modifier
-                                .width(166.dp)
-                                .height(166.dp)
+                                .width(236.dp)
+                                .height(258.dp)
                         )
                     }
-                    OpalAddRuleBoxCard(
-                        isArabic = s.isArabic,
-                        onClick = { showRuleTypeChooser = true },
-                        modifier = Modifier
-                            .width(166.dp)
-                            .height(166.dp)
-                    )
                 }
             }
 
@@ -832,45 +832,47 @@ private fun NeverAllowedHiddenBox(
 ) {
     Column(
         modifier = Modifier
-            .width(126.dp)
+            .width(172.dp)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.Start
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = Color(0xFF131618),
-            shadowElevation = 8.dp,
-            border = BorderStroke(
-                1.dp,
-                Brush.verticalGradient(listOf(Color(0x36FFFFFF), Color(0x12FFFFFF)))
-            ),
-            modifier = Modifier.size(126.dp)
+            shape = RoundedCornerShape(34.dp),
+            color = Color(0xFF141414),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
+            modifier = Modifier.size(172.dp)
         ) {
-            Box(
-                modifier = Modifier
+            Box(modifier = Modifier.fillMaxSize()) {
+                // Full edge-to-edge blurred frosted glass layer: Modifier.blur on API 31+, layered radialGradients below API 31
+                val glassModifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(Color(0xFF3F4449), Color(0xFF1F2326), Color(0xFF0F1113))
-                        )
-                    )
-                    .padding(14.dp)
-            ) {
-                // Soft smoky blurred app shapes beneath frosted layer (exact Opal Hidden privacy look)
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(0.24f)
-                        .blur(12.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF94A3B8)))
-                        Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF64748B)))
+                    .background(Color(0xFF17181A))
+                    .let { base ->
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            base.blur(20.dp)
+                        } else {
+                            base
+                        }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Box(modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF64748B)))
-                        Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0xFFCBD5E1)))
+                Box(modifier = glassModifier) {
+                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                        val blobs = listOf(
+                            androidx.compose.ui.geometry.Offset(size.width * 0.28f, size.height * 0.28f) to size.width * 0.44f,
+                            androidx.compose.ui.geometry.Offset(size.width * 0.74f, size.height * 0.30f) to size.width * 0.38f,
+                            androidx.compose.ui.geometry.Offset(size.width * 0.32f, size.height * 0.74f) to size.width * 0.40f,
+                            androidx.compose.ui.geometry.Offset(size.width * 0.76f, size.height * 0.72f) to size.width * 0.36f
+                        )
+                        blobs.forEach { (centerPt, rad) ->
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color.White.copy(alpha = 0.11f), Color.Transparent),
+                                    center = centerPt,
+                                    radius = rad
+                                ),
+                                radius = rad,
+                                center = centerPt
+                            )
+                        }
                     }
                 }
                 Row(
@@ -882,22 +884,22 @@ private fun NeverAllowedHiddenBox(
                         imageVector = Icons.Default.VisibilityOff,
                         contentDescription = null,
                         tint = Color(0xFFE5E7EB),
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(34.dp)
                     )
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = null,
                         tint = Color(0xFFD1D5DB),
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
             text = if (isArabic) "ممنوع دائماً" else "Never allowed",
             color = OpalColors.TextPrimary,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -909,8 +911,8 @@ private fun NeverAllowedHiddenBox(
                 itemCount > 0 -> "Hidden • $itemCount"
                 else -> "Hidden"
             },
-            color = OpalColors.TextMuted,
-            fontSize = 12.sp,
+            color = OpalColors.TextSecondary,
+            fontSize = 13.sp,
             maxLines = 1
         )
     }

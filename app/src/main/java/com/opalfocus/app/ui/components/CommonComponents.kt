@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -89,6 +90,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -103,12 +105,16 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -127,38 +133,44 @@ import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.InstalledAppInfo
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
+import com.opalfocus.app.ui.theme.OpalFocusTheme
 
 /**
- * Pure OLED Black canvas with Opal's subtle ambient dark-stone radial glow at top.
+ * Pure OLED Black (#000000) canvas with soft top green-teal glow (#1B3A2D ~40% alpha fading out by ~25% height).
  */
 @Composable
 fun OpalAuroraBackground(
     modifier: Modifier = Modifier,
+    showTopGlow: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF030508))
+            .background(Color.Black)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x269EE8BF), Color(0x1470B8FF), Color.Transparent),
-                    center = Offset(size.width * 0.5f, size.height * 0.12f),
-                    radius = size.width * 0.86f
-                ),
-                radius = size.width * 0.86f,
-                center = Offset(size.width * 0.5f, size.height * 0.12f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x164C7DF0), Color.Transparent),
-                    center = Offset(size.width * 0.82f, size.height * 0.68f),
-                    radius = size.width * 0.72f
-                ),
-                radius = size.width * 0.72f,
-                center = Offset(size.width * 0.82f, size.height * 0.68f)
+        if (showTopGlow) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val topGlow = Brush.radialGradient(
+                            colors = listOf(
+                                OpalColors.TopGlowTeal.copy(alpha = 0.42f),
+                                OpalColors.TopGlowTeal.copy(alpha = 0.16f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.04f),
+                            radius = size.width * 0.92f
+                        )
+                        onDrawBehind {
+                            drawCircle(
+                                brush = topGlow,
+                                radius = size.width * 0.92f,
+                                center = Offset(size.width * 0.5f, size.height * 0.04f)
+                            )
+                        }
+                    }
             )
         }
         Box(
@@ -172,36 +184,61 @@ fun OpalAuroraBackground(
 }
 
 @Composable
+fun GlassCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 28.dp,
+    borderColor: Color = Color.White.copy(alpha = 0.07f),
+    containerColor: Color = Color(0xFF121212),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(cornerRadius),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
 fun OpalCard(
     modifier: Modifier = Modifier,
     borderColor: Color = OpalColors.CardBorder,
     containerColor: Color = OpalColors.Surface,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val rimBrush = Brush.verticalGradient(
-        listOf(
-            if (borderColor == OpalColors.CardBorder) Color(0x28FFFFFF) else borderColor.copy(alpha = 0.85f),
-            borderColor.copy(alpha = 0.45f)
-        )
+    GlassCard(
+        modifier = modifier,
+        cornerRadius = 28.dp,
+        borderColor = borderColor,
+        containerColor = containerColor,
+        content = content
     )
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-        border = BorderStroke(1.dp, rimBrush)
+}
+
+@Composable
+fun OpalCircleIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 56.dp,
+    fillColor: Color = OpalColors.CircleBtnFill,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Surface(
+        shape = CircleShape,
+        color = fillColor,
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
     ) {
-        val boxModifier = if (containerColor == OpalColors.Surface) {
-            Modifier
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(OpalColors.CardSurfaceGradient))
-                .padding(18.dp)
-        } else {
-            Modifier
-                .fillMaxWidth()
-                .padding(18.dp)
-        }
-        Column(modifier = boxModifier, content = content)
+        Box(contentAlignment = Alignment.Center, content = content)
     }
 }
 
@@ -352,39 +389,35 @@ fun AppCategoryBox(
 
     Column(
         modifier = modifier
-            .width(126.dp)
+            .width(172.dp)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.Start
     ) {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(34.dp),
             color = OpalColors.Surface,
-            shadowElevation = 8.dp,
-            border = BorderStroke(
-                1.dp,
-                Brush.verticalGradient(listOf(Color(0x2AFFFFFF), Color(0x0EFFFFFF)))
-            ),
-            modifier = Modifier.size(126.dp)
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
+            modifier = Modifier.size(172.dp)
         ) {
             if (shown.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Brush.verticalGradient(OpalColors.CardSurfaceGradient))
-                        .padding(14.dp),
+                        .padding(18.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(56.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF232624)),
+                            .background(Color(0x1AFFFFFF)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "+",
                             color = OpalColors.TextPrimary,
-                            fontSize = 20.sp,
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -394,7 +427,7 @@ fun AppCategoryBox(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(Brush.verticalGradient(OpalColors.CardSurfaceGradient))
-                        .padding(14.dp),
+                        .padding(18.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
@@ -419,18 +452,25 @@ fun AppCategoryBox(
                                 CategoryPlusPill(extra = extra)
                             } else {
                                 CategoryPlusPill(extra = 0)
-                                Spacer(Modifier.size(40.dp))
+                                Spacer(Modifier.size(56.dp))
                             }
                         }
                     } else {
-                        Spacer(Modifier.size(40.dp))
+                        Spacer(Modifier.size(56.dp))
                     }
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(title, color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(subtitle, color = OpalColors.TextMuted, fontSize = 12.sp, maxLines = 1)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            title,
+            color = OpalColors.TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(subtitle, color = OpalColors.TextSecondary, fontSize = 13.sp, maxLines = 1)
     }
 }
 
@@ -438,15 +478,15 @@ fun AppCategoryBox(
 private fun CategoryPlusPill(extra: Int) {
     Box(
         modifier = Modifier
-            .size(40.dp)
+            .size(56.dp)
             .clip(CircleShape)
-            .background(Color(0xFF232624)),
+            .background(Color(0xFF232524)),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = if (extra > 0) "+$extra" else "+",
             color = OpalColors.TextPrimary,
-            fontSize = 13.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold
         )
     }
@@ -455,13 +495,72 @@ private fun CategoryPlusPill(extra: Int) {
 @Composable
 private fun CategorySlotIcon(pkg: String?) {
     if (pkg != null) {
-        InstalledAppIcon(
-            packageName = pkg,
-            fallbackLabel = pkg.substringAfterLast('.'),
-            size = 40.dp,
-            cornerRadius = 11.dp
-        )
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(Color.White),
+            contentAlignment = Alignment.Center
+        ) {
+            InstalledAppIcon(
+                packageName = pkg,
+                fallbackLabel = pkg.substringAfterLast('.'),
+                size = 56.dp,
+                cornerRadius = 28.dp
+            )
+        }
     }
+}
+
+/**
+ * Prominent Google Play Accessibility API Disclosure Dialog shown prior to Accessibility Settings.
+ */
+@Composable
+fun AccessibilityDisclosureDialog(
+    isArabic: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDecline,
+        containerColor = OpalColors.SheetSurface,
+        title = {
+            Text(
+                text = if (isArabic) "إفصاح خدمة إمكانية الوصول (Accessibility)" else "Accessibility Service Disclosure",
+                color = OpalColors.TextPrimary,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = if (isArabic) {
+                    "يستخدم تطبيق Focus Flow واجهة برمجة AccessibilityService للكشف عن التطبيقات المفتوحة وعنوان الموقع الظاهر في شريط المتصفح فقط لتطبيق قواعد الحظر التي أنشأتها على جهازك.\n\nتتم جميع عمليات المطابقة محلياً بالكامل؛ لا يتم جمع أو تخزين أو إرسال أي روابط أو بيانات استخدام خارج هاتفك."
+                } else {
+                    "Focus Flow uses Android's AccessibilityService API to detect foreground app switches and the visible browser URL bar strictly to enforce the app & website blocking rules you configure.\n\nAll matching runs 100% on-device. Focus Flow never stores, logs, or transmits visited URLs or browsing history off your phone."
+                },
+                color = OpalColors.TextSecondary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onAccept) {
+                Text(
+                    text = if (isArabic) "أوافق ومتابعة" else "I Agree & Continue",
+                    color = OpalColors.MintSage,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDecline) {
+                Text(
+                    text = if (isArabic) "ليس الآن" else "Decline",
+                    color = OpalColors.TextSecondary
+                )
+            }
+        }
+    )
 }
 
 @Composable
@@ -880,6 +979,9 @@ fun OpalAppPickerRow(
 fun OpalSafeBottomSheet(
     onBackPressed: () -> Unit,
     fillHeightFraction: Float? = null,
+    topCornerRadius: Dp = 34.dp,
+    topGlowColor: Color = OpalColors.TopGlowTeal,
+    scrimAlpha: Float = 0.75f,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val enterAnim = remember { Animatable(0f) }
@@ -895,14 +997,26 @@ fun OpalSafeBottomSheet(
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnClickOutside = false,
-            dismissOnBackPress = true
+            dismissOnBackPress = true,
+            decorFitsSystemWindows = false
         )
     ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        LaunchedEffect(dialogWindow) {
+            dialogWindow?.let { win ->
+                WindowCompat.setDecorFitsSystemWindows(win, false)
+                @Suppress("DEPRECATION")
+                win.statusBarColor = android.graphics.Color.TRANSPARENT
+                @Suppress("DEPRECATION")
+                win.navigationBarColor = android.graphics.Color.TRANSPARENT
+            }
+        }
+
         val progress = enterAnim.value
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.65f * progress))
+                .background(Color.Black.copy(alpha = scrimAlpha * progress))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -911,8 +1025,8 @@ fun OpalSafeBottomSheet(
             contentAlignment = Alignment.BottomCenter
         ) {
             Surface(
-                shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-                color = Color(0xFF0E100F),
+                shape = RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius),
+                color = OpalColors.SheetSurface,
                 shadowElevation = 24.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -922,7 +1036,7 @@ fun OpalSafeBottomSheet(
                     }
                     .graphicsLayer {
                         translationY = (1f - progress) * 320f
-                        alpha = 0.35f + 0.65f * progress
+                        alpha = 0.40f + 0.60f * progress
                         val s = 0.96f + 0.04f * progress
                         scaleX = s
                         scaleY = s
@@ -933,12 +1047,31 @@ fun OpalSafeBottomSheet(
                         onClick = {}
                     )
             ) {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Brush.verticalGradient(OpalColors.SheetGlowGradient)),
-                    content = content
-                )
+                        .background(OpalColors.SheetSurface)
+                        .drawWithCache {
+                            val radial = Brush.radialGradient(
+                                colors = listOf(
+                                    topGlowColor.copy(alpha = 0.22f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.5f, 0f),
+                                radius = (size.height * 0.48f).coerceAtLeast(180f)
+                            )
+                            onDrawBehind {
+                                drawRect(brush = radial)
+                            }
+                        }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding(),
+                        content = content
+                    )
+                }
             }
         }
     }
@@ -1290,160 +1423,24 @@ fun OpalHoldToConfirmButton(
     holdingText: String,
     onConfirmed: () -> Unit,
     modifier: Modifier = Modifier,
-    accentColor: Color = OpalColors.MintSage,
-    baseColor: Color = Color(0xFF1F2220),
+    accentColor: Color = OpalColors.RoseBright,
+    baseColor: Color = OpalColors.RoseMuted,
     textColor: Color = OpalColors.TextPrimary,
-    holdDurationMs: Int = 1400,
+    holdDurationMs: Int = 2000,
     enabled: Boolean = true,
-    doneText: String = "Done"
+    @Suppress("UNUSED_PARAMETER") doneText: String = "Done"
 ) {
-    val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val progress = remember { Animatable(0f) }
-    var isHolding by remember { mutableStateOf(false) }
-    var showDone by remember { mutableStateOf(false) }
-
-    val shimmerShift by rememberInfiniteTransition(label = "holdShimmer").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
-        label = "holdGradientShift"
+    HoldToConfirmButton(
+        label = idleText,
+        holdLabel = holdingText,
+        holdMillis = holdDurationMs,
+        onConfirm = onConfirmed,
+        modifier = modifier,
+        idleColor = baseColor,
+        activeFillColor = accentColor,
+        textColor = textColor,
+        enabled = enabled
     )
-
-    val scale by animateFloatAsState(
-        targetValue = when {
-            showDone -> 1.015f
-            isHolding -> 0.985f
-            else -> 1f
-        },
-        animationSpec = tween(120),
-        label = "holdButtonScale"
-    )
-    val borderCol by animateColorAsState(
-        targetValue = when {
-            showDone -> Color.White
-            isHolding -> Color(0xFF67E8F9).copy(alpha = 0.95f)
-            else -> accentColor.copy(alpha = 0.65f)
-        },
-        animationSpec = tween(150),
-        label = "holdButtonBorder"
-    )
-    val idleGradient = remember(baseColor, accentColor) {
-        Brush.verticalGradient(
-            listOf(
-                Color(
-                    red = (baseColor.red * 1.18f + accentColor.red * 0.14f).coerceIn(0f, 1f),
-                    green = (baseColor.green * 1.18f + accentColor.green * 0.14f).coerceIn(0f, 1f),
-                    blue = (baseColor.blue * 1.18f + accentColor.blue * 0.14f).coerceIn(0f, 1f)
-                ),
-                baseColor,
-                Color(
-                    red = (baseColor.red * 0.65f).coerceIn(0f, 1f),
-                    green = (baseColor.green * 0.65f).coerceIn(0f, 1f),
-                    blue = (baseColor.blue * 0.65f).coerceIn(0f, 1f)
-                )
-            )
-        )
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .graphicsLayer {
-                // Button stays rock-solid in place (0 translationX); feedback comes via haptic vibration + luminous sweep
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(CircleShape)
-            .background(idleGradient)
-            .border(
-                width = if (isHolding || showDone) 2.dp else 1.5.dp,
-                brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), borderCol)),
-                shape = CircleShape
-            )
-            .alpha(if (enabled) 1f else 0.45f)
-            .pointerInput(enabled, holdDurationMs) {
-                if (!enabled) return@pointerInput
-                detectTapGestures(
-                    onPress = {
-                        isHolding = true
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val holdJob = scope.launch {
-                            val steps = 12
-                            val stepDuration = (holdDurationMs / steps).coerceAtLeast(75)
-                            for (i in 1..steps) {
-                                progress.animateTo(
-                                    targetValue = i / steps.toFloat(),
-                                    animationSpec = tween(durationMillis = stepDuration, easing = LinearEasing)
-                                )
-                                if (i < steps) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            }
-                            isHolding = false
-                            showDone = true
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            delay(200L)
-                            showDone = false
-                            progress.snapTo(0f)
-                            onConfirmed()
-                        }
-                        tryAwaitRelease()
-                        if (holdJob.isActive) {
-                            holdJob.cancel()
-                            isHolding = false
-                            scope.launch {
-                                progress.animateTo(0f, animationSpec = tween(220))
-                            }
-                        }
-                    }
-                )
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        if (progress.value > 0f) {
-            val fillColors = if (shimmerShift > 0.5f) {
-                listOf(Color(0xFFCFFAFE), Color(0xFFE0E7FF), Color.White)
-            } else {
-                listOf(Color(0xFFE0F2FE), Color.White, Color(0xFFDCFCE7))
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxWidth(progress.value.coerceIn(0f, 1f))
-                    .fillMaxHeight()
-                    .background(Brush.horizontalGradient(fillColors))
-            )
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 20.dp)
-        ) {
-            AnimatedContent(
-                targetState = when {
-                    showDone -> 2
-                    isHolding -> 1
-                    else -> 0
-                },
-                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(110)) },
-                label = "holdLabelFade"
-            ) { state ->
-                val label = when (state) {
-                    2 -> doneText
-                    1 -> holdingText
-                    else -> idleText
-                }
-                Text(
-                    text = label,
-                    color = if (showDone || (state != 0 && progress.value > 0.45f)) Color.Black else textColor,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    }
 }
 
 /**
@@ -1823,6 +1820,33 @@ fun OpalBreathingUnblockDialog(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF000000)
+@Composable
+private fun OpalCardPreview() {
+    OpalFocusTheme(AppLanguage.EN) {
+        Box(
+            modifier = Modifier
+                .background(OpalColors.Background)
+                .padding(16.dp)
+        ) {
+            GlassCard {
+                Text(
+                    text = "Focus Flow Card",
+                    color = OpalColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Pure OLED #121212 surface with 7% border and 28dp corners.",
+                    color = OpalColors.TextSecondary,
+                    fontSize = 14.sp
+                )
             }
         }
     }

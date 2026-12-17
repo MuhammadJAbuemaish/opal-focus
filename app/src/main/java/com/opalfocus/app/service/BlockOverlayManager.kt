@@ -57,7 +57,10 @@ class BlockOverlayManager(
     private var floatingPillStartMillis: Long = 0L
     private var floatingTickerRunnable: Runnable? = null
 
-    fun canUseOverlay(): Boolean = Settings.canDrawOverlays(context)
+    fun canUseOverlay(): Boolean =
+        Settings.canDrawOverlays(context) || context is android.accessibilityservice.AccessibilityService
+
+    fun canUseApplicationOverlay(): Boolean = Settings.canDrawOverlays(context)
 
     fun isShowing(): Boolean = currentOverlay != null
 
@@ -452,10 +455,20 @@ class BlockOverlayManager(
             layoutFlags = layoutFlags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
         }
 
+        val windowType = if (context is android.accessibilityservice.AccessibilityService && !Settings.canDrawOverlays(context)) {
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        } else if (Settings.canDrawOverlays(context)) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else if (context is android.accessibilityservice.AccessibilityService) {
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        }
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            windowType,
             layoutFlags,
             PixelFormat.TRANSLUCENT
         ).apply {

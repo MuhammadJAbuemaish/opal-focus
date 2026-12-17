@@ -88,6 +88,12 @@ fun ProtectionScreen(
     var showSetPinDialog by remember { mutableStateOf(false) }
     var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var showStrictLockInfoDialog by remember { mutableStateOf(false) }
+    var showAccessibilityDisclosure by remember { mutableStateOf(false) }
+    var restoredBanner by remember { mutableStateOf(false) }
+    val liveConnected by viewModel.accessibilityLiveConnected.collectAsState()
+    val streak by viewModel.currentStreak.collectAsState()
+    val totalFocusMin by viewModel.totalFocusMinutes.collectAsState()
+    val todayStats by viewModel.todayStats.collectAsState()
 
     fun guardMutation(allowDuringStrict: Boolean = false, action: () -> Unit) {
         if (strictLockNow && !allowDuringStrict) {
@@ -232,9 +238,18 @@ fun ProtectionScreen(
                 )
                 PermissionRow(
                     title = s.permAccessibilityTitle,
-                    subtitle = s.permAccessibilitySub,
-                    granted = permissions.accessibilityEnabled,
-                    onClick = { PermissionHelper.openAccessibilitySettings(context) }
+                    subtitle = if (permissions.accessibilityEnabled && !liveConnected) {
+                        if (s.isArabic) "مفعل في الإعدادات لكن متوقف بالخلفية — اضغط لإعادة الربط أو تعطيل توفير البطارية."
+                        else "Enabled in Settings, binder not connected yet — check battery optimization."
+                    } else s.permAccessibilitySub,
+                    granted = permissions.accessibilityEnabled && liveConnected,
+                    onClick = {
+                        if (!config.accessibilityConsentAccepted) {
+                            showAccessibilityDisclosure = true
+                        } else {
+                            PermissionHelper.openAccessibilitySettings(context)
+                        }
+                    }
                 )
 
                 if (!permissions.accessibilityEnabled) {
@@ -343,6 +358,44 @@ fun ProtectionScreen(
                         viewModel.updateProtectionConfig(config.copy(autofocusOverlayEnabled = next))
                     }
                 )
+                ToggleRow(
+                    title = if (s.isArabic) "حظر المتصفحات غير المدعومة" else "Block unsupported browsers",
+                    subtitle = if (s.isArabic) "يحظر المتصفحات غير المعروفة أثناء تفعيل قواعد المواقع لمنع التحايل" else "Block unknown browsers while website rules are active",
+                    checked = config.blockUnsupportedBrowsers,
+                    enabled = true,
+                    onCheckedChange = { next ->
+                        guardMutation(allowDuringStrict = next) {
+                            viewModel.updateProtectionConfig(config.copy(blockUnsupportedBrowsers = next))
+                        }
+                    }
+                )
+                Spacer(Modifier.height(10.dp))
+                OpalOutlinedCapsuleButton(
+                    onClick = {
+                        val snap = com.opalfocus.app.domain.engine.MilestoneEngine.evaluate(
+                            streak = streak,
+                            cumulativeFocusMinutes = totalFocusMin,
+                            todayFocusMinutes = todayStats.focusMinutes
+                        )
+                        val earnedIds = snap.allStones.filter { it.unlocked }.map { it.definition.id }.toSet()
+                        viewModel.restoreMilestones(earnedIds)
+                        restoredBanner = true
+                    },
+                    borderColor = OpalColors.MintSage.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = when {
+                            restoredBanner && s.isArabic -> "تمت استعادة الإنجازات ✓"
+                            restoredBanner -> "Milestones restored ✓"
+                            s.isArabic -> "استعادة الأوسمة المكتسبة"
+                            else -> "Restore milestones"
+                        },
+                        color = OpalColors.MintSage,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
 
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -494,6 +547,18 @@ fun ProtectionScreen(
             dismissButton = {
                 TextButton(onClick = { showSetPinDialog = false }) { Text(s.cancel) }
             }
+        )
+    }
+
+    if (showAccessibilityDisclosure) {
+        com.opalfocus.app.ui.components.AccessibilityDisclosureDialog(
+            isArabic = s.isArabic,
+            onAccept = {
+                viewModel.updateProtectionConfig(config.copy(accessibilityConsentAccepted = true))
+                showAccessibilityDisclosure = false
+                PermissionHelper.openAccessibilitySettings(context)
+            },
+            onDecline = { showAccessibilityDisclosure = false }
         )
     }
 

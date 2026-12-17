@@ -1,11 +1,14 @@
 package com.opalfocus.app
 
 import android.app.Activity
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -78,6 +81,10 @@ class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<OpalViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         setContent {
             val language by viewModel.appLanguage.collectAsState()
@@ -208,8 +215,11 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
             }
         }
 
-        // Exact Opal 3-Tab Bottom Navigation Bar ("Home" | "My apps" | "Timer") — hidden cleanly when active Timer is full-screen
-        if (!timerSessionFullscreen) {
+        // Exact Opal 3-Tab Bottom Navigation Bar — visible on Home, My apps, Timer setup, and Milestones;
+        // hidden ONLY during active running full-screen Timer (and Settings/All Rules/Onboarding)
+        val showBottomNav = !timerSessionFullscreen &&
+            (subRoute == SubRoute.NONE || subRoute == SubRoute.MILESTONES)
+        if (showBottomNav) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -217,9 +227,9 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color(0x00050506),
-                                Color(0xEB07090B),
-                                Color(0xFF050506)
+                                Color(0x00000000),
+                                Color(0xEB000000),
+                                Color(0xFF000000)
                             )
                         )
                     )
@@ -233,8 +243,9 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     tabs.forEachIndexed { index, tab ->
-                        val selected = subRoute == SubRoute.NONE && currentTab == index
-                        val tint = if (selected) OpalColors.MintSage else OpalColors.TextMuted
+                        val selected = (subRoute == SubRoute.NONE && currentTab == index) ||
+                            (subRoute == SubRoute.MILESTONES && index == 0)
+                        val tint = if (selected) OpalColors.MintSage else OpalColors.TextSecondary
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
@@ -247,9 +258,9 @@ private fun OpalMainScaffold(viewModel: OpalViewModel) {
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = if (selected) Color(0xFF1F2723) else Color.Transparent,
+                                color = if (selected) OpalColors.MintPillBg else Color.Transparent,
                                 modifier = Modifier
-                                    .width(62.dp)
+                                    .width(64.dp)
                                     .height(34.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {

@@ -39,6 +39,8 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     val appLanguage = repo.appLanguage
     val onboardingCompleted = repo.onboardingCompleted
     val userName = repo.userName
+    val revealedMilestones = repo.revealedMilestones
+    val accessibilityLiveConnected = com.opalfocus.app.service.ServiceStatusMonitor.isLiveConnected
 
     private val _permissionStatus = MutableStateFlow(PermissionHelper.getStatus(app))
     val permissionStatus: StateFlow<PermissionStatus> = _permissionStatus.asStateFlow()
@@ -102,6 +104,8 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     fun updateProtectionConfig(config: ProtectionConfig) = repo.updateProtectionConfig(config)
 
     fun setLanguage(language: AppLanguage) = repo.setLanguage(language)
+    fun revealMilestone(id: String) = repo.revealMilestone(id)
+    fun restoreMilestones(earnedIds: Set<String>) = repo.restoreMilestones(earnedIds)
     fun updateUserName(name: String) = repo.updateUserName(name)
     fun completeOnboarding(selectedApps: Set<String>?, userName: String? = null) =
         repo.completeOnboarding(selectedApps, userName)

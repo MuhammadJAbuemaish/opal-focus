@@ -70,6 +70,11 @@ class FocusRepository(
     private val _userName = MutableStateFlow(prefs.getString(KEY_USER_NAME, "").orEmpty())
     val userName: StateFlow<String> = _userName.asStateFlow()
 
+    private val _revealedMilestones = MutableStateFlow(
+        prefs.getStringSet(KEY_REVEALED_MILESTONES, emptySet()).orEmpty().toSet()
+    )
+    val revealedMilestones: StateFlow<Set<String>> = _revealedMilestones.asStateFlow()
+
     init {
         refreshAll()
     }
@@ -219,6 +224,8 @@ class FocusRepository(
             .putBoolean(KEY_BLOCK_ADULT_WEB, config.blockAdultWebsites)
             .putString(KEY_NEVER_ALLOWED_PKGS, config.neverAllowedPackages.joinToString(","))
             .putString(KEY_BLOCKED_DOMAINS, config.blockedDomains.joinToString(","))
+            .putBoolean(KEY_BLOCK_UNSUPPORTED_BROWSERS, config.blockUnsupportedBrowsers)
+            .putBoolean(KEY_ACCESSIBILITY_CONSENT, config.accessibilityConsentAccepted)
             .apply()
 
         val active = _activeSession.value
@@ -237,6 +244,18 @@ class FocusRepository(
     fun setLanguage(language: AppLanguage) {
         _appLanguage.value = language
         prefs.edit().putString(KEY_LANGUAGE, language.code).apply()
+    }
+
+    fun revealMilestone(id: String) {
+        val next = _revealedMilestones.value + id
+        _revealedMilestones.value = next
+        prefs.edit().putStringSet(KEY_REVEALED_MILESTONES, next).apply()
+    }
+
+    fun restoreMilestones(earnedIds: Set<String>) {
+        val next = _revealedMilestones.value + earnedIds
+        _revealedMilestones.value = next
+        prefs.edit().putStringSet(KEY_REVEALED_MILESTONES, next).apply()
     }
 
     fun updateUserName(name: String) {
@@ -373,7 +392,9 @@ class FocusRepository(
         neverAllowedPackages = prefs.getString(KEY_NEVER_ALLOWED_PKGS, "")
             .orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
         blockedDomains = prefs.getString(KEY_BLOCKED_DOMAINS, "")
-            .orEmpty().split(",").filter { it.isNotBlank() }.toSet()
+            .orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
+        blockUnsupportedBrowsers = prefs.getBoolean(KEY_BLOCK_UNSUPPORTED_BROWSERS, false),
+        accessibilityConsentAccepted = prefs.getBoolean(KEY_ACCESSIBILITY_CONSENT, false)
     )
 
     companion object {
@@ -387,6 +408,9 @@ class FocusRepository(
         private const val KEY_BLOCK_ADULT_WEB = "block_adult_web"
         private const val KEY_NEVER_ALLOWED_PKGS = "never_allowed_pkgs"
         private const val KEY_BLOCKED_DOMAINS = "blocked_domains"
+        private const val KEY_BLOCK_UNSUPPORTED_BROWSERS = "block_unsupported_browsers"
+        private const val KEY_ACCESSIBILITY_CONSENT = "accessibility_consent_accepted"
+        private const val KEY_REVEALED_MILESTONES = "revealed_milestone_ids"
         private const val KEY_TOTAL_GEMS = "total_gems"
         private const val KEY_TOTAL_FOCUS_MIN = "total_focus_minutes"
         private const val KEY_STREAK = "streak_days"

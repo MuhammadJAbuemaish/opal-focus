@@ -8,6 +8,12 @@ enum class MilestoneCategory {
     FOCUS_HOURS
 }
 
+enum class MilestoneRevealState {
+    LOCKED,
+    EARNED_UNREVEALED,
+    REVEALED
+}
+
 data class MilestoneDefinition(
     val id: String,
     val title: String,
@@ -24,6 +30,8 @@ data class MilestoneProgress(
     val threshold: Int,
     val ratio: Float,
     val unlocked: Boolean,
+    val revealState: MilestoneRevealState,
+    val dimAlpha: Float,
     val progressText: String
 )
 
@@ -33,6 +41,7 @@ data class MilestoneSnapshot(
     val summaryStrip: List<MilestoneProgress>,
     val allStones: List<MilestoneProgress>,
     val collectedCount: Int,
+    val unrevealedCount: Int,
     val totalCount: Int,
     val effectiveStreak: Int,
     val effectiveFocusMinutes: Int,
@@ -40,10 +49,10 @@ data class MilestoneSnapshot(
 )
 
 /**
- * Pure Kotlin Milestone & Gem progression engine matching Opal Pro's 25 core achievements:
+ * Pure Kotlin Milestone & Gem state machine:
  * - 13 Day Streak stones: First (1d) -> Immortal (1,000d)
  * - 12 Focus Hours stones: Driven (10h) -> Masterful (10,000h)
- * Progress ratios advance smoothly down to exact focus minutes so users see continuous visual growth.
+ * Supports LOCKED -> EARNED_UNREVEALED ("Tap to reveal") -> REVEALED with progressive tier dimming.
  */
 object MilestoneEngine {
 
@@ -78,10 +87,18 @@ object MilestoneEngine {
         MilestoneDefinition("hours_10000", "Masterful", "متقن", MilestoneCategory.FOCUS_HOURS, 10000, 2)
     )
 
+    private fun tierDimAlpha(indexInSection: Int): Float = when (indexInSection / 3) {
+        0 -> 1.0f
+        1 -> 0.85f
+        2 -> 0.65f
+        else -> 0.45f
+    }
+
     fun evaluate(
         streak: Int,
         cumulativeFocusMinutes: Int,
-        todayFocusMinutes: Int = 0
+        todayFocusMinutes: Int = 0,
+        revealedIds: Set<String> = emptySet()
     ): MilestoneSnapshot {
         val effectiveFocusMinutes = maxOf(cumulativeFocusMinutes, todayFocusMinutes).coerceAtLeast(0)
         val effectiveHoursInt = effectiveFocusMinutes / 60
@@ -92,56 +109,71 @@ object MilestoneEngine {
         }
         val numFmt = NumberFormat.getIntegerInstance(Locale.US)
 
-        val streakStones = DAY_STREAK_DEFINITIONS.map { def ->
+        val streakStones = DAY_STREAK_DEFINITIONS.mapIndexed { idx, def ->
             val currentDays = effectiveStreak.coerceAtMost(def.threshold)
-            val unlocked = currentDays >= def.threshold
-            val ratio = if (unlocked) {
-                1f
-            } else {
-                (currentDays.toFloat() / def.threshold.toFloat()).coerceIn(0f, 1f)
+            val earned = currentDays >= def.threshold
+            val ratio = if (earned) 1f else (currentDays.toFloat() / def.threshold.toFloat()).coerceIn(0f, 1f)
+            val state = when {
+                !earned -> MilestoneRevealState.LOCKED
+                def.id in revealedIds -> MilestoneRevealState.REVEALED
+                else -> MilestoneRevealState.EARNED_UNREVEALED
             }
             val fmtCur = numFmt.format(currentDays)
             val fmtReq = numFmt.format(def.threshold)
+            val label = when (state) {
+                MilestoneRevealState.REVEALED -> if (def.threshold == 1) "1 day" else "$fmtReq days"
+                MilestoneRevealState.EARNED_UNREVEALED -> "Tap to reveal"
+                MilestoneRevealState.LOCKED -> if (def.threshold == 1) "$fmtCur/1 day" else "$fmtCur/$fmtReq days"
+            }
             MilestoneProgress(
                 definition = def,
                 title = def.title,
                 currentValue = currentDays,
                 threshold = def.threshold,
                 ratio = ratio,
-                unlocked = unlocked,
-                progressText = if (def.threshold == 1) "$fmtCur/1 day" else "$fmtCur/$fmtReq days"
+                unlocked = earned,
+                revealState = state,
+                dimAlpha = if (state == MilestoneRevealState.LOCKED) tierDimAlpha(idx) else 1f,
+                progressText = label
             )
         }
 
-        val focusHourStones = FOCUS_HOUR_DEFINITIONS.map { def ->
+        val focusHourStones = FOCUS_HOUR_DEFINITIONS.mapIndexed { idx, def ->
             val targetMinutes = def.threshold.toLong() * 60L
-            val unlocked = effectiveFocusMinutes.toLong() >= targetMinutes
+            val earned = effectiveFocusMinutes.toLong() >= targetMinutes
             val currentHours = effectiveHoursInt.coerceAtMost(def.threshold)
-            val ratio = if (unlocked) {
-                1f
-            } else {
-                (effectiveFocusMinutes.toFloat() / targetMinutes.toFloat()).coerceIn(0f, 1f)
+            val ratio = if (earned) 1f else (effectiveFocusMinutes.toFloat() / targetMinutes.toFloat()).coerceIn(0f, 1f)
+            val state = when {
+                !earned -> MilestoneRevealState.LOCKED
+                def.id in revealedIds -> MilestoneRevealState.REVEALED
+                else -> MilestoneRevealState.EARNED_UNREVEALED
             }
             val fmtCur = numFmt.format(currentHours)
             val fmtReq = numFmt.format(def.threshold)
+            val label = when (state) {
+                MilestoneRevealState.REVEALED -> "$fmtReq hours"
+                MilestoneRevealState.EARNED_UNREVEALED -> "Tap to reveal"
+                MilestoneRevealState.LOCKED -> "$fmtCur/$fmtReq hours"
+            }
             MilestoneProgress(
                 definition = def,
                 title = def.title,
                 currentValue = currentHours,
                 threshold = def.threshold,
                 ratio = ratio,
-                unlocked = unlocked,
-                progressText = "$fmtCur/$fmtReq hours"
+                unlocked = earned,
+                revealState = state,
+                dimAlpha = if (state == MilestoneRevealState.LOCKED) tierDimAlpha(idx) else 1f,
+                progressText = label
             )
         }
 
-        // Top 5 summary strip shown on Milestones header matching Opal Pro
         val summaryStrip = listOf(
-            streakStones[0], // First (1d)
-            streakStones[1], // Invested (3d)
-            streakStones[2], // Steadfast (7d)
-            focusHourStones[0], // Driven (10h)
-            focusHourStones[1] // Persevering (24h)
+            streakStones[0],
+            streakStones[1],
+            streakStones[2],
+            focusHourStones[0],
+            focusHourStones[1]
         )
         val allStones = streakStones + focusHourStones
 
@@ -151,6 +183,7 @@ object MilestoneEngine {
             summaryStrip = summaryStrip,
             allStones = allStones,
             collectedCount = allStones.count { it.unlocked },
+            unrevealedCount = allStones.count { it.revealState == MilestoneRevealState.EARNED_UNREVEALED },
             totalCount = allStones.size,
             effectiveStreak = effectiveStreak,
             effectiveFocusMinutes = effectiveFocusMinutes,

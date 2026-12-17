@@ -28,7 +28,8 @@ class OpalDatabaseHelper(private val appContext: Context) :
                 end_time INTEGER NOT NULL,
                 is_active INTEGER NOT NULL,
                 snooze_count INTEGER NOT NULL,
-                break_end INTEGER NOT NULL
+                break_end INTEGER NOT NULL,
+                target_domains TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
@@ -45,7 +46,8 @@ class OpalDatabaseHelper(private val appContext: Context) :
                 end_minute INTEGER NOT NULL,
                 days_of_week TEXT NOT NULL,
                 is_enabled INTEGER NOT NULL,
-                snoozed_until INTEGER NOT NULL
+                snoozed_until INTEGER NOT NULL,
+                target_domains TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
@@ -62,7 +64,8 @@ class OpalDatabaseHelper(private val appContext: Context) :
                 is_enabled INTEGER NOT NULL,
                 per_open_limit INTEGER NOT NULL DEFAULT 5,
                 days_of_week TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7',
-                snoozed_until INTEGER NOT NULL DEFAULT 0
+                snoozed_until INTEGER NOT NULL DEFAULT 0,
+                target_domains TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
@@ -99,6 +102,11 @@ class OpalDatabaseHelper(private val appContext: Context) :
             runCatching { db.execSQL("ALTER TABLE app_limits ADD COLUMN per_open_limit INTEGER NOT NULL DEFAULT 5") }
             runCatching { db.execSQL("ALTER TABLE app_limits ADD COLUMN days_of_week TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7'") }
             runCatching { db.execSQL("ALTER TABLE app_limits ADD COLUMN snoozed_until INTEGER NOT NULL DEFAULT 0") }
+        }
+        if (oldVersion < 3) {
+            runCatching { db.execSQL("ALTER TABLE focus_sessions ADD COLUMN target_domains TEXT NOT NULL DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE schedule_rules ADD COLUMN target_domains TEXT NOT NULL DEFAULT ''") }
+            runCatching { db.execSQL("ALTER TABLE app_limits ADD COLUMN target_domains TEXT NOT NULL DEFAULT ''") }
         }
     }
 
@@ -189,6 +197,7 @@ class OpalDatabaseHelper(private val appContext: Context) :
             null
         ).use { cursor ->
             if (!cursor.moveToFirst()) return null
+            val domainsIdx = cursor.getColumnIndex("target_domains")
             return FocusSession(
                 id = cursor.getString(cursor.getColumnIndexOrThrow("id")),
                 name = cursor.getString(cursor.getColumnIndexOrThrow("name")),
@@ -199,7 +208,8 @@ class OpalDatabaseHelper(private val appContext: Context) :
                 endTimeMillis = cursor.getLong(cursor.getColumnIndexOrThrow("end_time")),
                 isActive = cursor.getInt(cursor.getColumnIndexOrThrow("is_active")) == 1,
                 snoozeCount = cursor.getInt(cursor.getColumnIndexOrThrow("snooze_count")),
-                breakEndMillis = cursor.getLong(cursor.getColumnIndexOrThrow("break_end"))
+                breakEndMillis = cursor.getLong(cursor.getColumnIndexOrThrow("break_end")),
+                targetDomains = if (domainsIdx >= 0) decodeSet(cursor.getString(domainsIdx)) else emptySet()
             )
         }
     }
@@ -221,6 +231,7 @@ class OpalDatabaseHelper(private val appContext: Context) :
                 put("is_active", if (session.isActive) 1 else 0)
                 put("snooze_count", session.snoozeCount)
                 put("break_end", session.breakEndMillis)
+                put("target_domains", session.targetDomains.joinToString(","))
             }
             writableDatabase.insertWithOnConflict("focus_sessions", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
             writableDatabase.setTransactionSuccessful()
@@ -232,6 +243,7 @@ class OpalDatabaseHelper(private val appContext: Context) :
     fun getAllSchedules(): List<ScheduleRule> {
         val list = mutableListOf<ScheduleRule>()
         readableDatabase.rawQuery("SELECT * FROM schedule_rules ORDER BY start_minute ASC", null).use { cursor ->
+            val domainsIdx = cursor.getColumnIndex("target_domains")
             while (cursor.moveToNext()) {
                 list.add(
                     ScheduleRule(
@@ -244,7 +256,8 @@ class OpalDatabaseHelper(private val appContext: Context) :
                         endMinuteOfDay = cursor.getInt(cursor.getColumnIndexOrThrow("end_minute")),
                         daysOfWeek = decodeIntSet(cursor.getString(cursor.getColumnIndexOrThrow("days_of_week"))),
                         isEnabled = cursor.getInt(cursor.getColumnIndexOrThrow("is_enabled")) == 1,
-                        snoozedUntilMillis = cursor.getLong(cursor.getColumnIndexOrThrow("snoozed_until"))
+                        snoozedUntilMillis = cursor.getLong(cursor.getColumnIndexOrThrow("snoozed_until")),
+                        targetDomains = if (domainsIdx >= 0) decodeSet(cursor.getString(domainsIdx)) else emptySet()
                     )
                 )
             }
@@ -266,6 +279,7 @@ class OpalDatabaseHelper(private val appContext: Context) :
             put("days_of_week", rule.daysOfWeek.sorted().joinToString(","))
             put("is_enabled", if (rule.isEnabled) 1 else 0)
             put("snoozed_until", rule.snoozedUntilMillis)
+            put("target_domains", rule.targetDomains.joinToString(","))
         }
         db.insertWithOnConflict("schedule_rules", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -281,6 +295,7 @@ class OpalDatabaseHelper(private val appContext: Context) :
                 val perOpenIdx = cursor.getColumnIndex("per_open_limit")
                 val daysIdx = cursor.getColumnIndex("days_of_week")
                 val snoozeIdx = cursor.getColumnIndex("snoozed_until")
+                val domainsIdx = cursor.getColumnIndex("target_domains")
                 val daysParsed = if (daysIdx >= 0) decodeIntSet(cursor.getString(daysIdx)) else emptySet()
                 list.add(
                     AppLimitRule(
@@ -293,7 +308,8 @@ class OpalDatabaseHelper(private val appContext: Context) :
                         isEnabled = cursor.getInt(cursor.getColumnIndexOrThrow("is_enabled")) == 1,
                         perOpenLimitMinutes = if (perOpenIdx >= 0) cursor.getInt(perOpenIdx) else 5,
                         daysOfWeek = daysParsed.ifEmpty { setOf(1, 2, 3, 4, 5, 6, 7) },
-                        snoozedUntilMillis = if (snoozeIdx >= 0) cursor.getLong(snoozeIdx) else 0L
+                        snoozedUntilMillis = if (snoozeIdx >= 0) cursor.getLong(snoozeIdx) else 0L,
+                        targetDomains = if (domainsIdx >= 0) decodeSet(cursor.getString(domainsIdx)) else emptySet()
                     )
                 )
             }
@@ -313,6 +329,7 @@ class OpalDatabaseHelper(private val appContext: Context) :
             put("per_open_limit", limit.perOpenLimitMinutes)
             put("days_of_week", limit.daysOfWeek.sorted().joinToString(","))
             put("snoozed_until", limit.snoozedUntilMillis)
+            put("target_domains", limit.targetDomains.joinToString(","))
         }
         writableDatabase.insertWithOnConflict("app_limits", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -424,6 +441,6 @@ class OpalDatabaseHelper(private val appContext: Context) :
 
     companion object {
         private const val DB_NAME = "opal_focus.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
     }
 }

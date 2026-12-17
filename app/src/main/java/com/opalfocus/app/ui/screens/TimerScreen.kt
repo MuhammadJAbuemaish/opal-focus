@@ -86,6 +86,8 @@ import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.ui.OpalViewModel
 import com.opalfocus.app.ui.components.AppPickerDialog
 import com.opalfocus.app.ui.components.DifficultySelector
+import com.opalfocus.app.ui.components.HoldToConfirmButton
+import com.opalfocus.app.ui.components.LcdClock
 import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalBreathingUnblockDialog
 import com.opalfocus.app.ui.components.OpalCapsuleButton
@@ -287,8 +289,8 @@ fun TimerScreen(viewModel: OpalViewModel) {
                 ) {
                     showLeaveEarlySheet = true
                 }
-                // Full-Screen Dimmed Opal Focus Canvas (matches Opal running session screen)
-                Box(modifier = Modifier.fillMaxSize()) {
+                // Full-Screen Dark Cave/Stone Canvas fading cleanly to pure #000000 in bottom ~20%
+                Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                     if (activePresetArtRes != null) {
                         Image(
                             painter = painterResource(id = activePresetArtRes),
@@ -296,7 +298,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .alpha(0.24f)
+                                .alpha(0.32f)
                         )
                     }
                     Box(
@@ -304,138 +306,40 @@ fun TimerScreen(viewModel: OpalViewModel) {
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(
-                                        Color(0xD805070B),
-                                        Color(0x98080D12),
-                                        Color(0xEE040608)
-                                    )
+                                    0.0f to Color(0xAA000000),
+                                    0.45f to Color(0x66060B0C),
+                                    0.80f to Color(0xF0000000),
+                                    1.0f to Color.Black
                                 )
                             )
                     )
 
-                    // Top-left X button + optional Hard Mode indicator
-                    Row(
+                    // Plain white X (no circle, no border) at top-left matching reference
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(horizontal = 18.dp, vertical = 20.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 24.dp, vertical = 22.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0x551A1F24),
-                            border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = if (s.isArabic) "إنهاء مبكر" else "Leave early",
+                            tint = Color.White,
                             modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
+                                .align(Alignment.CenterStart)
+                                .size(28.dp)
                                 .clickable { showLeaveEarlySheet = true }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = if (s.isArabic) "إنهاء مبكر" else "Leave early",
-                                    tint = OpalColors.TextPrimary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-
-                        if (currentSession.difficulty == DifficultyLevel.DEEP_FOCUS) {
-                            PillBadge(
-                                text = if (s.isArabic) "الوضع الصارم" else "Hard mode",
-                                color = OpalColors.Crimson
-                            )
-                        }
+                        )
                     }
 
-                    // Centered 3D LCD Clock Bezel + Session Status Pill
-                    Column(
+                    // Pure Canvas 7-Segment LcdClock centered cleanly with NO extra chips underneath
+                    Box(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(horizontal = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                            .padding(horizontal = 20.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        OpalRetroLcdClockBezel(remainingMillis = remainingMillis, isRunningGlow = true)
-
-                        val targetCount = currentSession.targetPackages.size
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0x5512161B),
-                            border = BorderStroke(1.dp, Color(0x28FFFFFF))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Shield,
-                                    contentDescription = null,
-                                    tint = OpalColors.MintSage,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                val detailText = if (currentSession.blockMode == BlockMode.ALLOW_ONLY) {
-                                    if (s.isArabic) "${currentSession.name} • $targetCount تطبيقات مسموحة"
-                                    else "${currentSession.name} • Allow $targetCount only"
-                                } else {
-                                    if (s.isArabic) "${currentSession.name} • $targetCount تطبيقات محظورة"
-                                    else "${currentSession.name} • $targetCount apps blocked"
-                                }
-                                Text(
-                                    text = detailText,
-                                    color = OpalColors.TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                        }
-
-                        if (breakRemainingMillis > 0L) {
-                            val bSec = breakRemainingMillis / 1000L
-                            val bMin = bSec / 60L
-                            val bRem = bSec % 60L
-                            PillBadge(
-                                text = if (s.isArabic) {
-                                    String.format(Locale.US, "استراحة نشطة %02d:%02d", bMin, bRem)
-                                } else {
-                                    String.format(Locale.US, "Break active • %02d:%02d", bMin, bRem)
-                                },
-                                color = OpalColors.Amber
-                            )
-                        } else if (currentSession.difficulty != DifficultyLevel.DEEP_FOCUS) {
-                            OpalOutlinedCapsuleButton(
-                                onClick = { showBreathingBreakDialog = true },
-                                borderColor = Color(0x38FFFFFF),
-                                modifier = Modifier.width(236.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.SelfImprovement,
-                                    contentDescription = null,
-                                    tint = OpalColors.MintSage,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(s.takeBreak5m, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = OpalColors.Crimson,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = s.deepFocusLockedMsg,
-                                    color = OpalColors.Crimson.copy(alpha = 0.92f),
-                                    fontSize = 12.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
+                        LcdClock(remainingMillis = remainingMillis, isRunningGlow = true)
                     }
                 }
             } else {
@@ -449,11 +353,11 @@ fun TimerScreen(viewModel: OpalViewModel) {
                     Text(
                         text = s.timerTitle,
                         color = OpalColors.TextPrimary,
-                        fontSize = 30.sp,
+                        fontSize = 40.sp,
                         fontWeight = FontWeight.Bold
                     )
 
-                    OpalRetroLcdClockBezel(remainingMillis = remainingMillis, isRunningGlow = false)
+                    LcdClock(remainingMillis = remainingMillis, isRunningGlow = false)
 
                     // -  [ 30m ]  + Stepper Row using Opal's progressive duration list
                     val durations = RuleEvaluator.SESSION_DURATIONS_MINUTES
@@ -887,79 +791,69 @@ fun TimerScreen(viewModel: OpalViewModel) {
 
     if (showLeaveEarlySheet && currentSession != null) {
         OpalSafeBottomSheet(
-            onBackPressed = { showLeaveEarlySheet = false }
+            onBackPressed = { showLeaveEarlySheet = false },
+            topCornerRadius = 54.dp,
+            topGlowColor = OpalColors.RoseIcon,
+            scrimAlpha = 0.80f
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(listOf(Color(0xFF191D26), Color(0xFF111317)))
-                    )
-                    .padding(horizontal = 22.dp, vertical = 20.dp),
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // Drag handle 44x4dp gray pill
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .width(44.dp)
+                        .height(4.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF202530)),
+                        .background(Color(0x55FFFFFF))
+                )
+                Spacer(Modifier.height(4.dp))
+                // 70dp circle with 1.5dp gray border and Rose door icon (#FF5C7A)
+                Box(
+                    modifier = Modifier
+                        .size(70.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, Color(0xFF48484A), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                         contentDescription = null,
-                        tint = OpalColors.Crimson,
-                        modifier = Modifier.size(26.dp)
+                        tint = OpalColors.RoseIcon,
+                        modifier = Modifier.size(30.dp)
                     )
                 }
                 Text(
                     text = if (s.isArabic) "مغادرة الجلسة مبكراً؟" else "Leave early?",
                     color = OpalColors.TextPrimary,
-                    fontSize = 23.sp,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = if (currentSession.difficulty == DifficultyLevel.DEEP_FOCUS) {
                         s.deepFocusLockedMsg
                     } else if (s.isArabic) {
-                        "لا تستسلم، هناك سبب دفعك لبدء هذه الجلسة."
+                        "لا تستسلم، تذكر السبب الذي دفعك لبدء هذه الجلسة."
                     } else {
                         "Don't give up, there's a reason you started this."
                     },
                     color = OpalColors.TextSecondary,
-                    fontSize = 14.sp,
+                    fontSize = 16.sp,
                     textAlign = TextAlign.Center
                 )
 
                 if (currentSession.difficulty != DifficultyLevel.DEEP_FOCUS) {
-                    OpalOutlinedCapsuleButton(
-                        onClick = {
-                            showLeaveEarlySheet = false
-                            guardTimerMutation { showBreathingBreakDialog = true }
-                        },
-                        borderColor = OpalColors.MintSage.copy(alpha = 0.55f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            Icons.Default.SelfImprovement,
-                            contentDescription = null,
-                            tint = OpalColors.MintSage,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(s.takeBreak5m, color = OpalColors.MintSage, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    OpalHoldToConfirmButton(
-                        idleText = if (s.isArabic) "اضغط مطولاً للمغادرة" else "Hold to leave",
-                        holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
-                        doneText = if (s.isArabic) "تم" else "Done",
-                        accentColor = OpalColors.Crimson,
-                        baseColor = Color(0xFF232936),
-                        textColor = Color.White,
-                        holdDurationMs = 1500,
-                        onConfirmed = {
+                    HoldToConfirmButton(
+                        label = if (s.isArabic) "اضغط مطولاً للمغادرة" else "Hold to leave",
+                        holdLabel = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
+                        holdMillis = 2000,
+                        idleColor = OpalColors.RoseMuted,
+                        activeFillColor = OpalColors.RoseBright,
+                        onConfirm = {
                             showLeaveEarlySheet = false
                             guardTimerMutation { viewModel.endSessionEarly() }
                         }
@@ -971,12 +865,12 @@ fun TimerScreen(viewModel: OpalViewModel) {
                 ) {
                     Text(
                         text = if (s.isArabic) "تراجع" else "Never mind",
-                        color = OpalColors.TextPrimary,
-                        fontSize = 15.sp,
+                        color = Color.White,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
             }
         }
     }
@@ -1003,95 +897,6 @@ fun TimerScreen(viewModel: OpalViewModel) {
                 action()
             }
         )
-    }
-}
-
-@Composable
-private fun OpalRetroLcdClockBezel(
-    remainingMillis: Long,
-    isRunningGlow: Boolean
-) {
-    val glowPulse by rememberInfiniteTransition(label = "lcdGlow").animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(2400), RepeatMode.Reverse),
-        label = "lcdGlowAlpha"
-    )
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 310.dp)
-                .height(148.dp)
-        ) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(if (isRunningGlow) 0x3370B8FF else 0x226B8594).copy(alpha = 0.25f * glowPulse),
-                        Color.Transparent
-                    ),
-                    center = Offset(size.width / 2f, size.height / 2f),
-                    radius = size.width * 0.52f
-                )
-            )
-        }
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF0E1214),
-            border = BorderStroke(
-                4.dp,
-                Brush.verticalGradient(listOf(Color(0xFF3B4044), Color(0xFF171A1C)))
-            ),
-            shadowElevation = 18.dp,
-            modifier = Modifier
-                .fillMaxWidth(0.86f)
-                .widthIn(max = 286.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF728D9C), Color(0xFF5D7886), Color(0xFF4C6572))
-                        )
-                    )
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(listOf(Color(0x44FFFFFF), Color(0x22000000))),
-                        shape = RoundedCornerShape(22.dp)
-                    )
-                    .padding(vertical = 22.dp, horizontal = 18.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val totalSec = (remainingMillis / 1000L).coerceAtLeast(0L)
-                val hrs = totalSec / 3600L
-                val mins = (totalSec % 3600L) / 60L
-                val secs = totalSec % 60L
-                val clockText = if (hrs > 0) {
-                    String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
-                } else {
-                    String.format(Locale.US, "%02d:%02d", mins, secs)
-                }
-                Text(
-                    text = clockText,
-                    color = Color(0xFF0D1316),
-                    fontSize = when {
-                        hrs >= 100 -> 28.sp
-                        hrs > 0 -> 35.sp
-                        else -> 46.sp
-                    },
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = if (hrs >= 100) 1.sp else 2.sp,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
     }
 }
 

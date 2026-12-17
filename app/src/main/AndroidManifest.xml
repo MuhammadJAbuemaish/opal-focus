@@ -30,6 +30,23 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!-- Tactile amplitude-ramping haptics for hold-to-confirm gestures -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Android 11+ browser package visibility for unsupported-browser guard & domain blocking -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
+        </intent>
+    </queries>
+
     <application
         android:name=".OpalFocusApp"
         android:allowBackup="false"

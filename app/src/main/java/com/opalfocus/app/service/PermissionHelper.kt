@@ -18,10 +18,11 @@ data class PermissionStatus(
     val accessibilityEnabled: Boolean,
     val overlayGranted: Boolean,
     val deviceAdminActive: Boolean,
-    val batteryOptimizationIgnored: Boolean
+    val batteryOptimizationIgnored: Boolean,
+    val accessibilityLiveConnected: Boolean = ServiceStatusMonitor.isConnected()
 ) {
     val coreBlockingReady: Boolean
-        get() = accessibilityEnabled && overlayGranted && usageStatsGranted
+        get() = accessibilityEnabled && usageStatsGranted
 
     val allRecommendedReady: Boolean
         get() = coreBlockingReady && deviceAdminActive && batteryOptimizationIgnored
@@ -34,7 +35,8 @@ object PermissionHelper {
         accessibilityEnabled = isAccessibilityEnabled(context),
         overlayGranted = Settings.canDrawOverlays(context),
         deviceAdminActive = isDeviceAdminActive(context),
-        batteryOptimizationIgnored = isBatteryOptimizationIgnored(context)
+        batteryOptimizationIgnored = isBatteryOptimizationIgnored(context),
+        accessibilityLiveConnected = ServiceStatusMonitor.isConnected()
     )
 
     fun hasUsageStats(context: Context): Boolean {

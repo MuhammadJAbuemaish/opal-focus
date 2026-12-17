@@ -225,6 +225,163 @@ object RuleEvaluator {
     }
 
     /**
+     * Unified RuleEngine evaluation for Websites & Browsers:
+     * Combines Never Allowed, Adult Filter override, Allow-Only mode, Active Focus Sessions,
+     * Schedules, and App Limits cleanly with shared precedence.
+     */
+    fun evaluateWebsite(
+        browserPackage: String,
+        detectedCandidates: List<String>,
+        nowMillis: Long,
+        activeSession: FocusSession?,
+        schedules: List<ScheduleRule>,
+        appLimits: List<AppLimitRule>,
+        blockExplicitSites: Boolean,
+        neverAllowedDomains: Set<String>,
+        alwaysAllowedDomains: Set<String> = emptySet(),
+        usageMinutesProvider: (String) -> Int = { 0 },
+        openCountProvider: (String) -> Int = { 0 }
+    ): BlockDecision {
+        // 1. Explicit & Never Allowed domains ALWAYS override schedules & allow-only
+        val neverMatch = DomainMatcher.findBlockedMatch(
+            candidates = detectedCandidates,
+            blockExplicitSites = blockExplicitSites,
+            customBlockedDomains = neverAllowedDomains
+        )
+        if (neverMatch != null) {
+            return BlockDecision.Blocked(
+                reasonTitle = "Never Allowed Website",
+                reasonSubtitle = "Blocked '$neverMatch' permanently via Never Allowed.",
+                ruleName = "Never Allowed",
+                difficulty = DifficultyLevel.DEEP_FOCUS,
+                unlockAtMillis = 0L,
+                targetPackage = browserPackage,
+                customTargetLabel = neverMatch
+            )
+        }
+
+        // Check Always Allowed whitelist unless Allow-Only doesn't include it
+        if (alwaysAllowedDomains.isNotEmpty() &&
+            DomainMatcher.findBlockedMatch(detectedCandidates, false, alwaysAllowedDomains) != null
+        ) {
+            return BlockDecision.Allowed
+        }
+
+        val candidates = mutableListOf<BlockDecision.Blocked>()
+
+        // 2. Active Focus Session domains (or Allow-Only websites)
+        if (activeSession != null && activeSession.isActive &&
+            nowMillis < activeSession.endTimeMillis && nowMillis >= activeSession.breakEndMillis
+        ) {
+            if (activeSession.blockMode == BlockMode.ALLOW_ONLY && activeSession.targetDomains.isNotEmpty()) {
+                val allowedHit = DomainMatcher.findBlockedMatch(detectedCandidates, false, activeSession.targetDomains)
+                val hostLabel = DomainMatcher.extractHosts(detectedCandidates.firstOrNull()).firstOrNull()
+                if (allowedHit == null && hostLabel != null) {
+                    candidates.add(
+                        BlockDecision.Blocked(
+                            reasonTitle = "Allow-Only Website Filter",
+                            reasonSubtitle = "Allow-Only Mode permits only essential websites during '${activeSession.name}'.",
+                            ruleName = activeSession.name,
+                            difficulty = activeSession.difficulty,
+                            unlockAtMillis = activeSession.endTimeMillis,
+                            targetPackage = browserPackage,
+                            customTargetLabel = hostLabel
+                        )
+                    )
+                }
+            } else if (activeSession.targetDomains.isNotEmpty()) {
+                val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, activeSession.targetDomains)
+                if (hit != null) {
+                    candidates.add(
+                        BlockDecision.Blocked(
+                            reasonTitle = "Website Blocked in Session",
+                            reasonSubtitle = "Blocked '$hit' until '${activeSession.name}' ends.",
+                            ruleName = activeSession.name,
+                            difficulty = activeSession.difficulty,
+                            unlockAtMillis = activeSession.endTimeMillis,
+                            targetPackage = browserPackage,
+                            customTargetLabel = hit
+                        )
+                    )
+                }
+            }
+        }
+
+        // 3. Active Schedules with targetDomains
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val isoDay = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
+        val prevIsoDay = if (isoDay == 1) 7 else isoDay - 1
+        val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+
+        for (schedule in schedules) {
+            if (!schedule.isEnabled || nowMillis < schedule.snoozedUntilMillis || schedule.targetDomains.isEmpty()) continue
+            val windowEnd = activeScheduleEndMillis(schedule, cal, isoDay, prevIsoDay, minuteOfDay) ?: continue
+            val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, schedule.targetDomains)
+            if (hit != null) {
+                candidates.add(
+                    BlockDecision.Blocked(
+                        reasonTitle = "Scheduled Website Block",
+                        reasonSubtitle = "Protected by '${schedule.name}'.",
+                        ruleName = schedule.name,
+                        difficulty = schedule.difficulty,
+                        unlockAtMillis = windowEnd,
+                        targetPackage = browserPackage,
+                        customTargetLabel = hit
+                    )
+                )
+            }
+        }
+
+        // 4. App Limits covering browser domains
+        for (limit in appLimits) {
+            if (!limit.isEnabled || nowMillis < limit.snoozedUntilMillis || isoDay !in limit.daysOfWeek || limit.targetDomains.isEmpty()) continue
+            val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, limit.targetDomains) ?: continue
+            val used = usageMinutesProvider(browserPackage)
+            val opens = openCountProvider(browserPackage)
+            if ((limit.dailyTimeLimitMinutes > 0 && used >= limit.dailyTimeLimitMinutes) ||
+                (limit.dailyOpenLimit > 0 && opens > limit.dailyOpenLimit)
+            ) {
+                candidates.add(
+                    BlockDecision.Blocked(
+                        reasonTitle = "Website Daily Limit",
+                        reasonSubtitle = "Daily limit reached for '$hit'.",
+                        ruleName = limit.name,
+                        difficulty = limit.difficulty,
+                        unlockAtMillis = nextMidnightMillis(nowMillis),
+                        targetPackage = browserPackage,
+                        customTargetLabel = hit
+                    )
+                )
+            }
+        }
+
+        return candidates.maxWithOrNull(
+            compareBy<BlockDecision.Blocked> { it.difficulty.ordinal }.thenBy { it.unlockAtMillis }
+        ) ?: BlockDecision.Allowed
+    }
+
+    fun hasAnyActiveWebsiteRule(
+        nowMillis: Long,
+        activeSession: FocusSession?,
+        schedules: List<ScheduleRule>,
+        neverAllowedDomains: Set<String>,
+        blockExplicitSites: Boolean
+    ): Boolean {
+        if (blockExplicitSites || neverAllowedDomains.isNotEmpty()) return true
+        if (activeSession != null && activeSession.isActive && nowMillis < activeSession.endTimeMillis &&
+            (activeSession.targetDomains.isNotEmpty() || activeSession.blockMode == BlockMode.ALLOW_ONLY)
+        ) return true
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val isoDay = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
+        val prevIsoDay = if (isoDay == 1) 7 else isoDay - 1
+        val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        return schedules.any {
+            it.isEnabled && nowMillis >= it.snoozedUntilMillis && it.targetDomains.isNotEmpty() &&
+                activeScheduleEndMillis(it, cal, isoDay, prevIsoDay, minuteOfDay) != null
+        }
+    }
+
+    /**
      * Checks if ANY rule (session or active schedule) currently enforces Deep Focus or Timeout protection.
      */
     fun hasActiveStrictLock(
