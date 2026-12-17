@@ -296,35 +296,47 @@ object RuleEvaluator {
                         )
                     )
                 }
-            } else if (activeSession.targetDomains.isNotEmpty()) {
-                val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, activeSession.targetDomains)
-                if (hit != null) {
-                    candidates.add(
-                        BlockDecision.Blocked(
-                            reasonTitle = "Website Blocked in Session",
-                            reasonSubtitle = "Blocked '$hit' until '${activeSession.name}' ends.",
-                            ruleName = activeSession.name,
-                            difficulty = activeSession.difficulty,
-                            unlockAtMillis = activeSession.endTimeMillis,
-                            targetPackage = browserPackage,
-                            customTargetLabel = hit
+            } else {
+                val sessionDomains = DomainMatcher.effectiveDomains(
+                    packages = activeSession.targetPackages,
+                    explicitDomains = activeSession.targetDomains
+                )
+                if (sessionDomains.isNotEmpty()) {
+                    val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, sessionDomains)
+                    if (hit != null) {
+                        candidates.add(
+                            BlockDecision.Blocked(
+                                reasonTitle = "Website Blocked in Session",
+                                reasonSubtitle = "Blocked '$hit' until '${activeSession.name}' ends.",
+                                ruleName = activeSession.name,
+                                difficulty = activeSession.difficulty,
+                                unlockAtMillis = activeSession.endTimeMillis,
+                                targetPackage = browserPackage,
+                                customTargetLabel = hit
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
 
-        // 3. Active Schedules with targetDomains
+        // 3. Active Schedules with targetDomains or mapped app domains
         val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
         val isoDay = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
         val prevIsoDay = if (isoDay == 1) 7 else isoDay - 1
         val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
 
         for (schedule in schedules) {
-            if (!schedule.isEnabled || nowMillis < schedule.snoozedUntilMillis || schedule.targetDomains.isEmpty()) continue
+            if (!schedule.isEnabled || nowMillis < schedule.snoozedUntilMillis) continue
+            val scheduleDomains = if (schedule.blockMode == BlockMode.ALLOW_ONLY) {
+                schedule.targetDomains
+            } else {
+                DomainMatcher.effectiveDomains(schedule.targetPackages, schedule.targetDomains)
+            }
+            if (scheduleDomains.isEmpty()) continue
             val windowEnd = activeScheduleEndMillis(schedule, cal, isoDay, prevIsoDay, minuteOfDay) ?: continue
             if (schedule.blockMode == BlockMode.ALLOW_ONLY) {
-                val allowedHit = DomainMatcher.findBlockedMatch(detectedCandidates, false, schedule.targetDomains)
+                val allowedHit = DomainMatcher.findBlockedMatch(detectedCandidates, false, scheduleDomains)
                 val hostLabel = DomainMatcher.extractHosts(detectedCandidates.firstOrNull()).firstOrNull()
                 if (allowedHit == null && hostLabel != null) {
                     candidates.add(
@@ -340,7 +352,7 @@ object RuleEvaluator {
                     )
                 }
             } else {
-                val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, schedule.targetDomains)
+                val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, scheduleDomains)
                 if (hit != null) {
                     candidates.add(
                         BlockDecision.Blocked(
@@ -357,19 +369,33 @@ object RuleEvaluator {
             }
         }
 
-        // 4. App Limits covering browser domains
+        // 4. App Limits covering explicit targetDomains OR mapped websites of limited apps
         for (limit in appLimits) {
-            if (!limit.isEnabled || nowMillis < limit.snoozedUntilMillis || isoDay !in limit.daysOfWeek || limit.targetDomains.isEmpty()) continue
-            val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, limit.targetDomains) ?: continue
-            val used = usageMinutesProvider(browserPackage)
-            val opens = if (limit.openBaselineMillis > 0L && openCountSinceProvider != null) {
-                openCountSinceProvider(browserPackage, limit.openBaselineMillis)
-            } else {
-                openCountProvider(browserPackage)
+            if (!limit.isEnabled || nowMillis < limit.snoozedUntilMillis || isoDay !in limit.daysOfWeek) continue
+            val limitDomains = DomainMatcher.effectiveDomains(limit.targetPackages, limit.targetDomains)
+            if (limitDomains.isEmpty()) continue
+            val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, limitDomains) ?: continue
+
+            val mappedPkgs = limit.targetPackages.filter { pkg ->
+                val pkgDom = DomainMatcher.domainsForPackage(pkg)
+                pkgDom.isNotEmpty() && DomainMatcher.findBlockedMatch(listOf(hit), false, pkgDom) != null
             }
-            if ((limit.dailyTimeLimitMinutes > 0 && used >= limit.dailyTimeLimitMinutes) ||
-                (limit.dailyOpenLimit > 0 && opens > limit.dailyOpenLimit)
-            ) {
+            val pkgsToCheck = buildList {
+                addAll(mappedPkgs)
+                if (limit.targetDomains.isNotEmpty()) add(browserPackage)
+            }.distinct()
+
+            val exceeded = pkgsToCheck.any { targetPkg ->
+                val used = usageMinutesProvider(targetPkg)
+                val opens = if (limit.openBaselineMillis > 0L && openCountSinceProvider != null) {
+                    openCountSinceProvider(targetPkg, limit.openBaselineMillis)
+                } else {
+                    openCountProvider(targetPkg)
+                }
+                (limit.dailyTimeLimitMinutes > 0 && used >= limit.dailyTimeLimitMinutes) ||
+                    (limit.dailyOpenLimit > 0 && opens > limit.dailyOpenLimit)
+            }
+            if (exceeded) {
                 candidates.add(
                     BlockDecision.Blocked(
                         reasonTitle = "Website Daily Limit",
@@ -394,20 +420,111 @@ object RuleEvaluator {
         activeSession: FocusSession?,
         schedules: List<ScheduleRule>,
         neverAllowedDomains: Set<String>,
-        blockExplicitSites: Boolean
+        blockExplicitSites: Boolean,
+        appLimits: List<AppLimitRule> = emptyList()
     ): Boolean {
         if (blockExplicitSites || neverAllowedDomains.isNotEmpty()) return true
-        if (activeSession != null && activeSession.isActive && nowMillis < activeSession.endTimeMillis &&
-            (activeSession.targetDomains.isNotEmpty() || activeSession.blockMode == BlockMode.ALLOW_ONLY)
-        ) return true
+        if (activeSession != null && activeSession.isActive && nowMillis < activeSession.endTimeMillis) {
+            if (activeSession.blockMode == BlockMode.ALLOW_ONLY) return true
+            if (DomainMatcher.effectiveDomains(activeSession.targetPackages, activeSession.targetDomains).isNotEmpty()) {
+                return true
+            }
+        }
         val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
         val isoDay = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
         val prevIsoDay = if (isoDay == 1) 7 else isoDay - 1
         val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        return schedules.any {
-            it.isEnabled && nowMillis >= it.snoozedUntilMillis && it.targetDomains.isNotEmpty() &&
-                activeScheduleEndMillis(it, cal, isoDay, prevIsoDay, minuteOfDay) != null
+        if (schedules.any {
+                if (!it.isEnabled || nowMillis < it.snoozedUntilMillis) return@any false
+                if (activeScheduleEndMillis(it, cal, isoDay, prevIsoDay, minuteOfDay) == null) return@any false
+                if (it.blockMode == BlockMode.ALLOW_ONLY) it.targetDomains.isNotEmpty()
+                else DomainMatcher.effectiveDomains(it.targetPackages, it.targetDomains).isNotEmpty()
+            }
+        ) return true
+
+        return appLimits.any {
+            it.isEnabled &&
+                nowMillis >= it.snoozedUntilMillis &&
+                isoDay in it.daysOfWeek &&
+                DomainMatcher.effectiveDomains(it.targetPackages, it.targetDomains).isNotEmpty()
         }
+    }
+
+    data class ActiveBlockedSummary(
+        val packages: Set<String>,
+        val domains: Set<String>
+    )
+
+    /**
+     * Collects all apps and associated/explicit websites currently blocked by ANY active rule
+     * (Session, Schedule, Time Limit, Open Limit) for the My Apps "Blocked apps" & "Blocked websites" UI.
+     */
+    fun collectActiveBlockedTargets(
+        nowMillis: Long,
+        activeSession: FocusSession?,
+        schedules: List<ScheduleRule>,
+        appLimits: List<AppLimitRule>,
+        alwaysAllowedPackages: Set<String> = emptySet(),
+        alwaysAllowedDomains: Set<String> = emptySet(),
+        usageMinutesProvider: (String) -> Int = { 0 },
+        openCountProvider: (String) -> Int = { 0 },
+        openCountSinceProvider: ((String, Long) -> Int)? = null
+    ): ActiveBlockedSummary {
+        val packages = LinkedHashSet<String>()
+        val domains = LinkedHashSet<String>()
+
+        if (activeSession != null && activeSession.isActive &&
+            nowMillis < activeSession.endTimeMillis && nowMillis >= activeSession.breakEndMillis
+        ) {
+            if (activeSession.blockMode == BlockMode.BLOCK_LIST) {
+                packages.addAll(activeSession.targetPackages)
+                domains.addAll(DomainMatcher.effectiveDomains(activeSession.targetPackages, activeSession.targetDomains))
+            } else {
+                domains.addAll(activeSession.targetDomains)
+            }
+        }
+
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val isoDay = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
+        val prevIsoDay = if (isoDay == 1) 7 else isoDay - 1
+        val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+
+        for (sched in schedules) {
+            if (!sched.isEnabled || nowMillis < sched.snoozedUntilMillis) continue
+            if (activeScheduleEndMillis(sched, cal, isoDay, prevIsoDay, minuteOfDay) == null) continue
+            if (sched.blockMode == BlockMode.BLOCK_LIST) {
+                packages.addAll(sched.targetPackages)
+                domains.addAll(DomainMatcher.effectiveDomains(sched.targetPackages, sched.targetDomains))
+            } else {
+                domains.addAll(sched.targetDomains)
+            }
+        }
+
+        for (limit in appLimits) {
+            if (!limit.isEnabled || nowMillis < limit.snoozedUntilMillis || isoDay !in limit.daysOfWeek) continue
+            val violatedPkgs = limit.targetPackages.filter { pkg ->
+                if (pkg in alwaysAllowedPackages) return@filter false
+                val used = usageMinutesProvider(pkg)
+                val opens = if (limit.openBaselineMillis > 0L && openCountSinceProvider != null) {
+                    openCountSinceProvider(pkg, limit.openBaselineMillis)
+                } else {
+                    openCountProvider(pkg)
+                }
+                (limit.dailyTimeLimitMinutes > 0 && used >= limit.dailyTimeLimitMinutes) ||
+                    (limit.dailyOpenLimit > 0 && opens > limit.dailyOpenLimit)
+            }
+            if (violatedPkgs.isNotEmpty()) {
+                packages.addAll(violatedPkgs)
+                domains.addAll(DomainMatcher.effectiveDomains(violatedPkgs, limit.targetDomains))
+            }
+        }
+
+        packages.removeAll(alwaysAllowedPackages)
+        val filteredDomains = domains.filterTo(LinkedHashSet()) { dom ->
+            alwaysAllowedDomains.isEmpty() ||
+                DomainMatcher.findBlockedMatch(listOf(dom), false, alwaysAllowedDomains) == null
+        }
+        return ActiveBlockedSummary(packages = packages, domains = filteredDomains)
     }
 
     data class BreakGrantPlan(
@@ -427,11 +544,16 @@ object RuleEvaluator {
             BlockMode.ALLOW_ONLY ->
                 session.targetPackages.isNotEmpty() && targetPackage !in session.targetPackages
         }
+        val effDomains = if (session.blockMode == BlockMode.ALLOW_ONLY) {
+            session.targetDomains
+        } else {
+            DomainMatcher.effectiveDomains(session.targetPackages, session.targetDomains)
+        }
         val domHit = !targetDomain.isNullOrBlank() && when (session.blockMode) {
-            BlockMode.ALLOW_ONLY -> session.targetDomains.isNotEmpty() &&
-                DomainMatcher.findBlockedMatch(listOf(targetDomain), false, session.targetDomains) == null
-            BlockMode.BLOCK_LIST -> session.targetDomains.isNotEmpty() &&
-                DomainMatcher.findBlockedMatch(listOf(targetDomain), false, session.targetDomains) != null
+            BlockMode.ALLOW_ONLY -> effDomains.isNotEmpty() &&
+                DomainMatcher.findBlockedMatch(listOf(targetDomain), false, effDomains) == null
+            BlockMode.BLOCK_LIST -> effDomains.isNotEmpty() &&
+                DomainMatcher.findBlockedMatch(listOf(targetDomain), false, effDomains) != null
         }
         return pkgHit || domHit
     }
@@ -446,8 +568,13 @@ object RuleEvaluator {
             BlockMode.ALLOW_ONLY ->
                 schedule.targetPackages.isNotEmpty() && targetPackage !in schedule.targetPackages
         }
-        val domHit = !targetDomain.isNullOrBlank() && schedule.targetDomains.isNotEmpty() &&
-            DomainMatcher.findBlockedMatch(listOf(targetDomain), false, schedule.targetDomains) != null
+        val effDomains = if (schedule.blockMode == BlockMode.ALLOW_ONLY) {
+            schedule.targetDomains
+        } else {
+            DomainMatcher.effectiveDomains(schedule.targetPackages, schedule.targetDomains)
+        }
+        val domHit = !targetDomain.isNullOrBlank() && effDomains.isNotEmpty() &&
+            DomainMatcher.findBlockedMatch(listOf(targetDomain), false, effDomains) != null
         return pkgHit || domHit
     }
 
@@ -457,8 +584,9 @@ object RuleEvaluator {
         targetDomain: String?
     ): Boolean {
         val pkgHit = targetPackage.isNotBlank() && targetPackage in limit.targetPackages
-        val domHit = !targetDomain.isNullOrBlank() && limit.targetDomains.isNotEmpty() &&
-            DomainMatcher.findBlockedMatch(listOf(targetDomain), false, limit.targetDomains) != null
+        val effDomains = DomainMatcher.effectiveDomains(limit.targetPackages, limit.targetDomains)
+        val domHit = !targetDomain.isNullOrBlank() && effDomains.isNotEmpty() &&
+            DomainMatcher.findBlockedMatch(listOf(targetDomain), false, effDomains) != null
         return pkgHit || domHit
     }
 

@@ -37,6 +37,89 @@ object DomainMatcher {
     )
 
     /**
+     * Exact Opal-style mapping from popular Android app packages to their canonical web domains,
+     * so blocking an app in any rule automatically blocks & displays its associated websites too.
+     */
+    val PACKAGE_TO_DOMAINS: Map<String, List<String>> = linkedMapOf(
+        "com.google.android.youtube" to listOf("youtube.com", "youtu.be"),
+        "app.revanced.android.youtube" to listOf("youtube.com", "youtu.be"),
+        "app.rvx.android.youtube" to listOf("youtube.com", "youtu.be"),
+        "com.google.android.apps.youtube.music" to listOf("music.youtube.com"),
+        "com.google.android.apps.youtube.kids" to listOf("youtubekids.com"),
+        "com.linkedin.android" to listOf("linkedin.com"),
+        "com.linkedin.android.lite" to listOf("linkedin.com"),
+        "com.google.android.apps.magazines" to listOf("news.google.com"),
+        "com.instagram.android" to listOf("instagram.com"),
+        "com.instagram.lite" to listOf("instagram.com"),
+        "com.instagram.barcelona" to listOf("threads.net", "threads.com"),
+        "com.zhiliaoapp.musically" to listOf("tiktok.com"),
+        "com.ss.android.ugc.trill" to listOf("tiktok.com"),
+        "com.zhiliaoapp.musically.go" to listOf("tiktok.com"),
+        "com.facebook.katana" to listOf("facebook.com", "fb.com"),
+        "com.facebook.lite" to listOf("facebook.com", "fb.com"),
+        "com.facebook.orca" to listOf("messenger.com"),
+        "com.twitter.android" to listOf("x.com", "twitter.com"),
+        "com.twitter.android.lite" to listOf("x.com", "twitter.com"),
+        "com.reddit.frontpage" to listOf("reddit.com"),
+        "com.snapchat.android" to listOf("snapchat.com"),
+        "com.pinterest" to listOf("pinterest.com"),
+        "com.pinterest.twa" to listOf("pinterest.com"),
+        "com.netflix.mediaclient" to listOf("netflix.com"),
+        "tv.twitch.android.app" to listOf("twitch.tv"),
+        "com.discord" to listOf("discord.com"),
+        "org.telegram.messenger" to listOf("web.telegram.org", "t.me"),
+        "org.telegram.messenger.web" to listOf("web.telegram.org", "t.me"),
+        "org.thunderdog.challegram" to listOf("web.telegram.org", "t.me"),
+        "com.whatsapp" to listOf("web.whatsapp.com"),
+        "com.whatsapp.w4b" to listOf("web.whatsapp.com"),
+        "com.spotify.music" to listOf("open.spotify.com"),
+        "com.spotify.lite" to listOf("open.spotify.com"),
+        "com.amazon.mShop.android.shopping" to listOf("amazon.com"),
+        "com.amazon.avod.thirdpartyclient" to listOf("primevideo.com"),
+        "com.disney.disneyplus" to listOf("disneyplus.com"),
+        "com.hulu.plus" to listOf("hulu.com"),
+        "com.crunchyroll.crunchyroid" to listOf("crunchyroll.com"),
+        "com.kick.mobile" to listOf("kick.com"),
+        "com.tumblr" to listOf("tumblr.com"),
+        "com.quora.android" to listOf("quora.com"),
+        "com.ninegag.android.app" to listOf("9gag.com"),
+        "com.vimeo.android.videoapp" to listOf("vimeo.com"),
+        "com.soundcloud.android" to listOf("soundcloud.com"),
+        "com.dailymotion.dailymotion" to listOf("dailymotion.com"),
+        "com.openai.chatgpt" to listOf("chatgpt.com")
+    )
+
+    fun domainsForPackage(packageName: String): Set<String> =
+        PACKAGE_TO_DOMAINS[packageName.trim().lowercase(Locale.US)]?.toSet() ?: emptySet()
+
+    fun domainsForPackages(packages: Collection<String>): Set<String> {
+        if (packages.isEmpty()) return emptySet()
+        val result = LinkedHashSet<String>()
+        packages.forEach { pkg ->
+            PACKAGE_TO_DOMAINS[pkg.trim().lowercase(Locale.US)]?.let { result.addAll(it) }
+        }
+        return result
+    }
+
+    fun effectiveDomains(
+        packages: Collection<String>,
+        explicitDomains: Collection<String>,
+        includeMappedFromPackages: Boolean = true
+    ): Set<String> {
+        val result = LinkedHashSet<String>()
+        explicitDomains.forEach { raw ->
+            normalizeHost(raw)?.let { result.add(it) } ?: run {
+                val trimmed = raw.trim().lowercase(Locale.US)
+                if (trimmed.isNotBlank()) result.add(trimmed)
+            }
+        }
+        if (includeMappedFromPackages) {
+            result.addAll(domainsForPackages(packages))
+        }
+        return result
+    }
+
+    /**
      * Normalizes a user rule domain or browser URL into a canonical lowercase punycode host:
      * - Strips scheme, user:pass@ userinfo, :port, /path, ?query, #fragment, and trailing dots.
      * - Converts IDN Unicode hosts (e.g. bücher.de) to ASCII punycode (xn--bcher-kva.de).

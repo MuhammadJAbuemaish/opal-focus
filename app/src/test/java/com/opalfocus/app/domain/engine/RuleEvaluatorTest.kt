@@ -1028,4 +1028,106 @@ class RuleEvaluatorTest {
         )
         assertEquals(1, res.openCountsByPkg["com.google.android.youtube"])
     }
+
+    @Test
+    fun `blocking an app in session schedule or limit automatically blocks its websites and surfaces them in MyApps`() {
+        val now = timeAt(10, 46, Calendar.WEDNESDAY)
+        val youtube = "com.google.android.youtube"
+        val linkedin = "com.linkedin.android"
+        val news = "com.google.android.apps.magazines"
+
+        val schedule = ScheduleRule(
+            id = "sched_work",
+            name = "Work Time",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf(linkedin, news, youtube),
+            difficulty = DifficultyLevel.NORMAL,
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 17 * 60,
+            daysOfWeek = setOf(3),
+            isEnabled = true
+        )
+
+        // Even with empty targetDomains, linkedin.com, news.google.com, youtube.com, youtu.be are blocked
+        assertTrue(
+            RuleEvaluator.hasAnyActiveWebsiteRule(
+                nowMillis = now,
+                activeSession = null,
+                schedules = listOf(schedule),
+                neverAllowedDomains = emptySet(),
+                blockExplicitSites = false
+            )
+        )
+        val ytWebBlock = RuleEvaluator.evaluateWebsite(
+            browserPackage = "com.android.chrome",
+            detectedCandidates = listOf("https://youtube.com/watch?v=abc"),
+            nowMillis = now,
+            activeSession = null,
+            schedules = listOf(schedule),
+            appLimits = emptyList(),
+            blockExplicitSites = false,
+            neverAllowedDomains = emptySet()
+        )
+        assertTrue(ytWebBlock is BlockDecision.Blocked)
+        assertEquals("youtube.com", (ytWebBlock as BlockDecision.Blocked).customTargetLabel)
+
+        val liWebBlock = RuleEvaluator.evaluateWebsite(
+            browserPackage = "com.android.chrome",
+            detectedCandidates = listOf("https://www.linkedin.com/feed/"),
+            nowMillis = now,
+            activeSession = null,
+            schedules = listOf(schedule),
+            appLimits = emptyList(),
+            blockExplicitSites = false,
+            neverAllowedDomains = emptySet()
+        )
+        assertTrue(liWebBlock is BlockDecision.Blocked)
+        assertEquals("linkedin.com", (liWebBlock as BlockDecision.Blocked).customTargetLabel)
+
+        // Active blocked summary matches screenshot: 3 apps + 4 derived websites
+        val summary = RuleEvaluator.collectActiveBlockedTargets(
+            nowMillis = now,
+            activeSession = null,
+            schedules = listOf(schedule),
+            appLimits = emptyList()
+        )
+        assertEquals(setOf(linkedin, news, youtube), summary.packages)
+        assertEquals(setOf("linkedin.com", "news.google.com", "youtu.be", "youtube.com"), summary.domains)
+
+        // Time Limit violated on Instagram app also blocks instagram.com in browser
+        val ig = "com.instagram.android"
+        val igLimit = AppLimitRule(
+            id = "lim_ig",
+            name = "IG 15m",
+            targetPackages = setOf(ig),
+            dailyTimeLimitMinutes = 15,
+            dailyOpenLimit = 0,
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            daysOfWeek = setOf(3),
+            isEnabled = true
+        )
+        assertTrue(
+            RuleEvaluator.hasAnyActiveWebsiteRule(
+                nowMillis = now,
+                activeSession = null,
+                schedules = emptyList(),
+                neverAllowedDomains = emptySet(),
+                blockExplicitSites = false,
+                appLimits = listOf(igLimit)
+            )
+        )
+        val igWebBlock = RuleEvaluator.evaluateWebsite(
+            browserPackage = "com.android.chrome",
+            detectedCandidates = listOf("https://instagram.com/reels"),
+            nowMillis = now,
+            activeSession = null,
+            schedules = emptyList(),
+            appLimits = listOf(igLimit),
+            blockExplicitSites = false,
+            neverAllowedDomains = emptySet(),
+            usageMinutesProvider = { pkg -> if (pkg == ig) 16 else 1 }
+        )
+        assertTrue(igWebBlock is BlockDecision.Blocked)
+        assertEquals("instagram.com", (igWebBlock as BlockDecision.Blocked).customTargetLabel)
+    }
 }

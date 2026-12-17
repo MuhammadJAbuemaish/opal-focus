@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -395,55 +396,133 @@ fun LockedAppBadge(
     packageName: String,
     label: String,
     bottomCaption: String,
-    ringColor: Color = OpalColors.MintSage,
+    ringColor: Color = Color(0xFFC4D9AE),
     onClick: (() -> Unit)? = null
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(74.dp)
+            .width(78.dp)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
     ) {
         Box(
             modifier = Modifier
-                .size(62.dp)
+                .size(68.dp)
                 .clip(CircleShape)
                 .background(Color(0xFF1A1C1B))
-                .border(1.5.dp, ringColor.copy(alpha = 0.75f), CircleShape),
+                .border(1.5.dp, ringColor.copy(alpha = 0.85f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             InstalledAppIcon(
                 packageName = packageName,
                 fallbackLabel = label,
-                size = 46.dp,
-                cornerRadius = 23.dp
+                size = 52.dp,
+                cornerRadius = 26.dp
             )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                    .background(Color.Black.copy(alpha = 0.36f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Lock,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(7.dp))
         Text(
             text = label,
             color = OpalColors.TextPrimary,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = bottomCaption,
             color = ringColor,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Circular locked website badge matching Opal's "Blocked websites" row:
+ * dark muted circular medallion with mint ring, centered padlock, bottom-right green globe badge,
+ * domain label, and "Unblock" caption.
+ */
+@Composable
+fun LockedDomainBadge(
+    domain: String,
+    bottomCaption: String,
+    variantIndex: Int = 0,
+    ringColor: Color = Color(0xFFC4D9AE),
+    onClick: (() -> Unit)? = null
+) {
+    val fillTones = listOf(
+        Color(0xFF282217),
+        Color(0xFF162426),
+        Color(0xFF251A2B),
+        Color(0xFF252417)
+    )
+    val orbFill = fillTones[variantIndex.mod(fillTones.size)]
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(82.dp)
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+    ) {
+        Box(modifier = Modifier.size(68.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(orbFill)
+                    .border(1.5.dp, ringColor.copy(alpha = 0.85f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 2.dp, y = 2.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF0E100F))
+                    .border(1.5.dp, ringColor.copy(alpha = 0.65f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Language,
+                    contentDescription = null,
+                    tint = OpalColors.MintSage,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            text = domain,
+            color = OpalColors.TextPrimary,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = bottomCaption,
+            color = ringColor,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1
         )
@@ -1804,45 +1883,50 @@ fun OpalProgressCountdownPill(
 ) {
     val clamped = if (progress.isNaN() || progress.isInfinite()) 0f else progress.coerceIn(0f, 1f)
     val animatedFill by animateFloatAsState(
-        targetValue = if (isActive) clamped.coerceAtLeast(0.08f) else 0f,
+        targetValue = if (isActive) clamped.coerceAtLeast(0.14f) else 0f,
         animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
         label = "countdownPillFill"
     )
-    val containerColor = if (isActive) Color(0xFF141E19) else Color(0xFF1A1C1B)
-    val borderColor = if (isActive) accentColor.copy(alpha = 0.45f) else OpalColors.CardBorder
+    val containerColor = if (isActive) Color(0xFF212624) else Color(0xFF191B1B)
+    val borderColor = if (isActive) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.16f)
 
     Box(
         modifier = modifier
             .clip(CircleShape)
             .background(containerColor)
             .border(1.dp, borderColor, CircleShape)
-            .height(34.dp),
+            .height(29.dp),
         contentAlignment = Alignment.Center
     ) {
         if (animatedFill > 0.01f) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxWidth(animatedFill)
-                    .fillMaxHeight()
-                    .background(
-                        Brush.horizontalGradient(
+                    .matchParentSize()
+                    .drawWithCache {
+                        val w = (size.width * animatedFill).coerceAtLeast(1f)
+                        val fillBrush = Brush.horizontalGradient(
                             listOf(
-                                accentColor.copy(alpha = 0.30f),
-                                accentColor.copy(alpha = 0.16f)
+                                Color(0xFF5D7660).copy(alpha = 0.72f),
+                                Color(0xFF425445).copy(alpha = 0.45f)
                             )
                         )
-                    )
+                        onDrawBehind {
+                            drawRect(
+                                brush = fillBrush,
+                                size = Size(w, size.height)
+                            )
+                        }
+                    }
             )
         }
         Text(
             text = text,
-            color = if (isActive) accentColor else OpalColors.TextSecondary,
+            color = if (isActive) Color.White else Color(0xFFAEAEB2),
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            modifier = Modifier.padding(horizontal = 14.dp)
         )
     }
 }

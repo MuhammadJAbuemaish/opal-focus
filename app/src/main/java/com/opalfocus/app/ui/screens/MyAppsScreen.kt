@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.opalfocus.app.domain.engine.DomainMatcher
 import com.opalfocus.app.domain.engine.RuleEvaluator
 import com.opalfocus.app.domain.model.AppGroup
 import com.opalfocus.app.domain.model.AppLimitRule
@@ -64,6 +66,7 @@ import com.opalfocus.app.ui.components.AppCategoryBox
 import com.opalfocus.app.ui.components.AppPickerDialog
 import com.opalfocus.app.ui.components.InstalledAppIcon
 import com.opalfocus.app.ui.components.LockedAppBadge
+import com.opalfocus.app.ui.components.LockedDomainBadge
 import com.opalfocus.app.ui.components.OpalAuroraBackground
 import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalEditRuleSheet
@@ -138,13 +141,7 @@ fun MyAppsScreen(
         it.isEnabled && RuleEvaluator.hasAnyActiveRule(now, null, listOf(it))
     }
     val sessionRunning = activeSession?.let { it.isActive && it.endTimeMillis > now } == true
-    val blockedPackages = buildSet {
-        if (sessionRunning) activeSession?.targetPackages?.let(::addAll)
-        activeSchedules.forEach { addAll(it.targetPackages) }
-    }
-
     val distractingGroup = appGroups.firstOrNull { it.id == "group_social" } ?: appGroups.firstOrNull()
-    val videoGroup = appGroups.firstOrNull { it.id == "group_video" }
     val allowedGroup = appGroups.firstOrNull { it.id == "group_always_allowed" } ?: AppGroup(
         id = "group_always_allowed",
         name = s.alwaysAllowedTitle,
@@ -153,19 +150,118 @@ fun MyAppsScreen(
             .filter { pkg -> installedApps.any { it.packageName == pkg } }
             .toSet()
     )
+    val activeBlockedSummary = remember(
+        now,
+        activeSession,
+        schedules,
+        appLimits,
+        allowedGroup.packages,
+        protectionConfig.alwaysAllowedDomains
+    ) {
+        RuleEvaluator.collectActiveBlockedTargets(
+            nowMillis = now,
+            activeSession = activeSession,
+            schedules = schedules,
+            appLimits = appLimits,
+            alwaysAllowedPackages = allowedGroup.packages,
+            alwaysAllowedDomains = protectionConfig.alwaysAllowedDomains,
+            usageMinutesProvider = { pkg -> viewModel.repo.usageHelper.getTodayUsageMinutes(pkg) },
+            openCountProvider = { pkg -> viewModel.repo.usageHelper.getTodayOpenCount(pkg) },
+            openCountSinceProvider = { pkg, sinceMs ->
+                viewModel.repo.usageHelper.getOpenCountSince(pkg, sinceMs, 0L)
+            }
+        )
+    }
+    val blockedPackages = activeBlockedSummary.packages
+    val blockedDomains = activeBlockedSummary.domains
+
+    fun findViolatedLimitFor(pkg: String? = null, domain: String? = null): AppLimitRule? {
+        return appLimits.firstOrNull { limit ->
+            if (!limit.isEnabled || now < limit.snoozedUntilMillis) return@firstOrNull false
+            val matchesPkg = pkg != null && pkg in limit.targetPackages
+            val matchesDom = domain != null && DomainMatcher.findBlockedMatch(
+                candidates = listOf(domain),
+                blockExplicitSites = false,
+                customBlockedDomains = DomainMatcher.effectiveDomains(limit.targetPackages, limit.targetDomains)
+            ) != null
+            if (!matchesPkg && !matchesDom) return@firstOrNull false
+            limit.targetPackages.any { targetPkg ->
+                val used = viewModel.repo.usageHelper.getTodayUsageMinutes(targetPkg)
+                val opens = if (limit.openBaselineMillis > 0L) {
+                    viewModel.repo.usageHelper.getOpenCountSince(targetPkg, limit.openBaselineMillis, 0L)
+                } else {
+                    viewModel.repo.usageHelper.getTodayOpenCount(targetPkg)
+                }
+                (limit.dailyTimeLimitMinutes > 0 && used >= limit.dailyTimeLimitMinutes) ||
+                    (limit.dailyOpenLimit > 0 && opens > limit.dailyOpenLimit)
+            }
+        }
+    }
+
+    fun openBlockingRuleForPackage(pkg: String) {
+        val sess = activeSession
+        if (sessionRunning && sess != null && (sess.blockMode == BlockMode.ALLOW_ONLY || pkg in sess.targetPackages)) {
+            inspectingSession = sess
+            return
+        }
+        val sched = activeSchedules.firstOrNull { it.blockMode == BlockMode.ALLOW_ONLY || pkg in it.targetPackages }
+        if (sched != null) {
+            inspectingRule = sched
+            return
+        }
+        val lim = findViolatedLimitFor(pkg = pkg)
+        if (lim != null) {
+            val isOpen = lim.dailyOpenLimit > 0 && lim.dailyTimeLimitMinutes == 0
+            editingLimitPair = lim to (if (isOpen) "OPEN" else "TIME")
+            return
+        }
+        onOpenAllRules()
+    }
+
+    fun openBlockingRuleForDomain(domain: String) {
+        val sess = activeSession
+        if (sessionRunning && sess != null) {
+            val sessDomains = if (sess.blockMode == BlockMode.ALLOW_ONLY) {
+                sess.targetDomains
+            } else {
+                DomainMatcher.effectiveDomains(sess.targetPackages, sess.targetDomains)
+            }
+            if (domain in sessDomains) {
+                inspectingSession = sess
+                return
+            }
+        }
+        val sched = activeSchedules.firstOrNull {
+            val eff = if (it.blockMode == BlockMode.ALLOW_ONLY) it.targetDomains
+            else DomainMatcher.effectiveDomains(it.targetPackages, it.targetDomains)
+            domain in eff
+        }
+        if (sched != null) {
+            inspectingRule = sched
+            return
+        }
+        val lim = findViolatedLimitFor(domain = domain)
+        if (lim != null) {
+            val isOpen = lim.dailyOpenLimit > 0 && lim.dailyTimeLimitMinutes == 0
+            editingLimitPair = lim to (if (isOpen) "OPEN" else "TIME")
+            return
+        }
+        onOpenAllRules()
+    }
 
     OpalAuroraBackground {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Text(
                 text = s.appsTitle,
                 color = OpalColors.TextPrimary,
-                fontSize = 30.sp,
+                fontSize = 32.sp,
                 fontWeight = FontWeight.Bold
             )
 
@@ -226,7 +322,42 @@ fun MyAppsScreen(
                                 packageName = pkg,
                                 label = label,
                                 bottomCaption = s.unblockLabel,
-                                onClick = onOpenAllRules
+                                onClick = { openBlockingRuleForPackage(pkg) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (blockedDomains.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Language,
+                            contentDescription = null,
+                            tint = OpalColors.TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (s.isArabic) "المواقع المحظورة" else "Blocked websites",
+                            color = OpalColors.TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        blockedDomains.forEachIndexed { idx, domain ->
+                            LockedDomainBadge(
+                                domain = domain,
+                                bottomCaption = s.unblockLabel,
+                                variantIndex = idx,
+                                onClick = { openBlockingRuleForDomain(domain) }
                             )
                         }
                     }
@@ -243,9 +374,9 @@ fun MyAppsScreen(
                     Text(s.rulesHeader, color = OpalColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
-                            .background(OpalColors.SurfaceElevated)
+                            .background(Color(0xFF1E2020))
                             .clickable(onClick = onOpenAllRules),
                         contentAlignment = Alignment.Center
                     ) {

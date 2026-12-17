@@ -229,7 +229,8 @@ class FocusAccessibilityService : AccessibilityService() {
             activeSession = sessionSnapshot,
             schedules = schedulesSnapshot,
             neverAllowedDomains = repo.activeBlockedDomains(config.blockedDomains, now),
-            blockExplicitSites = false
+            blockExplicitSites = false,
+            appLimits = limitsSnapshot
         )
 
         // Optional Layer 6: Block unsupported browsers while website rules are active
@@ -287,7 +288,10 @@ class FocusAccessibilityService : AccessibilityService() {
                     neverAllowedDomains = repo.activeBlockedDomains(latestCfg.blockedDomains, evalNow),
                     alwaysAllowedDomains = latestCfg.alwaysAllowedDomains,
                     usageMinutesProvider = { repo.usageHelper.getTodayUsageMinutes(it) },
-                    openCountProvider = { repo.usageHelper.getTodayOpenCount(it) }
+                    openCountProvider = { repo.usageHelper.getTodayOpenCount(it) },
+                    openCountSinceProvider = { target, sinceMs ->
+                        repo.usageHelper.getOpenCountSince(target, sinceMs, 0L)
+                    }
                 )
                 if (webDecision is BlockDecision.Blocked) {
                     val suppressedWebsiteClose = closedDismissTargetPkg == rawPkg &&
