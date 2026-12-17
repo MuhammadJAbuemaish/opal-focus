@@ -5,6 +5,7 @@ import com.opalfocus.app.domain.model.BlockDecision
 import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.FocusSession
+import com.opalfocus.app.domain.model.SavedSessionRule
 import com.opalfocus.app.domain.model.ScheduleRule
 import java.util.Calendar
 import kotlin.math.max
@@ -97,7 +98,8 @@ object RuleEvaluator {
         openCountProvider: (String) -> Int,
         exemptPackages: Set<String>,
         neverAllowedPackages: Set<String> = emptySet(),
-        alwaysAllowedPackages: Set<String> = emptySet()
+        alwaysAllowedPackages: Set<String> = emptySet(),
+        openCountSinceProvider: ((String, Long) -> Int)? = null
     ): BlockDecision {
         if (packageName in CORE_SAFETY_EXEMPT || packageName in exemptPackages) {
             return BlockDecision.Allowed
@@ -187,7 +189,11 @@ object RuleEvaluator {
             if (packageName !in limit.targetPackages) continue
 
             val usedMinutes = usageMinutesProvider(packageName)
-            val opensToday = openCountProvider(packageName)
+            val opensToday = if (limit.openBaselineMillis > 0L && openCountSinceProvider != null) {
+                openCountSinceProvider(packageName, limit.openBaselineMillis)
+            } else {
+                openCountProvider(packageName)
+            }
 
             val timeExceeded = limit.dailyTimeLimitMinutes > 0 && usedMinutes >= limit.dailyTimeLimitMinutes
             val opensExceeded = limit.dailyOpenLimit > 0 && opensToday > limit.dailyOpenLimit
@@ -240,7 +246,8 @@ object RuleEvaluator {
         neverAllowedDomains: Set<String>,
         alwaysAllowedDomains: Set<String> = emptySet(),
         usageMinutesProvider: (String) -> Int = { 0 },
-        openCountProvider: (String) -> Int = { 0 }
+        openCountProvider: (String) -> Int = { 0 },
+        openCountSinceProvider: ((String, Long) -> Int)? = null
     ): BlockDecision {
         // 0. Always Allowed domains take highest priority so essential websites are never blocked
         if (alwaysAllowedDomains.isNotEmpty() &&
@@ -316,19 +323,37 @@ object RuleEvaluator {
         for (schedule in schedules) {
             if (!schedule.isEnabled || nowMillis < schedule.snoozedUntilMillis || schedule.targetDomains.isEmpty()) continue
             val windowEnd = activeScheduleEndMillis(schedule, cal, isoDay, prevIsoDay, minuteOfDay) ?: continue
-            val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, schedule.targetDomains)
-            if (hit != null) {
-                candidates.add(
-                    BlockDecision.Blocked(
-                        reasonTitle = "Scheduled Website Block",
-                        reasonSubtitle = "Protected by '${schedule.name}'.",
-                        ruleName = schedule.name,
-                        difficulty = schedule.difficulty,
-                        unlockAtMillis = windowEnd,
-                        targetPackage = browserPackage,
-                        customTargetLabel = hit
+            if (schedule.blockMode == BlockMode.ALLOW_ONLY) {
+                val allowedHit = DomainMatcher.findBlockedMatch(detectedCandidates, false, schedule.targetDomains)
+                val hostLabel = DomainMatcher.extractHosts(detectedCandidates.firstOrNull()).firstOrNull()
+                if (allowedHit == null && hostLabel != null) {
+                    candidates.add(
+                        BlockDecision.Blocked(
+                            reasonTitle = "Allow-Only Schedule Active",
+                            reasonSubtitle = "Allow-Only schedule '${schedule.name}' permits only whitelisted domains.",
+                            ruleName = schedule.name,
+                            difficulty = schedule.difficulty,
+                            unlockAtMillis = windowEnd,
+                            targetPackage = browserPackage,
+                            customTargetLabel = hostLabel
+                        )
                     )
-                )
+                }
+            } else {
+                val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, schedule.targetDomains)
+                if (hit != null) {
+                    candidates.add(
+                        BlockDecision.Blocked(
+                            reasonTitle = "Scheduled Website Block",
+                            reasonSubtitle = "Protected by '${schedule.name}'.",
+                            ruleName = schedule.name,
+                            difficulty = schedule.difficulty,
+                            unlockAtMillis = windowEnd,
+                            targetPackage = browserPackage,
+                            customTargetLabel = hit
+                        )
+                    )
+                }
             }
         }
 
@@ -337,7 +362,11 @@ object RuleEvaluator {
             if (!limit.isEnabled || nowMillis < limit.snoozedUntilMillis || isoDay !in limit.daysOfWeek || limit.targetDomains.isEmpty()) continue
             val hit = DomainMatcher.findBlockedMatch(detectedCandidates, false, limit.targetDomains) ?: continue
             val used = usageMinutesProvider(browserPackage)
-            val opens = openCountProvider(browserPackage)
+            val opens = if (limit.openBaselineMillis > 0L && openCountSinceProvider != null) {
+                openCountSinceProvider(browserPackage, limit.openBaselineMillis)
+            } else {
+                openCountProvider(browserPackage)
+            }
             if ((limit.dailyTimeLimitMinutes > 0 && used >= limit.dailyTimeLimitMinutes) ||
                 (limit.dailyOpenLimit > 0 && opens > limit.dailyOpenLimit)
             ) {
@@ -489,6 +518,7 @@ object RuleEvaluator {
 
     sealed interface VisibleRuleEntry {
         data class SessionEntry(val session: FocusSession) : VisibleRuleEntry
+        data class SavedSessionEntry(val saved: SavedSessionRule) : VisibleRuleEntry
         data class ScheduleEntry(val schedule: ScheduleRule) : VisibleRuleEntry
         data class LimitEntry(val limit: AppLimitRule) : VisibleRuleEntry
     }
@@ -501,13 +531,31 @@ object RuleEvaluator {
         nowMillis: Long,
         activeSession: FocusSession?,
         schedules: List<ScheduleRule>,
-        appLimits: List<AppLimitRule>
+        appLimits: List<AppLimitRule>,
+        savedSessions: List<SavedSessionRule> = emptyList()
     ): List<VisibleRuleEntry> = buildList {
-        if (activeSession != null && activeSession.isActive && activeSession.endTimeMillis > nowMillis) {
-            add(VisibleRuleEntry.SessionEntry(activeSession))
+        val runningSession = activeSession?.takeIf { it.isActive && it.endTimeMillis > nowMillis }
+        if (runningSession != null) {
+            add(VisibleRuleEntry.SessionEntry(runningSession))
+        }
+        savedSessions.forEach { saved ->
+            if (runningSession == null || !saved.name.equals(runningSession.name, ignoreCase = true)) {
+                add(VisibleRuleEntry.SavedSessionEntry(saved))
+            }
         }
         schedules.forEach { add(VisibleRuleEntry.ScheduleEntry(it)) }
         appLimits.forEach { add(VisibleRuleEntry.LimitEntry(it)) }
+    }
+
+    /**
+     * Determines if a Time/Open limit in Hard Mode (DEEP_FOCUS) is actively locked right now
+     * (enabled on today's weekday) so editing/deleting cannot bypass the cap.
+     */
+    fun isLimitHardModeLocked(limit: AppLimitRule, nowMillis: Long): Boolean {
+        if (!limit.isEnabled || limit.difficulty != DifficultyLevel.DEEP_FOCUS) return false
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val isoDay = calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
+        return isoDay in limit.daysOfWeek
     }
 
     /**

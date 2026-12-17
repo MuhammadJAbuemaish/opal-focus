@@ -12,6 +12,7 @@ import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.InstalledAppInfo
 import com.opalfocus.app.domain.model.ProtectionConfig
+import com.opalfocus.app.domain.model.SavedSessionRule
 import com.opalfocus.app.domain.model.ScheduleRule
 import com.opalfocus.app.service.PermissionHelper
 import com.opalfocus.app.service.PermissionStatus
@@ -29,6 +30,7 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     val activeSession = repo.activeSession
     val schedules = repo.schedules
     val appLimits = repo.appLimits
+    val savedSessionRules = repo.savedSessionRules
     val appGroups = repo.appGroups
     val todayStats = repo.todayStats
     val weeklyStats = repo.weeklyStats
@@ -99,6 +101,10 @@ class OpalViewModel(application: Application) : AndroidViewModel(application) {
     fun saveAppLimit(limit: AppLimitRule) = repo.saveAppLimit(limit)
     fun toggleAppLimit(id: String, enabled: Boolean) = repo.toggleAppLimit(id, enabled)
     fun deleteAppLimit(id: String) = repo.deleteAppLimit(id)
+
+    fun saveSessionRule(rule: SavedSessionRule, startImmediately: Boolean = false) =
+        repo.saveSessionRule(rule, startImmediately)
+    fun deleteSessionRule(id: String) = repo.deleteSessionRule(id)
 
     fun saveAppGroup(group: AppGroup) = repo.saveAppGroup(group)
     fun autoPopulateDistractingFromUsage() {

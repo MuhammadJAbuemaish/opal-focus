@@ -23,10 +23,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import com.opalfocus.app.ui.components.OpalSwitch
 import androidx.compose.material3.Text
@@ -85,15 +87,13 @@ fun ProtectionScreen(
     }
 
     var showSetPinDialog by remember { mutableStateOf(false) }
+    var showPinInfoDialog by remember { mutableStateOf(false) }
     var pendingPinAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingStrictEnableWarning by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var showStrictLockInfoDialog by remember { mutableStateOf(false) }
     var showAccessibilityDisclosure by remember { mutableStateOf(false) }
     var showAccessibilityGuide by remember { mutableStateOf(false) }
-    var restoredBanner by remember { mutableStateOf(false) }
     val liveConnected by viewModel.accessibilityLiveConnected.collectAsState()
-    val streak by viewModel.currentStreak.collectAsState()
-    val totalFocusMin by viewModel.totalFocusMinutes.collectAsState()
-    val todayStats by viewModel.todayStats.collectAsState()
 
     fun guardMutation(allowDuringStrict: Boolean = false, action: () -> Unit) {
         if (strictLockNow && !allowDuringStrict) {
@@ -104,6 +104,19 @@ fun ProtectionScreen(
             pendingPinAction = action
         } else {
             action()
+        }
+    }
+
+    fun confirmIrreversibleToggle(
+        turningOn: Boolean,
+        warningTitle: String,
+        action: () -> Unit
+    ) {
+        val needsConfirm = turningOn && (strictLockNow || warningTitle.contains("Always-On", true) || warningTitle.contains("الدائمة"))
+        if (needsConfirm) {
+            pendingStrictEnableWarning = warningTitle to { guardMutation(allowDuringStrict = true, action = action) }
+        } else {
+            guardMutation(allowDuringStrict = turningOn, action = action)
         }
     }
 
@@ -322,8 +335,7 @@ fun ProtectionScreen(
                     checked = config.antiUninstallAlwaysOn,
                     enabled = true,
                     onCheckedChange = { next ->
-                        // Strengthening (OFF -> ON) is always allowed; turning OFF is locked during Hard Mode
-                        guardMutation(allowDuringStrict = next) {
+                        confirmIrreversibleToggle(next, s.toggleAlwaysOnGuard) {
                             viewModel.updateProtectionConfig(config.copy(antiUninstallAlwaysOn = next))
                         }
                     }
@@ -334,7 +346,7 @@ fun ProtectionScreen(
                     checked = config.blockSettingsDuringActiveRules,
                     enabled = true,
                     onCheckedChange = { next ->
-                        guardMutation(allowDuringStrict = next) {
+                        confirmIrreversibleToggle(next, s.toggleSettingsGuard) {
                             viewModel.updateProtectionConfig(config.copy(blockSettingsDuringActiveRules = next))
                         }
                     }
@@ -345,14 +357,14 @@ fun ProtectionScreen(
                     checked = config.blockDateTimeTamper,
                     enabled = true,
                     onCheckedChange = { next ->
-                        guardMutation(allowDuringStrict = next) {
+                        confirmIrreversibleToggle(next, s.toggleClockGuard) {
                             viewModel.updateProtectionConfig(config.copy(blockDateTimeTamper = next))
                         }
                     }
                 )
                 ToggleRow(
                     title = s.toggleLiveNotif,
-                    subtitle = s.toggleLiveNotifSub,
+                    subtitle = if (s.isArabic) "إشعار صامت في شريط الإشعارات يعرض الوقت المتبقي لجلسة التركيز النشطة" else "Silent countdown in your Android notification bar during an active session.",
                     checked = config.showTimerNotification,
                     enabled = true,
                     onCheckedChange = { next ->
@@ -360,8 +372,8 @@ fun ProtectionScreen(
                     }
                 )
                 ToggleRow(
-                    title = if (s.isArabic) "مؤشر التركيز العائم (Autofocus)" else "Autofocus Floating Overlay",
-                    subtitle = if (s.isArabic) "عرض عداد وقت عائم فوق التطبيقات المشتتة مع سحب للإخفاء" else "Live draggable session timer over distracting apps",
+                    title = if (s.isArabic) "مؤشر التركيز العائم (Autofocus Pill)" else "Autofocus Floating Pill",
+                    subtitle = if (s.isArabic) "الكبسولة الصغيرة العائمة فوق التطبيقات المشتتة (اسحبها للأسفل للإخفاء)" else "Draggable floating pill over distracting apps (shows break/limit timer).",
                     checked = config.autofocusOverlayEnabled,
                     enabled = true,
                     onCheckedChange = { next ->
@@ -374,41 +386,31 @@ fun ProtectionScreen(
                     checked = config.blockUnsupportedBrowsers,
                     enabled = true,
                     onCheckedChange = { next ->
-                        guardMutation(allowDuringStrict = next) {
+                        confirmIrreversibleToggle(
+                            next,
+                            if (s.isArabic) "حظر المتصفحات غير المدعومة" else "Block unsupported browsers"
+                        ) {
                             viewModel.updateProtectionConfig(config.copy(blockUnsupportedBrowsers = next))
                         }
                     }
                 )
-                Spacer(Modifier.height(10.dp))
-                OpalOutlinedCapsuleButton(
-                    onClick = {
-                        val snap = com.opalfocus.app.domain.engine.MilestoneEngine.evaluate(
-                            streak = streak,
-                            cumulativeFocusMinutes = totalFocusMin,
-                            todayFocusMinutes = todayStats.focusMinutes
-                        )
-                        val earnedIds = snap.allStones.filter { it.unlocked }.map { it.definition.id }.toSet()
-                        viewModel.restoreMilestones(earnedIds)
-                        restoredBanner = true
-                    },
-                    borderColor = OpalColors.MintSage.copy(alpha = 0.45f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = when {
-                            restoredBanner && s.isArabic -> "تمت استعادة الإنجازات ✓"
-                            restoredBanner -> "Milestones restored ✓"
-                            s.isArabic -> "استعادة الأوسمة المكتسبة"
-                            else -> "Restore milestones"
-                        },
-                        color = OpalColors.MintSage,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
 
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    IconButton(
+                        onClick = { showPinInfoDialog = true },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = if (s.isArabic) "معلومات رمز PIN" else "PIN lock info",
+                            tint = OpalColors.MintSage,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     OpalOutlinedCapsuleButton(
                         onClick = {
                             val settingFirstPin = config.pinCode.isNullOrBlank()
@@ -527,16 +529,27 @@ fun ProtectionScreen(
             containerColor = OpalColors.Surface,
             title = { Text(s.setPinBtn, color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
-                OutlinedTextField(
-                    value = newPin,
-                    onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) newPin = it },
-                    label = { Text(if (s.isArabic) "من 4 إلى 6 أرقام" else "4-6 Digits") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
-                    ),
-                    singleLine = true
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = if (s.isArabic) {
+                            "تنبيه: يحمي رمز PIN قواعدك وإعداداتك من التعديل أو الحذف. طالما الوضع الصارم (Hard Mode) نشط، لن يمكنك تغيير الرمز أو إزالته حتى ينتهي القفل."
+                        } else {
+                            "Notice: PIN Lock protects your rules and shields. While Hard Mode is active, you cannot change or remove the PIN until the session or schedule ends."
+                        },
+                        color = OpalColors.Amber,
+                        fontSize = 12.sp
+                    )
+                    OutlinedTextField(
+                        value = newPin,
+                        onValueChange = { if (it.length <= 6 && it.all(Char::isDigit)) newPin = it },
+                        label = { Text(if (s.isArabic) "من 4 إلى 6 أرقام" else "4-6 Digits") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
+                        ),
+                        singleLine = true
+                    )
+                }
             },
             confirmButton = {
                 OpalCapsuleButton(
@@ -592,6 +605,80 @@ fun ProtectionScreen(
             onVerified = {
                 pendingPinAction = null
                 action()
+            }
+        )
+    }
+
+    pendingStrictEnableWarning?.let { (featureTitle, onConfirmEnable) ->
+        AlertDialog(
+            onDismissRequest = { pendingStrictEnableWarning = null },
+            containerColor = OpalColors.Surface,
+            title = {
+                Text(
+                    text = if (s.isArabic) "تأكيد تفعيل الحماية المشددة" else "Confirm Strict Shield",
+                    color = OpalColors.TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (s.isArabic) {
+                        "أنت على وشك تفعيل «$featureTitle». أثناء تشغيل الوضع الصارم (Hard Mode)، لن تتمكن من إيقاف هذا الخيار مرة أخرى حتى انتهاء الجلسة أو القاعدة النشطة."
+                    } else {
+                        "You are enabling \"$featureTitle\". While Hard Mode is active, you will NOT be able to turn this shield back off until the lock period ends."
+                    },
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = {
+                        pendingStrictEnableWarning = null
+                        onConfirmEnable()
+                    },
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Text(if (s.isArabic) "تأكيد وتفعيل" else "Confirm & Enable", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingStrictEnableWarning = null }) {
+                    Text(s.cancel, color = OpalColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showPinInfoDialog) {
+        AlertDialog(
+            onDismissRequest = { showPinInfoDialog = false },
+            containerColor = OpalColors.Surface,
+            title = {
+                Text(
+                    text = if (s.isArabic) "كيف يعمل رمز PIN؟" else "What PIN Lock does",
+                    color = OpalColors.TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (s.isArabic) {
+                        "• يطلب رمز PIN قبل تعديل أو حذف أو إيقاف أي قاعدة أو حد يومي، وقبل إضعاف إعدادات الحماية.\n• مثالي عندما يضع لك شخص موثوق الرمز أو لمنع الإلغاء الاندفاعي.\n• تنبيه هام: أثناء تفعيل الوضع الصارم (Hard Mode)، لا يمكن تغيير أو إزالة رمز PIN حتى تنتهي الجلسة أو القاعدة النشطة."
+                    } else {
+                        "• Requires your PIN before editing, pausing, or deleting any rule, or weakening protection shields.\n• Ideal for accountability or preventing impulsive unlocks.\n• Important: During active Hard Mode, the PIN cannot be changed or removed until the active lock finishes."
+                    },
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = { showPinInfoDialog = false },
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Text(if (s.isArabic) "فهمت" else "Got it", fontWeight = FontWeight.Bold)
+                }
             }
         )
     }

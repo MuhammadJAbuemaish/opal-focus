@@ -72,6 +72,7 @@ import com.opalfocus.app.domain.model.AppLimitRule
 import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.FocusSession
+import com.opalfocus.app.domain.model.SavedSessionRule
 import com.opalfocus.app.domain.model.ScheduleRule
 import com.opalfocus.app.ui.OpalViewModel
 import com.opalfocus.app.ui.components.AppIconCluster
@@ -85,6 +86,9 @@ import com.opalfocus.app.ui.components.OpalLimitBoxCard
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.OpalProgressCountdownPill
 import com.opalfocus.app.ui.components.OpalRuleDetailSheet
+import com.opalfocus.app.ui.components.OpalRuleTypeBadge
+import com.opalfocus.app.ui.components.OpalSavedSessionBoxCard
+import com.opalfocus.app.ui.components.OpalSavedSessionDetailSheet
 import com.opalfocus.app.ui.components.OpalScheduleBoxCard
 import com.opalfocus.app.ui.components.OpalSessionBoxCard
 import com.opalfocus.app.ui.components.OpalSessionDetailSheet
@@ -110,12 +114,15 @@ fun RulesScreen(
     val s = LocalStrings.current
     val schedules by viewModel.schedules.collectAsState()
     val appLimits by viewModel.appLimits.collectAsState()
+    val savedSessionRules by viewModel.savedSessionRules.collectAsState()
     val appGroups by viewModel.appGroups.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
     val activeSession by viewModel.activeSession.collectAsState()
     val config by viewModel.protectionConfig.collectAsState()
 
     var inspectingSession by remember { mutableStateOf<FocusSession?>(null) }
+    var inspectingSavedSession by remember { mutableStateOf<SavedSessionRule?>(null) }
+    var editingSavedSession by remember { mutableStateOf<SavedSessionRule?>(null) }
     var inspectingRule by remember { mutableStateOf<ScheduleRule?>(null) }
     var editingRulePair by remember { mutableStateOf<Pair<ScheduleRule, Boolean>?>(null) }
     var showRuleTypeChooser by remember { mutableStateOf(false) }
@@ -199,7 +206,8 @@ fun RulesScreen(
                     nowMillis = now,
                     activeSession = activeSession,
                     schedules = schedules,
-                    appLimits = appLimits
+                    appLimits = appLimits,
+                    savedSessions = savedSessionRules
                 )
                 if (combinedCards.isEmpty()) {
                     OpalCard {
@@ -222,6 +230,14 @@ fun RulesScreen(
                                             session = entry.session,
                                             now = now,
                                             onClick = { inspectingSession = entry.session },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    is RuleEvaluator.VisibleRuleEntry.SavedSessionEntry -> {
+                                        OpalSavedSessionBoxCard(
+                                            saved = entry.saved,
+                                            isArabic = s.isArabic,
+                                            onClick = { inspectingSavedSession = entry.saved },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -263,6 +279,25 @@ fun RulesScreen(
             onEndSession = {
                 runGuarded { viewModel.endSessionEarly() }
                 inspectingSession = null
+            }
+        )
+    }
+
+    inspectingSavedSession?.let { saved ->
+        OpalSavedSessionDetailSheet(
+            saved = saved,
+            onDismiss = { inspectingSavedSession = null },
+            onStartNow = {
+                runGuarded { viewModel.saveSessionRule(saved, startImmediately = true) }
+                inspectingSavedSession = null
+            },
+            onEditClick = {
+                inspectingSavedSession = null
+                editingSavedSession = saved
+            },
+            onDelete = {
+                runGuarded { viewModel.deleteSessionRule(saved.id) }
+                inspectingSavedSession = null
             }
         )
     }
@@ -343,23 +378,37 @@ fun RulesScreen(
         )
     }
 
-    if (showSessionCreatorSheet) {
-            OpalSessionRuleSheet(
-                installedApps = installedApps,
-                appGroups = appGroups,
-                onDismiss = { showSessionCreatorSheet = false },
-                onCommit = { name, durationMin, packages, domains, hardMode ->
-                    viewModel.startSession(
-                        name = name,
-                        durationMinutes = durationMin,
-                        blockMode = BlockMode.BLOCK_LIST,
-                        packages = packages,
-                        difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
-                        targetDomains = domains
-                    )
-                    showSessionCreatorSheet = false
+    if (showSessionCreatorSheet || editingSavedSession != null) {
+        val editTarget = editingSavedSession
+        OpalSessionRuleSheet(
+            initialSaved = editTarget,
+            installedApps = installedApps,
+            appGroups = appGroups,
+            onDismiss = {
+                showSessionCreatorSheet = false
+                editingSavedSession = null
+            },
+            onCommit = { name, durationMin, packages, domains, hardMode ->
+                val ruleObj = SavedSessionRule(
+                    id = editTarget?.id ?: UUID.randomUUID().toString(),
+                    name = name,
+                    blockMode = editTarget?.blockMode ?: BlockMode.BLOCK_LIST,
+                    targetPackages = packages,
+                    targetDomains = domains,
+                    durationMinutes = durationMin,
+                    difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL
+                )
+                viewModel.saveSessionRule(ruleObj, startImmediately = true)
+                showSessionCreatorSheet = false
+                editingSavedSession = null
+            },
+            onDelete = editTarget?.let { target ->
+                {
+                    runGuarded { viewModel.deleteSessionRule(target.id) }
+                    editingSavedSession = null
                 }
-            )
+            }
+        )
     }
 
     editingLimitPair?.let { (existingLimit, mode) ->
@@ -509,19 +558,22 @@ internal fun OpalSessionRuleSheet(
     installedApps: List<com.opalfocus.app.domain.model.InstalledAppInfo>,
     appGroups: List<AppGroup>,
     onDismiss: () -> Unit,
-    onCommit: (name: String, durationMinutes: Int, packages: Set<String>, domains: Set<String>, hardMode: Boolean) -> Unit
+    onCommit: (name: String, durationMinutes: Int, packages: Set<String>, domains: Set<String>, hardMode: Boolean) -> Unit,
+    initialSaved: SavedSessionRule? = null,
+    onDelete: (() -> Unit)? = null
 ) {
     val s = LocalStrings.current
-    var name by remember { mutableStateOf("Focus Rule") }
-    var durationMinutes by remember { mutableIntStateOf(20) }
-    var hardMode by remember { mutableStateOf(false) }
-    var packages by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var domains by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var name by remember { mutableStateOf(initialSaved?.name ?: "Focus Rule") }
+    var durationMinutes by remember { mutableIntStateOf(initialSaved?.durationMinutes ?: 20) }
+    var hardMode by remember { mutableStateOf((initialSaved?.difficulty ?: DifficultyLevel.NORMAL) == DifficultyLevel.DEEP_FOCUS) }
+    var packages by remember { mutableStateOf(initialSaved?.targetPackages ?: emptySet()) }
+    var domains by remember { mutableStateOf(initialSaved?.targetDomains ?: emptySet()) }
     var editingTitle by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     var showDurationPicker by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
-    val hasChanges = packages.isNotEmpty() || domains.isNotEmpty() || name != "Focus Rule" || durationMinutes != 20 || hardMode
+    var showSessionHardModeConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     com.opalfocus.app.ui.components.OpalSafeBottomSheet(
         onBackPressed = { showDiscardDialog = true },
@@ -560,6 +612,12 @@ internal fun OpalSessionRuleSheet(
                         Icon(Icons.Default.Edit, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
                     }
                 }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                OpalRuleTypeBadge(
+                    label = if (s.isArabic) "النوع: جلسة (Session)" else "Rule type: Session"
+                )
             }
 
             Surface(
@@ -624,13 +682,19 @@ internal fun OpalSessionRuleSheet(
                     }
                     OpalSwitch(
                         checked = hardMode,
-                        onCheckedChange = { hardMode = it }
+                        onCheckedChange = { next ->
+                            if (next && !hardMode) {
+                                showSessionHardModeConfirm = true
+                            } else {
+                                hardMode = next
+                            }
+                        }
                     )
                 }
             }
 
             OpalHoldToConfirmButton(
-                idleText = if (s.isArabic) "اضغط مطولاً للبدء" else "Hold to commit",
+                idleText = if (s.isArabic) "اضغط مطولاً للبدء والحفظ" else "Hold to commit & save",
                 holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
                 accentColor = OpalColors.MintSage,
                 baseColor = Color(0xFF2B352D),
@@ -641,8 +705,62 @@ internal fun OpalSessionRuleSheet(
                     onCommit(name.ifBlank { "Focus Rule" }, durationMinutes, packages, domains, hardMode)
                 }
             )
+            if (onDelete != null) {
+                TextButton(
+                    onClick = { showDeleteConfirm = true },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = OpalColors.Crimson, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (s.isArabic) "حذف القاعدة" else "Delete rule", color = OpalColors.Crimson)
+                }
+            }
             Spacer(Modifier.height(10.dp))
         }
+    }
+
+    if (showSessionHardModeConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSessionHardModeConfirm = false },
+            containerColor = OpalColors.Surface,
+            title = { Text(if (s.isArabic) "تفعيل الوضع الصارم؟" else "Enable Hard Mode?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = if (s.isArabic) {
+                        "عند بدء الجلسة بالوضع الصارم، لن تتمكن من إنهائها أو أخذ استراحة أو فتح التطبيقات حتى ينتهي المؤقت بالكامل."
+                    } else {
+                        "Once started in Hard Mode, you cannot end the session, take breaks, or unblock apps until the timer finishes."
+                    },
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = { hardMode = true; showSessionHardModeConfirm = false },
+                    modifier = Modifier.height(40.dp)
+                ) { Text(if (s.isArabic) "تأكيد" else "Confirm", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showSessionHardModeConfirm = false }) { Text(s.cancel) } }
+        )
+    }
+
+    if (showDeleteConfirm && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = OpalColors.Surface,
+            title = { Text(if (s.isArabic) "حذف الجلسة؟" else "Delete session rule?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(if (s.isArabic) "هل تريد حذف \"$name\"؟" else "Delete \"$name\"?", color = OpalColors.TextSecondary, fontSize = 13.sp) },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = { showDeleteConfirm = false; onDelete() },
+                    containerColor = OpalColors.Crimson,
+                    contentColor = Color.White,
+                    modifier = Modifier.height(40.dp)
+                ) { Text(if (s.isArabic) "حذف" else "Delete", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text(s.cancel) } }
+        )
     }
 
     if (editingTitle) {
@@ -689,6 +807,32 @@ internal fun OpalSessionRuleSheet(
                 durationMinutes = picked
                 showDurationPicker = false
             }
+        )
+    }
+
+    if (showLimitHardModeConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLimitHardModeConfirm = false },
+            containerColor = OpalColors.Surface,
+            title = { Text(if (s.isArabic) "تفعيل الوضع الصارم؟" else "Enable Hard Mode?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = if (s.isArabic) {
+                        "عند تفعيل الوضع الصارم على هذه القاعدة، لن يمكنك حذفها أو تعطيلها أو تغيير الحد طوال أيام تشغيلها حتى منتصف الليل."
+                    } else {
+                        "Once enabled in Hard Mode, this rule cannot be paused, weakened, or deleted on active days."
+                    },
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = { hardMode = true; showLimitHardModeConfirm = false },
+                    modifier = Modifier.height(40.dp)
+                ) { Text(if (s.isArabic) "تأكيد وتفعيل" else "Confirm Hard Mode", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showLimitHardModeConfirm = false }) { Text(s.cancel) } }
         )
     }
 
@@ -741,6 +885,8 @@ internal fun OpalLimitRuleSheet(
     var showUntilWheel by remember { mutableStateOf(false) }
     var untilMinutes by remember { mutableIntStateOf(if (!isOpenMode) (initialLimit?.perOpenLimitMinutes ?: 0) else 0) } // 0 = Tomorrow (default), or 5..720 mins
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var showLimitHardModeConfirm by remember { mutableStateOf(false) }
+    val isHardLocked = initialLimit != null && RuleEvaluator.isLimitHardModeLocked(initialLimit, System.currentTimeMillis())
     val hasChanges = packages != (initialLimit?.targetPackages ?: emptySet<String>()) ||
         name != (initialLimit?.name ?: if (isOpenMode) "Stop By" else "Time Limit") ||
         timeLimitMin != (initialLimit?.dailyTimeLimitMinutes ?: if (isOpenMode) 0 else 45) ||
@@ -784,6 +930,43 @@ internal fun OpalLimitRuleSheet(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Edit, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                OpalRuleTypeBadge(
+                    label = when {
+                        isOpenMode && s.isArabic -> "النوع: حد الفتح (Open limit)"
+                        isOpenMode -> "Rule type: Open limit"
+                        s.isArabic -> "النوع: حد الوقت (Time limit)"
+                        else -> "Rule type: Time limit"
+                    }
+                )
+            }
+
+            if (isHardLocked) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF221417),
+                    border = BorderStroke(1.dp, OpalColors.Crimson.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = OpalColors.Crimson, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = if (s.isArabic) {
+                                "هذه القاعدة مقفولة بالوضع الصارم اليوم — لا يمكن تعطيلها أو حذفها."
+                            } else {
+                                "Locked by Hard Mode today — cannot be paused, weakened, or deleted."
+                            },
+                            color = OpalColors.TextPrimary,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }
@@ -1007,39 +1190,75 @@ internal fun OpalLimitRuleSheet(
                     }
                     OpalSwitch(
                         checked = hardMode,
-                        onCheckedChange = { hardMode = it }
+                        enabled = !isHardLocked,
+                        onCheckedChange = { next ->
+                            if (isHardLocked) return@OpalSwitch
+                            if (next && !hardMode) {
+                                showLimitHardModeConfirm = true
+                            } else {
+                                hardMode = next
+                            }
+                        }
                     )
                 }
             }
 
-            OpalHoldToConfirmButton(
-                idleText = if (s.isArabic) "اضغط مطولاً للحفظ والالتزام" else "Hold to commit",
-                holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
-                accentColor = OpalColors.MintSage,
-                baseColor = Color(0xFF2B352D),
-                textColor = OpalColors.PrimaryWhite,
-                holdDurationMs = 1200,
-                enabled = (packages.isNotEmpty() || domains.isNotEmpty()) && (timeLimitMin > 0 || openLimit > 0),
-                onConfirmed = {
-                    onSave(
-                        AppLimitRule(
-                            id = initialLimit?.id ?: UUID.randomUUID().toString(),
-                            name = name.ifBlank { if (isOpenMode) "Stop By" else "Time Limit" },
-                            targetPackages = packages,
-                            dailyTimeLimitMinutes = if (isOpenMode) 0 else timeLimitMin.coerceAtLeast(5),
-                            dailyOpenLimit = if (isOpenMode) openLimit.coerceAtLeast(1) else 0,
-                            difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
-                            isEnabled = true,
-                            perOpenLimitMinutes = if (isOpenMode) perOpenMin else untilMinutes,
-                            daysOfWeek = days,
-                            snoozedUntilMillis = 0L,
-                            targetDomains = domains
+            if (!isHardLocked) {
+                OpalHoldToConfirmButton(
+                    idleText = if (s.isArabic) "اضغط مطولاً للحفظ والالتزام" else "Hold to commit",
+                    holdingText = if (s.isArabic) "استمر بالضغط..." else "Keep holding...",
+                    accentColor = OpalColors.MintSage,
+                    baseColor = Color(0xFF2B352D),
+                    textColor = OpalColors.PrimaryWhite,
+                    holdDurationMs = 1200,
+                    enabled = (packages.isNotEmpty() || domains.isNotEmpty()) && (timeLimitMin > 0 || openLimit > 0),
+                    onConfirmed = {
+                        val baseline = if (isOpenMode) {
+                            if (initialLimit == null ||
+                                initialLimit.dailyOpenLimit != openLimit ||
+                                initialLimit.targetPackages != packages ||
+                                !initialLimit.isEnabled
+                            ) {
+                                System.currentTimeMillis()
+                            } else {
+                                initialLimit.openBaselineMillis
+                            }
+                        } else {
+                            0L
+                        }
+                        onSave(
+                            AppLimitRule(
+                                id = initialLimit?.id ?: UUID.randomUUID().toString(),
+                                name = name.ifBlank { if (isOpenMode) "Stop By" else "Time Limit" },
+                                targetPackages = packages,
+                                dailyTimeLimitMinutes = if (isOpenMode) 0 else timeLimitMin.coerceAtLeast(5),
+                                dailyOpenLimit = if (isOpenMode) openLimit.coerceAtLeast(1) else 0,
+                                difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
+                                isEnabled = true,
+                                perOpenLimitMinutes = if (isOpenMode) perOpenMin else untilMinutes,
+                                daysOfWeek = days,
+                                snoozedUntilMillis = 0L,
+                                targetDomains = domains,
+                                openBaselineMillis = baseline
+                            )
                         )
+                    }
+                )
+            } else {
+                OpalCapsuleButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (s.isArabic) "مقفل بالوضع الصارم" else "Locked by Hard Mode",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-            )
+            }
 
-            if (initialLimit != null && onDelete != null) {
+            if (initialLimit != null && onDelete != null && !isHardLocked) {
                 var showLimitDeleteConfirm by remember { mutableStateOf(false) }
                 var showLimitEnableConfirm by remember { mutableStateOf(false) }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -1185,6 +1404,32 @@ internal fun OpalLimitRuleSheet(
                 timeLimitMin = picked
                 showTimeWheel = false
             }
+        )
+    }
+
+    if (showLimitHardModeConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLimitHardModeConfirm = false },
+            containerColor = OpalColors.Surface,
+            title = { Text(if (s.isArabic) "تفعيل الوضع الصارم؟" else "Enable Hard Mode?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = if (s.isArabic) {
+                        "عند تفعيل الوضع الصارم على هذه القاعدة، لن يمكنك حذفها أو تعطيلها أو تغيير الحد طوال أيام تشغيلها حتى منتصف الليل."
+                    } else {
+                        "Once enabled in Hard Mode, this rule cannot be paused, weakened, or deleted on active days."
+                    },
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = { hardMode = true; showLimitHardModeConfirm = false },
+                    modifier = Modifier.height(40.dp)
+                ) { Text(if (s.isArabic) "تأكيد وتفعيل" else "Confirm Hard Mode", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showLimitHardModeConfirm = false }) { Text(s.cancel) } }
         )
     }
 

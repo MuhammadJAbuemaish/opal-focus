@@ -10,6 +10,7 @@ import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DailyStats
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.FocusSession
+import com.opalfocus.app.domain.model.SavedSessionRule
 import com.opalfocus.app.domain.model.ScheduleRule
 
 class OpalDatabaseHelper(private val appContext: Context) :
@@ -65,7 +66,22 @@ class OpalDatabaseHelper(private val appContext: Context) :
                 per_open_limit INTEGER NOT NULL DEFAULT 5,
                 days_of_week TEXT NOT NULL DEFAULT '1,2,3,4,5,6,7',
                 snoozed_until INTEGER NOT NULL DEFAULT 0,
-                target_domains TEXT NOT NULL DEFAULT ''
+                target_domains TEXT NOT NULL DEFAULT '',
+                open_baseline_millis INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE saved_session_rules (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                block_mode TEXT NOT NULL,
+                target_packages TEXT NOT NULL,
+                target_domains TEXT NOT NULL DEFAULT '',
+                duration_minutes INTEGER NOT NULL,
+                difficulty TEXT NOT NULL
             )
             """.trimIndent()
         )
@@ -107,6 +123,24 @@ class OpalDatabaseHelper(private val appContext: Context) :
             runCatching { db.execSQL("ALTER TABLE focus_sessions ADD COLUMN target_domains TEXT NOT NULL DEFAULT ''") }
             runCatching { db.execSQL("ALTER TABLE schedule_rules ADD COLUMN target_domains TEXT NOT NULL DEFAULT ''") }
             runCatching { db.execSQL("ALTER TABLE app_limits ADD COLUMN target_domains TEXT NOT NULL DEFAULT ''") }
+        }
+        if (oldVersion < 4) {
+            runCatching { db.execSQL("ALTER TABLE app_limits ADD COLUMN open_baseline_millis INTEGER NOT NULL DEFAULT 0") }
+            runCatching {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS saved_session_rules (
+                        id TEXT PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        block_mode TEXT NOT NULL,
+                        target_packages TEXT NOT NULL,
+                        target_domains TEXT NOT NULL DEFAULT '',
+                        duration_minutes INTEGER NOT NULL,
+                        difficulty TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
         }
     }
 
@@ -296,6 +330,7 @@ class OpalDatabaseHelper(private val appContext: Context) :
                 val daysIdx = cursor.getColumnIndex("days_of_week")
                 val snoozeIdx = cursor.getColumnIndex("snoozed_until")
                 val domainsIdx = cursor.getColumnIndex("target_domains")
+                val baselineIdx = cursor.getColumnIndex("open_baseline_millis")
                 val daysParsed = if (daysIdx >= 0) decodeIntSet(cursor.getString(daysIdx)) else emptySet()
                 list.add(
                     AppLimitRule(
@@ -309,7 +344,8 @@ class OpalDatabaseHelper(private val appContext: Context) :
                         perOpenLimitMinutes = if (perOpenIdx >= 0) cursor.getInt(perOpenIdx) else 5,
                         daysOfWeek = daysParsed.ifEmpty { setOf(1, 2, 3, 4, 5, 6, 7) },
                         snoozedUntilMillis = if (snoozeIdx >= 0) cursor.getLong(snoozeIdx) else 0L,
-                        targetDomains = if (domainsIdx >= 0) decodeSet(cursor.getString(domainsIdx)) else emptySet()
+                        targetDomains = if (domainsIdx >= 0) decodeSet(cursor.getString(domainsIdx)) else emptySet(),
+                        openBaselineMillis = if (baselineIdx >= 0) cursor.getLong(baselineIdx) else 0L
                     )
                 )
             }
@@ -330,12 +366,52 @@ class OpalDatabaseHelper(private val appContext: Context) :
             put("days_of_week", limit.daysOfWeek.sorted().joinToString(","))
             put("snoozed_until", limit.snoozedUntilMillis)
             put("target_domains", limit.targetDomains.joinToString(","))
+            put("open_baseline_millis", limit.openBaselineMillis)
         }
         writableDatabase.insertWithOnConflict("app_limits", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun deleteAppLimit(id: String) {
         writableDatabase.delete("app_limits", "id = ?", arrayOf(id))
+    }
+
+    fun getAllSavedSessionRules(): List<SavedSessionRule> {
+        val list = mutableListOf<SavedSessionRule>()
+        runCatching {
+            readableDatabase.rawQuery("SELECT * FROM saved_session_rules", null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    list.add(
+                        SavedSessionRule(
+                            id = cursor.getString(cursor.getColumnIndexOrThrow("id")),
+                            name = cursor.getString(cursor.getColumnIndexOrThrow("name")),
+                            blockMode = BlockMode.valueOf(cursor.getString(cursor.getColumnIndexOrThrow("block_mode"))),
+                            targetPackages = decodeSet(cursor.getString(cursor.getColumnIndexOrThrow("target_packages"))),
+                            targetDomains = decodeSet(cursor.getString(cursor.getColumnIndexOrThrow("target_domains"))),
+                            durationMinutes = cursor.getInt(cursor.getColumnIndexOrThrow("duration_minutes")),
+                            difficulty = DifficultyLevel.valueOf(cursor.getString(cursor.getColumnIndexOrThrow("difficulty")))
+                        )
+                    )
+                }
+            }
+        }
+        return list
+    }
+
+    fun upsertSavedSessionRule(rule: SavedSessionRule) {
+        val cv = ContentValues().apply {
+            put("id", rule.id)
+            put("name", rule.name)
+            put("block_mode", rule.blockMode.name)
+            put("target_packages", rule.targetPackages.joinToString(","))
+            put("target_domains", rule.targetDomains.joinToString(","))
+            put("duration_minutes", rule.durationMinutes)
+            put("difficulty", rule.difficulty.name)
+        }
+        writableDatabase.insertWithOnConflict("saved_session_rules", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteSavedSessionRule(id: String) {
+        writableDatabase.delete("saved_session_rules", "id = ?", arrayOf(id))
     }
 
     fun getAllAppGroups(): List<AppGroup> {
@@ -441,6 +517,6 @@ class OpalDatabaseHelper(private val appContext: Context) :
 
     companion object {
         private const val DB_NAME = "opal_focus.db"
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 4
     }
 }

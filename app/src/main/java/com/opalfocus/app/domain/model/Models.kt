@@ -66,7 +66,23 @@ data class AppLimitRule(
     /** ISO day-of-week: 1 = Monday .. 7 = Sunday */
     val daysOfWeek: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7),
     val snoozedUntilMillis: Long = 0L,
-    val targetDomains: Set<String> = emptySet()
+    val targetDomains: Set<String> = emptySet(),
+    /** Epoch ms from which today's Open Limit launches count (prevents pre-rule morning opens from locking Open Limit immediately). */
+    val openBaselineMillis: Long = 0L
+)
+
+/**
+ * Reusable saved Session rule created from Rules / My Apps so Session rules stay persisted,
+ * inspectable, and re-launchable even after an active session finishes.
+ */
+data class SavedSessionRule(
+    val id: String,
+    val name: String,
+    val blockMode: BlockMode,
+    val targetPackages: Set<String>,
+    val targetDomains: Set<String> = emptySet(),
+    val durationMinutes: Int,
+    val difficulty: DifficultyLevel
 )
 
 data class AppGroup(

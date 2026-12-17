@@ -57,6 +57,7 @@ import com.opalfocus.app.domain.model.AppLimitRule
 import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.FocusSession
+import com.opalfocus.app.domain.model.SavedSessionRule
 import com.opalfocus.app.domain.model.ScheduleRule
 import com.opalfocus.app.ui.OpalViewModel
 import com.opalfocus.app.ui.components.AppCategoryBox
@@ -97,6 +98,7 @@ fun MyAppsScreen(
     val s = LocalStrings.current
     val schedules by viewModel.schedules.collectAsState()
     val activeSession by viewModel.activeSession.collectAsState()
+    val savedSessionRules by viewModel.savedSessionRules.collectAsState()
     val appGroups by viewModel.appGroups.collectAsState()
     val appLimits by viewModel.appLimits.collectAsState()
     val installedApps by viewModel.installedApps.collectAsState()
@@ -105,6 +107,8 @@ fun MyAppsScreen(
     var detailGroup by remember { mutableStateOf<AppGroup?>(null) }
     var editingGroup by remember { mutableStateOf<AppGroup?>(null) }
     var inspectingSession by remember { mutableStateOf<FocusSession?>(null) }
+    var inspectingSavedSession by remember { mutableStateOf<SavedSessionRule?>(null) }
+    var editingSavedSession by remember { mutableStateOf<SavedSessionRule?>(null) }
     var inspectingRule by remember { mutableStateOf<ScheduleRule?>(null) }
     var editingRulePair by remember { mutableStateOf<Pair<ScheduleRule, Boolean>?>(null) }
     var showRuleTypeChooser by remember { mutableStateOf(false) }
@@ -256,7 +260,8 @@ fun MyAppsScreen(
                     nowMillis = now,
                     activeSession = activeSession,
                     schedules = schedules,
-                    appLimits = appLimits
+                    appLimits = appLimits,
+                    savedSessions = savedSessionRules
                 )
                 Row(
                     modifier = Modifier
@@ -266,14 +271,22 @@ fun MyAppsScreen(
                 ) {
                     visibleRules.forEach { entry ->
                         val cardMod = Modifier
-                            .width(236.dp)
-                            .height(258.dp)
+                            .width(184.dp)
+                            .height(216.dp)
                         when (entry) {
                             is RuleEvaluator.VisibleRuleEntry.SessionEntry -> {
                                 OpalSessionBoxCard(
                                     session = entry.session,
                                     now = now,
                                     onClick = { inspectingSession = entry.session },
+                                    modifier = cardMod
+                                )
+                            }
+                            is RuleEvaluator.VisibleRuleEntry.SavedSessionEntry -> {
+                                OpalSavedSessionBoxCard(
+                                    saved = entry.saved,
+                                    isArabic = s.isArabic,
+                                    onClick = { inspectingSavedSession = entry.saved },
                                     modifier = cardMod
                                 )
                             }
@@ -300,8 +313,8 @@ fun MyAppsScreen(
                         isArabic = s.isArabic,
                         onClick = { showRuleTypeChooser = true },
                         modifier = Modifier
-                            .width(236.dp)
-                            .height(258.dp)
+                            .width(184.dp)
+                            .height(216.dp)
                     )
                 }
             }
@@ -417,6 +430,25 @@ fun MyAppsScreen(
         )
     }
 
+    inspectingSavedSession?.let { saved ->
+        OpalSavedSessionDetailSheet(
+            saved = saved,
+            onDismiss = { inspectingSavedSession = null },
+            onStartNow = {
+                runGuarded { viewModel.saveSessionRule(saved, startImmediately = true) }
+                inspectingSavedSession = null
+            },
+            onEditClick = {
+                inspectingSavedSession = null
+                editingSavedSession = saved
+            },
+            onDelete = {
+                runGuarded { viewModel.deleteSessionRule(saved.id) }
+                inspectingSavedSession = null
+            }
+        )
+    }
+
     inspectingRule?.let { rule ->
         OpalRuleDetailSheet(
             rule = rule,
@@ -492,21 +524,35 @@ fun MyAppsScreen(
         )
     }
 
-    if (showSessionCreatorSheet) {
+    if (showSessionCreatorSheet || editingSavedSession != null) {
+        val editTarget = editingSavedSession
         OpalSessionRuleSheet(
+            initialSaved = editTarget,
             installedApps = installedApps,
             appGroups = appGroups,
-            onDismiss = { showSessionCreatorSheet = false },
-            onCommit = { name, durationMin, packages, domains, hardMode ->
-                viewModel.startSession(
-                    name = name,
-                    durationMinutes = durationMin,
-                    blockMode = BlockMode.BLOCK_LIST,
-                    packages = packages,
-                    difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL,
-                    targetDomains = domains
-                )
+            onDismiss = {
                 showSessionCreatorSheet = false
+                editingSavedSession = null
+            },
+            onCommit = { name, durationMin, packages, domains, hardMode ->
+                val ruleObj = SavedSessionRule(
+                    id = editTarget?.id ?: UUID.randomUUID().toString(),
+                    name = name,
+                    blockMode = editTarget?.blockMode ?: BlockMode.BLOCK_LIST,
+                    targetPackages = packages,
+                    targetDomains = domains,
+                    durationMinutes = durationMin,
+                    difficulty = if (hardMode) DifficultyLevel.DEEP_FOCUS else DifficultyLevel.NORMAL
+                )
+                viewModel.saveSessionRule(ruleObj, startImmediately = true)
+                showSessionCreatorSheet = false
+                editingSavedSession = null
+            },
+            onDelete = editTarget?.let { target ->
+                {
+                    runGuarded { viewModel.deleteSessionRule(target.id) }
+                    editingSavedSession = null
+                }
             }
         )
     }

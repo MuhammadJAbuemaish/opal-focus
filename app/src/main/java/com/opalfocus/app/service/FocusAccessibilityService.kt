@@ -5,7 +5,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import com.opalfocus.app.data.usage.UsageStatsHelper
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -46,6 +48,14 @@ class FocusAccessibilityService : AccessibilityService() {
     private var lastGeminiTrampolineAt: Long = 0L
     private var cachedExemptPackages: Set<String> = emptySet()
     private val hiddenPillPackagesThisVisit = HashSet<String>()
+    private var lastLiveTransitionAt: Long = 0L
+
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        val app = applicationContext as OpalFocusApp
+        if (!app.repository.protectionConfig.value.autofocusOverlayEnabled && ::overlayManager.isInitialized) {
+            handler.post { overlayManager.dismissFloatingPill() }
+        }
+    }
 
     private lateinit var overlayManager: BlockOverlayManager
 
@@ -162,6 +172,8 @@ class FocusAccessibilityService : AccessibilityService() {
         } else {
             registerReceiver(screenOffReceiver, filter)
         }
+        getSharedPreferences("opal_focus_prefs", Context.MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(prefsListener)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -186,9 +198,9 @@ class FocusAccessibilityService : AccessibilityService() {
             eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) && knownBrowser
         if (!isWindowState && !isWindowsChanged && !isBrowserContent) return
 
-        // Own overlay / system bars / keyboard popups must NOT re-trigger or tear down active block screen
-        if (rawPkg == packageName || rawPkg == "com.android.systemui" || rawPkg == "android") {
-            if (isWindowState) cancelPendingLimitCheck()
+        // Own overlay / system bars / IME keyboards / transient dialogs must NOT reset pill or re-trigger block
+        if (rawPkg == packageName || UsageStatsHelper.isTransientSystemOrImePackage(rawPkg)) {
+            if (isWindowState && rawPkg == packageName) cancelPendingLimitCheck()
             return
         }
 
@@ -395,6 +407,7 @@ class FocusAccessibilityService : AccessibilityService() {
         val switchedIntoLimitedApp = needsUsageCheck && pkg != lastForegroundPkg
         lastForegroundPkg = pkg
         if (switchedIntoLimitedApp) {
+            lastLiveTransitionAt = now
             repo.usageHelper.invalidateCache()
         }
 
@@ -417,7 +430,16 @@ class FocusAccessibilityService : AccessibilityService() {
             },
             exemptPackages = cachedExemptPackages,
             neverAllowedPackages = emptySet(),
-            alwaysAllowedPackages = alwaysAllowedPkgs
+            alwaysAllowedPackages = alwaysAllowedPkgs,
+            openCountSinceProvider = { target, sinceMs ->
+                if (needsUsageCheck) {
+                    repo.usageHelper.getOpenCountSince(
+                        packageName = target,
+                        sinceMillis = sinceMs,
+                        currentTransitionAtMillis = if (switchedIntoLimitedApp && target == pkg) now else 0L
+                    )
+                } else 0
+            }
         )
 
         when (decision) {
@@ -461,6 +483,21 @@ class FocusAccessibilityService : AccessibilityService() {
         val now = System.currentTimeMillis()
         val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
         val isoDay = RuleEvaluator.calendarDayToIso(cal.get(java.util.Calendar.DAY_OF_WEEK))
+        val activeSess = repo.activeSession.value
+        val activeBreakLeftSec = activeSess
+            ?.takeIf {
+                it.isActive && now < it.breakEndMillis && now < it.endTimeMillis &&
+                    (it.blockMode == com.opalfocus.app.domain.model.BlockMode.ALLOW_ONLY || pkg in it.targetPackages)
+            }
+            ?.let { ((it.breakEndMillis - now) / 1000L).coerceAtLeast(1L) }
+
+        val activeSnoozedSchedSec = repo.schedules.value
+            .filter {
+                it.isEnabled && now < it.snoozedUntilMillis && isoDay in it.daysOfWeek &&
+                    (it.blockMode == com.opalfocus.app.domain.model.BlockMode.ALLOW_ONLY || pkg in it.targetPackages)
+            }
+            .minOfOrNull { ((it.snoozedUntilMillis - now) / 1000L).coerceAtLeast(1L) }
+
         val matchingLimitSec = repo.appLimits.value.filter {
             it.isEnabled && now >= it.snoozedUntilMillis && isoDay in it.daysOfWeek && pkg in it.targetPackages
         }.mapNotNull { lim ->
@@ -473,8 +510,15 @@ class FocusAccessibilityService : AccessibilityService() {
                 else -> null
             }
         }.minOrNull()
-        val countdownSeconds = matchingLimitSec ?: 5 * 60L
-        overlayManager.showFloatingPill(pkg, isArabic, countdownSeconds) { hiddenPkg ->
+
+        val activeCountdownSec = listOfNotNull(activeBreakLeftSec, activeSnoozedSchedSec, matchingLimitSec).minOrNull()
+        val isCountUp = activeCountdownSec == null
+        overlayManager.showFloatingPill(
+            packageName = pkg,
+            isArabic = isArabic,
+            countdownSeconds = activeCountdownSec ?: 0L,
+            countUpMode = isCountUp
+        ) { hiddenPkg ->
             hiddenPillPackagesThisVisit.add(hiddenPkg)
         }
     }
@@ -541,6 +585,10 @@ class FocusAccessibilityService : AccessibilityService() {
             overlayManager.dismiss()
         }
         runCatching { unregisterReceiver(screenOffReceiver) }
+        runCatching {
+            getSharedPreferences("opal_focus_prefs", Context.MODE_PRIVATE)
+                .unregisterOnSharedPreferenceChangeListener(prefsListener)
+        }
         super.onDestroy()
     }
 

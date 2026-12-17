@@ -85,6 +85,7 @@ fun HomeScreen(
     val activeSession by viewModel.activeSession.collectAsState()
     val schedules by viewModel.schedules.collectAsState()
     val appLimits by viewModel.appLimits.collectAsState()
+    val savedSessionRules by viewModel.savedSessionRules.collectAsState()
     val todayStats by viewModel.todayStats.collectAsState()
     val streak by viewModel.currentStreak.collectAsState()
     val totalFocusMinutes by viewModel.totalFocusMinutes.collectAsState()
@@ -116,7 +117,7 @@ fun HomeScreen(
     val activeSchedules = schedules.filter {
         it.isEnabled && RuleEvaluator.hasAnyActiveRule(now, null, listOf(it))
     }
-    val visibleRules = RuleEvaluator.collectVisibleRules(now, activeSession, schedules, appLimits)
+    val visibleRules = RuleEvaluator.collectVisibleRules(now, activeSession, schedules, appLimits, savedSessionRules)
     val enabledLimitsCount = appLimits.count { it.isEnabled }
     val sessionRunning = activeSession?.let { it.isActive && it.endTimeMillis > now } == true
     val activeRulesCount = activeSchedules.size + enabledLimitsCount + (if (sessionRunning) 1 else 0)
@@ -175,21 +176,44 @@ fun HomeScreen(
                             )
                         }
 
-                        // Glowing pentagon-like Profile icon opening Milestones & Settings
+                        // Faceted Pentagon Profile icon matching Opal (opening Milestones & Settings)
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(OpalColors.MintPillBg)
-                                .border(1.5.dp, OpalColors.MintSage.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                .size(40.dp)
+                                .clip(CircleShape)
                                 .clickable(onClick = onOpenMilestones),
                             contentAlignment = Alignment.Center
                         ) {
+                            Canvas(modifier = Modifier.size(34.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val p = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(w * 0.50f, h * 0.06f)
+                                    cubicTo(w * 0.86f, h * 0.14f, w * 0.94f, h * 0.40f, w * 0.86f, h * 0.68f)
+                                    cubicTo(w * 0.78f, h * 0.92f, w * 0.58f, h * 0.96f, w * 0.36f, h * 0.92f)
+                                    cubicTo(w * 0.14f, h * 0.86f, w * 0.06f, h * 0.60f, w * 0.12f, h * 0.34f)
+                                    cubicTo(w * 0.18f, h * 0.12f, w * 0.32f, h * 0.04f, w * 0.50f, h * 0.06f)
+                                    close()
+                                }
+                                drawPath(
+                                    path = p,
+                                    color = OpalColors.MintPillBg
+                                )
+                                drawPath(
+                                    path = p,
+                                    color = OpalColors.MintSage.copy(alpha = 0.88f),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                        width = 2.dp.toPx(),
+                                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                        join = androidx.compose.ui.graphics.StrokeJoin.Round
+                                    )
+                                )
+                            }
                             Icon(
                                 imageVector = Icons.Default.Person,
                                 contentDescription = s.milestonesTitle,
                                 tint = OpalColors.MintSage,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -452,6 +476,8 @@ fun HomeScreen(
                                 val (icon, title, enabled) = when (entry) {
                                     is RuleEvaluator.VisibleRuleEntry.SessionEntry ->
                                         Triple(Icons.Default.Timer, entry.session.name, true)
+                                    is RuleEvaluator.VisibleRuleEntry.SavedSessionEntry ->
+                                        Triple(Icons.Default.Timer, entry.saved.name, false)
                                     is RuleEvaluator.VisibleRuleEntry.ScheduleEntry ->
                                         Triple(Icons.Default.CalendarMonth, entry.schedule.name, entry.schedule.isEnabled)
                                     is RuleEvaluator.VisibleRuleEntry.LimitEntry -> {

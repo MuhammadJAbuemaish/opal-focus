@@ -492,6 +492,7 @@ class BlockOverlayManager(
         packageName: String,
         isArabic: Boolean,
         countdownSeconds: Long = 300L,
+        countUpMode: Boolean = false,
         onHideForSession: (String) -> Unit
     ) {
         if (!canUseOverlay() || currentOverlay != null) return
@@ -541,9 +542,9 @@ class BlockOverlayManager(
             marginEnd = dp(7)
         })
 
-        val totalCountdownSec = countdownSeconds.coerceAtLeast(60L)
-        val mInit = totalCountdownSec / 60L
-        val sInit = totalCountdownSec % 60L
+        val initialDisplaySec = if (countUpMode) 0L else countdownSeconds.coerceAtLeast(1L)
+        val mInit = initialDisplaySec / 60L
+        val sInit = initialDisplaySec % 60L
         val timeText = TextView(context).apply {
             text = String.format(Locale.US, "%d:%02d", mInit, sInit)
             setTextColor(Color.WHITE)
@@ -673,18 +674,24 @@ class BlockOverlayManager(
             windowManager.addView(pillRoot, pillParams)
             floatingPillView = pillRoot
             floatingPillPkg = packageName
-            floatingPillStartMillis = System.currentTimeMillis()
-            val targetEndMillis = System.currentTimeMillis() + totalCountdownSec * 1000L
+            val pillStartMs = System.currentTimeMillis()
+            floatingPillStartMillis = pillStartMs
+            val targetEndMillis = pillStartMs + initialDisplaySec * 1000L
             val ticker = object : Runnable {
                 override fun run() {
                     if (floatingPillView == null) return
-                    val remainingSec = ((targetEndMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
-                    val h = remainingSec / 3600L
-                    val m = (remainingSec % 3600L) / 60L
-                    val sec = remainingSec % 60L
+                    val nowMs = System.currentTimeMillis()
+                    val displaySec = if (countUpMode) {
+                        ((nowMs - pillStartMs) / 1000L).coerceAtLeast(0L)
+                    } else {
+                        ((targetEndMillis - nowMs) / 1000L).coerceAtLeast(0L)
+                    }
+                    val h = displaySec / 3600L
+                    val m = (displaySec % 3600L) / 60L
+                    val sec = displaySec % 60L
                     timeText.text = if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, sec)
                     else String.format(Locale.US, "%d:%02d", m, sec)
-                    if (remainingSec > 0L) {
+                    if (countUpMode || displaySec > 0L) {
                         handler.postDelayed(this, 1000L)
                     }
                 }

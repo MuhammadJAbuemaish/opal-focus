@@ -5,7 +5,10 @@ import com.opalfocus.app.domain.model.BlockDecision
 import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.FocusSession
+import com.opalfocus.app.domain.model.SavedSessionRule
 import com.opalfocus.app.domain.model.ScheduleRule
+import com.opalfocus.app.data.usage.UsageStatsHelper
+import android.app.usage.UsageEvents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -821,5 +824,204 @@ class RuleEvaluatorTest {
             exemptPackages = exempt
         )
         assertEquals(BlockDecision.Allowed, decisionAfterBreak)
+    }
+
+    @Test
+    fun `open limit uses baseline timestamp so morning opens do not block newly created rule`() {
+        val now = timeAt(20, 0, Calendar.WEDNESDAY)
+        val pkg = "com.instagram.android"
+        val limit = AppLimitRule(
+            id = "open_2",
+            name = "Stop By 2x",
+            targetPackages = setOf(pkg),
+            dailyTimeLimitMinutes = 0,
+            dailyOpenLimit = 2,
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            isEnabled = true,
+            perOpenLimitMinutes = 5,
+            daysOfWeek = setOf(3),
+            openBaselineMillis = now - 60_000L
+        )
+
+        var simulatedOpensSinceBaseline = 1
+        val open1 = RuleEvaluator.evaluatePackage(
+            packageName = pkg,
+            nowMillis = now,
+            activeSession = null,
+            schedules = emptyList(),
+            appLimits = listOf(limit),
+            usageMinutesProvider = { 45 },
+            openCountProvider = { 12 }, // Morning history before rule should NOT lock new Open Limit
+            exemptPackages = exempt,
+            openCountSinceProvider = { _, _ -> simulatedOpensSinceBaseline }
+        )
+        assertEquals(BlockDecision.Allowed, open1)
+
+        simulatedOpensSinceBaseline = 2
+        val open2 = RuleEvaluator.evaluatePackage(
+            packageName = pkg,
+            nowMillis = now + 5 * 60_000L,
+            activeSession = null,
+            schedules = emptyList(),
+            appLimits = listOf(limit),
+            usageMinutesProvider = { 48 },
+            openCountProvider = { 13 },
+            exemptPackages = exempt,
+            openCountSinceProvider = { _, _ -> simulatedOpensSinceBaseline }
+        )
+        assertEquals(BlockDecision.Allowed, open2)
+
+        simulatedOpensSinceBaseline = 3
+        val open3 = RuleEvaluator.evaluatePackage(
+            packageName = pkg,
+            nowMillis = now + 10 * 60_000L,
+            activeSession = null,
+            schedules = emptyList(),
+            appLimits = listOf(limit),
+            usageMinutesProvider = { 50 },
+            openCountProvider = { 14 },
+            exemptPackages = exempt,
+            openCountSinceProvider = { _, _ -> simulatedOpensSinceBaseline }
+        )
+        assertTrue(open3 is BlockDecision.Blocked)
+        assertEquals(DifficultyLevel.DEEP_FOCUS, (open3 as BlockDecision.Blocked).difficulty)
+    }
+
+    @Test
+    fun `allow-only schedule isolates websites cleanly while leaving whitelisted and always-allowed accessible`() {
+        val now = timeAt(11, 0, Calendar.WEDNESDAY)
+        val allowOnlySchedule = ScheduleRule(
+            id = "sched_allow_only",
+            name = "Deep Study Web",
+            blockMode = BlockMode.ALLOW_ONLY,
+            targetPackages = setOf("com.slack"),
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startMinuteOfDay = 9 * 60,
+            endMinuteOfDay = 17 * 60,
+            daysOfWeek = setOf(3),
+            isEnabled = true,
+            targetDomains = setOf("docs.google.com")
+        )
+
+        // Browser itself allowed unless explicitly blocked; whitelisted domain opens freely
+        assertEquals(
+            BlockDecision.Allowed,
+            RuleEvaluator.evaluateWebsite(
+                browserPackage = "com.android.chrome",
+                detectedCandidates = listOf("https://docs.google.com/document/d/1"),
+                nowMillis = now,
+                activeSession = null,
+                schedules = listOf(allowOnlySchedule),
+                appLimits = emptyList(),
+                blockExplicitSites = false,
+                neverAllowedDomains = emptySet(),
+                alwaysAllowedDomains = setOf("wikipedia.org")
+            )
+        )
+        assertEquals(
+            BlockDecision.Allowed,
+            RuleEvaluator.evaluateWebsite(
+                browserPackage = "com.android.chrome",
+                detectedCandidates = listOf("https://en.wikipedia.org/wiki/Focus"),
+                nowMillis = now,
+                activeSession = null,
+                schedules = listOf(allowOnlySchedule),
+                appLimits = emptyList(),
+                blockExplicitSites = false,
+                neverAllowedDomains = emptySet(),
+                alwaysAllowedDomains = setOf("wikipedia.org")
+            )
+        )
+        // Non-whitelisted domain blocked strictly by domain, keeping Chrome alive
+        val nonAllowed = RuleEvaluator.evaluateWebsite(
+            browserPackage = "com.android.chrome",
+            detectedCandidates = listOf("https://youtube.com/watch?v=123"),
+            nowMillis = now,
+            activeSession = null,
+            schedules = listOf(allowOnlySchedule),
+            appLimits = emptyList(),
+            blockExplicitSites = false,
+            neverAllowedDomains = emptySet(),
+            alwaysAllowedDomains = setOf("wikipedia.org")
+        )
+        assertTrue(nonAllowed is BlockDecision.Blocked)
+        assertEquals("youtube.com", (nonAllowed as BlockDecision.Blocked).customTargetLabel)
+    }
+
+    @Test
+    fun `saved session rules persist in collectVisibleRules and hard limit locks on active weekday`() {
+        val wednesday = timeAt(15, 0, Calendar.WEDNESDAY) // isoDay = 3
+        val saved = SavedSessionRule(
+            id = "saved_1",
+            name = "Evening Detox",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.google.android.youtube"),
+            durationMinutes = 45,
+            difficulty = DifficultyLevel.DEEP_FOCUS
+        )
+
+        // When no session is active, SavedSessionEntry remains visible
+        val visibleIdle = RuleEvaluator.collectVisibleRules(
+            nowMillis = wednesday,
+            activeSession = null,
+            schedules = emptyList(),
+            appLimits = emptyList(),
+            savedSessions = listOf(saved)
+        )
+        assertEquals(1, visibleIdle.size)
+        assertTrue(visibleIdle.first() is RuleEvaluator.VisibleRuleEntry.SavedSessionEntry)
+
+        // While running with same name, live SessionEntry replaces duplicate card cleanly
+        val running = FocusSession(
+            id = "run_1",
+            name = "Evening Detox",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = saved.targetPackages,
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            startTimeMillis = wednesday - 60_000L,
+            endTimeMillis = wednesday + 44 * 60_000L,
+            isActive = true
+        )
+        val visibleRunning = RuleEvaluator.collectVisibleRules(
+            nowMillis = wednesday,
+            activeSession = running,
+            schedules = emptyList(),
+            appLimits = emptyList(),
+            savedSessions = listOf(saved)
+        )
+        assertEquals(1, visibleRunning.size)
+        assertTrue(visibleRunning.first() is RuleEvaluator.VisibleRuleEntry.SessionEntry)
+
+        val wedLimit = AppLimitRule(
+            id = "hl_1",
+            name = "IG Deep Cap",
+            targetPackages = setOf("com.instagram.android"),
+            dailyTimeLimitMinutes = 0,
+            dailyOpenLimit = 2,
+            difficulty = DifficultyLevel.DEEP_FOCUS,
+            isEnabled = true,
+            daysOfWeek = setOf(3)
+        )
+        assertTrue(RuleEvaluator.isLimitHardModeLocked(wedLimit, wednesday))
+        assertFalse(RuleEvaluator.isLimitHardModeLocked(wedLimit.copy(isEnabled = false), wednesday))
+        assertFalse(RuleEvaluator.isLimitHardModeLocked(wedLimit.copy(daysOfWeek = setOf(6)), wednesday))
+    }
+
+    @Test
+    fun `usage accumulator ignores IME keyboard and transient system dialogs when counting opens`() {
+        val base = 1_765_000_000_000L
+        val res = UsageStatsHelper.computeDailyStatsFromEvents(
+            events = listOf(
+                UsageStatsHelper.ParsedUsageEvent("com.google.android.youtube", UsageEvents.Event.ACTIVITY_RESUMED, base + 1_000L),
+                UsageStatsHelper.ParsedUsageEvent("com.google.android.inputmethod.latin", UsageEvents.Event.ACTIVITY_RESUMED, base + 15_000L),
+                UsageStatsHelper.ParsedUsageEvent("com.google.android.youtube", UsageEvents.Event.ACTIVITY_RESUMED, base + 25_000L),
+                UsageStatsHelper.ParsedUsageEvent("com.android.systemui", UsageEvents.Event.ACTIVITY_RESUMED, base + 40_000L),
+                UsageStatsHelper.ParsedUsageEvent("com.google.android.youtube", UsageEvents.Event.ACTIVITY_RESUMED, base + 45_000L)
+            ),
+            nowMillis = base + 60_000L,
+            isScreenInteractive = true,
+            dayStartMillis = base
+        )
+        assertEquals(1, res.openCountsByPkg["com.google.android.youtube"])
     }
 }

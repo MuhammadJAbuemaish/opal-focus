@@ -81,10 +81,28 @@ import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.FocusSession
 import com.opalfocus.app.domain.model.InstalledAppInfo
+import com.opalfocus.app.domain.model.SavedSessionRule
 import com.opalfocus.app.domain.model.ScheduleRule
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
 import java.util.Locale
+
+@Composable
+internal fun OpalRuleTypeBadge(label: String, tint: Color = OpalColors.MintSage) {
+    Surface(
+        shape = CircleShape,
+        color = tint.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.42f))
+    ) {
+        Text(
+            text = label,
+            color = tint,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+        )
+    }
+}
 
 /**
  * Opal-exact Rule Detail Bottom Sheet (Image 1):
@@ -153,7 +171,9 @@ fun OpalRuleDetailSheet(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
+            OpalRuleTypeBadge(label = if (s.isArabic) "النوع: جدول (Schedule)" else "Type: Schedule")
+            Spacer(Modifier.height(8.dp))
             Text(rule.name, color = OpalColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
 
@@ -362,7 +382,13 @@ fun OpalEditRuleSheet(
     var showResumeConfirm by remember { mutableStateOf(false) }
     var showPauseDurationSheet by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var showHardModeConfirm by remember { mutableStateOf(false) }
     var pickingStartTime by remember { mutableStateOf<Boolean?>(null) }
+
+    val isLockedByHardMode = !isNewRule &&
+        initialRule.isEnabled &&
+        initialRule.difficulty == DifficultyLevel.DEEP_FOCUS &&
+        RuleEvaluator.hasAnyActiveRule(System.currentTimeMillis(), null, listOf(initialRule))
 
     val hasChanges = name != initialRule.name ||
         startMinOfDay != initialRule.startMinuteOfDay ||
@@ -419,6 +445,42 @@ fun OpalEditRuleSheet(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Edit, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(17.dp))
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OpalRuleTypeBadge(
+                    label = if (s.isArabic) "النوع: جدول (Schedule)" else "Rule type: Schedule"
+                )
+            }
+
+            if (isLockedByHardMode) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF221417),
+                    border = BorderStroke(1.dp, OpalColors.Crimson.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = OpalColors.Crimson, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = if (s.isArabic) {
+                                "الوضع الصارم نشط حالياً — لا يمكن تعطيل أو حذف القاعدة حتى ينتهي وقتها."
+                            } else {
+                                "Hard Mode active — pausing or deleting is locked until this window ends."
+                            },
+                            color = OpalColors.TextPrimary,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }
@@ -610,7 +672,15 @@ fun OpalEditRuleSheet(
                     }
                     OpalSwitch(
                         checked = hardMode,
-                        onCheckedChange = { hardMode = it }
+                        enabled = !isLockedByHardMode,
+                        onCheckedChange = { next ->
+                            if (isLockedByHardMode) return@OpalSwitch
+                            if (next && !hardMode) {
+                                showHardModeConfirm = true
+                            } else {
+                                hardMode = next
+                            }
+                        }
                     )
                 }
             }
@@ -664,7 +734,7 @@ fun OpalEditRuleSheet(
                 )
             }
 
-            if (!isNewRule && onPauseOrDelete != null) {
+            if (!isNewRule && onPauseOrDelete != null && !isLockedByHardMode) {
                 if (isEnabled) {
                     OpalOutlinedCapsuleButton(
                         onClick = { showPauseDurationSheet = true },
@@ -937,6 +1007,47 @@ fun OpalEditRuleSheet(
             },
             dismissButton = {
                 TextButton(onClick = { pickingStartTime = null }) {
+                    Text(s.cancel, color = OpalColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    if (showHardModeConfirm) {
+        AlertDialog(
+            onDismissRequest = { showHardModeConfirm = false },
+            containerColor = OpalColors.Surface,
+            title = {
+                Text(
+                    text = if (s.isArabic) "تفعيل الوضع الصارم؟" else "Enable Hard Mode?",
+                    color = OpalColors.TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (s.isArabic) {
+                        "عند تفعيل الوضع الصارم على هذه القاعدة، لن تتمكن من إيقافها أو تعديلها أو حذفها أثناء فترة عملها حتى ينتهي الوقت."
+                    } else {
+                        "Once active in Hard Mode, you won't be able to pause, weaken, or delete this rule until its active window finishes."
+                    },
+                    color = OpalColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = {
+                        hardMode = true
+                        showHardModeConfirm = false
+                    },
+                    modifier = Modifier.height(40.dp)
+                ) {
+                    Text(if (s.isArabic) "تأكيد وتفعيل" else "Confirm Hard Mode", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showHardModeConfirm = false }) {
                     Text(s.cancel, color = OpalColors.TextSecondary)
                 }
             }
@@ -1465,7 +1576,9 @@ internal fun OpalSessionDetailSheet(
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
+            OpalRuleTypeBadge(label = if (s.isArabic) "النوع: جلسة (Session)" else "Type: Session")
+            Spacer(Modifier.height(8.dp))
             Text(session.name, color = OpalColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1537,5 +1650,170 @@ internal fun OpalSessionDetailSheet(
             }
             Spacer(Modifier.height(10.dp))
         }
+    }
+}
+
+@Composable
+internal fun OpalSavedSessionBoxCard(
+    saved: SavedSessionRule,
+    isArabic: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = OpalColors.Surface,
+        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, OpalColors.CardBorder),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(OpalColors.CardSurfaceGradient))
+                .padding(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Timer, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = OpalColors.TextMuted, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Icon(Icons.Default.Shield, contentDescription = null, tint = OpalColors.TextMuted, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            OpalProgressCountdownPill(
+                text = if (isArabic) "جلسة • ${RuleEvaluator.formatDurationLabel(saved.durationMinutes, true)}"
+                else "Session • ${RuleEvaluator.formatDurationLabel(saved.durationMinutes, false)}",
+                progress = 0f,
+                isActive = false,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = saved.name,
+                color = OpalColors.TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = formatRuleTargetSummary(saved.targetPackages.size, saved.targetDomains.size, isArabic),
+                color = OpalColors.TextSecondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun OpalSavedSessionDetailSheet(
+    saved: SavedSessionRule,
+    onDismiss: () -> Unit,
+    onStartNow: () -> Unit,
+    onEditClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val s = LocalStrings.current
+    val isHardMode = saved.difficulty == DifficultyLevel.DEEP_FOCUS
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    OpalSafeBottomSheet(onBackPressed = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF232624),
+                    modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onDismiss)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Close, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFF191C1A),
+                border = BorderStroke(1.dp, OpalColors.CardBorder)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Timer, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(">", color = OpalColors.TextMuted, fontSize = 18.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Icon(Icons.Default.Shield, contentDescription = null, tint = OpalColors.MintSage, modifier = Modifier.size(22.dp))
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            OpalRuleTypeBadge(label = if (s.isArabic) "النوع: جلسة (Session)" else "Type: Session")
+            Spacer(Modifier.height(8.dp))
+            Text(saved.name, color = OpalColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(18.dp))
+            DetailRow(
+                label = if (s.isArabic) "المدة" else "Duration",
+                value = RuleEvaluator.formatDurationLabel(saved.durationMinutes, s.isArabic)
+            )
+            DetailRow(
+                label = if (s.isArabic) "الوضع الصارم" else "Hard mode",
+                value = if (isHardMode) (if (s.isArabic) "مفعّل" else "Yes") else (if (s.isArabic) "لا" else "No")
+            )
+            DetailRow(
+                label = if (s.isArabic) "المحظور" else "Blocked",
+                value = formatRuleTargetSummary(saved.targetPackages.size, saved.targetDomains.size, s.isArabic)
+            )
+            Spacer(Modifier.height(18.dp))
+            OpalCapsuleButton(
+                onClick = onStartNow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (s.isArabic) "بدء الجلسة الآن" else "Start session now", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TextButton(onClick = onEditClick) {
+                    Icon(Icons.Default.Edit, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (s.isArabic) "تعديل" else "Edit rule", color = OpalColors.TextPrimary, fontSize = 14.sp)
+                }
+                TextButton(onClick = { showDeleteConfirm = true }) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = OpalColors.Crimson, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (s.isArabic) "حذف القاعدة" else "Delete rule", color = OpalColors.Crimson, fontSize = 14.sp)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = OpalColors.Surface,
+            title = { Text(if (s.isArabic) "حذف الجلسة؟" else "Delete session rule?", color = OpalColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(if (s.isArabic) "هل تريد حذف \"${saved.name}\" من قائمة القواعد؟" else "Delete \"${saved.name}\" from saved rules?", color = OpalColors.TextSecondary, fontSize = 13.sp) },
+            confirmButton = {
+                OpalCapsuleButton(
+                    onClick = { showDeleteConfirm = false; onDelete() },
+                    containerColor = OpalColors.Crimson,
+                    contentColor = Color.White,
+                    modifier = Modifier.height(40.dp)
+                ) { Text(if (s.isArabic) "حذف" else "Delete", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(s.cancel, color = OpalColors.TextSecondary) }
+            }
+        )
     }
 }

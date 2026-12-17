@@ -74,6 +74,52 @@ class UsageStatsHelper(private val context: Context) {
         return getOrRefreshTodayStats().openCountsByPkg[packageName] ?: 0
     }
 
+    /**
+     * Counts distinct opens for [packageName] strictly since [sinceMillis] (or today's 00:00 if earlier),
+     * filtering out IME keyboard/transient dialogs so typing or system popups never inflate open counts.
+     */
+    fun getOpenCountSince(packageName: String, sinceMillis: Long, currentTransitionAtMillis: Long = 0L): Int {
+        if (!hasUsageStatsPermission()) return if (currentTransitionAtMillis > 0L) 1 else 0
+        val now = System.currentTimeMillis()
+        val startOfDay = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val effectiveStart = maxOf(startOfDay, sinceMillis)
+        val parsed = ArrayList<ParsedUsageEvent>(64)
+        val events = usageStatsManager.queryEvents(effectiveStart, now)
+        val event = UsageEvents.Event()
+        var latestTargetResumedAt = 0L
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            val pkg = event.packageName ?: ""
+            if (pkg == packageName && event.eventType == UsageEvents.Event.ACTIVITY_RESUMED &&
+                event.timeStamp > latestTargetResumedAt
+            ) {
+                latestTargetResumedAt = event.timeStamp
+            }
+            parsed.add(
+                ParsedUsageEvent(
+                    packageName = pkg,
+                    eventType = event.eventType,
+                    timestampMillis = event.timeStamp
+                )
+            )
+        }
+        val baseCount = computeDailyStatsFromEvents(
+            events = parsed,
+            nowMillis = now,
+            isScreenInteractive = powerManager.isInteractive,
+            dayStartMillis = effectiveStart
+        ).openCountsByPkg[packageName] ?: 0
+        val needsLiveBump = currentTransitionAtMillis > 0L &&
+            (latestTargetResumedAt == 0L || latestTargetResumedAt < currentTransitionAtMillis - 1500L)
+        return if (needsLiveBump) baseCount + 1 else baseCount
+    }
+
     fun getTodayTotalScreenTimeMinutes(): Int {
         val excluded = getExcludedScreenTimePackages()
         val launchable = getLaunchablePackageSet()
@@ -322,6 +368,20 @@ class UsageStatsHelper(private val context: Context) {
             "com.miui.powerkeeper"
         )
 
+        fun isTransientSystemOrImePackage(packageName: String): Boolean {
+            if (packageName.isBlank()) return true
+            val lower = packageName.lowercase()
+            return lower == "android" ||
+                lower == "com.android.systemui" ||
+                "inputmethod" in lower ||
+                "gboard" in lower ||
+                "swiftkey" in lower ||
+                "keyboard" in lower ||
+                "permissioncontroller" in lower ||
+                "intentresolver" in lower ||
+                "autofill" in lower
+        }
+
         /**
          * Pure chronological event-stream accumulator (100% unit-testable without Android framework).
          */
@@ -356,7 +416,7 @@ class UsageStatsHelper(private val context: Context) {
                 when (ev.eventType) {
                     UsageEvents.Event.ACTIVITY_RESUMED -> {
                         val pkg = ev.packageName
-                        if (pkg.isBlank()) continue
+                        if (pkg.isBlank() || isTransientSystemOrImePackage(pkg)) continue
                         if (activePkg != null && activePkg != pkg) {
                             closeActiveAt(ts)
                         }

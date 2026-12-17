@@ -12,6 +12,7 @@ import com.opalfocus.app.domain.model.DailyStats
 import com.opalfocus.app.domain.model.DifficultyLevel
 import com.opalfocus.app.domain.model.FocusSession
 import com.opalfocus.app.domain.model.ProtectionConfig
+import com.opalfocus.app.domain.model.SavedSessionRule
 import com.opalfocus.app.domain.model.ScheduleRule
 import com.opalfocus.app.service.FocusTimerService
 import com.opalfocus.app.service.ScheduleAlarmReceiver
@@ -40,6 +41,9 @@ class FocusRepository(
 
     private val _appLimits = MutableStateFlow<List<AppLimitRule>>(emptyList())
     val appLimits: StateFlow<List<AppLimitRule>> = _appLimits.asStateFlow()
+
+    private val _savedSessionRules = MutableStateFlow<List<SavedSessionRule>>(emptyList())
+    val savedSessionRules: StateFlow<List<SavedSessionRule>> = _savedSessionRules.asStateFlow()
 
     private val _appGroups = MutableStateFlow<List<AppGroup>>(emptyList())
     val appGroups: StateFlow<List<AppGroup>> = _appGroups.asStateFlow()
@@ -90,6 +94,7 @@ class FocusRepository(
         }
         _schedules.value = db.getAllSchedules()
         _appLimits.value = db.getAllAppLimits()
+        _savedSessionRules.value = db.getAllSavedSessionRules()
         _appGroups.value = db.getAllAppGroups()
         db.pruneStaleSessions(now)
         refreshStats()
@@ -173,6 +178,9 @@ class FocusRepository(
         _activeSession.value = null
         awardFocusMinutes(durationMinutes)
         FocusTimerService.stop(context)
+        if (_protectionConfig.value.showTimerNotification) {
+            FocusTimerService.notifyCompleted(context, session.name, _appLanguage.value == AppLanguage.AR)
+        }
     }
 
     fun saveSchedule(rule: ScheduleRule) {
@@ -268,6 +276,26 @@ class FocusRepository(
     fun saveAppLimit(limit: AppLimitRule) {
         db.upsertAppLimit(limit)
         _appLimits.value = db.getAllAppLimits()
+    }
+
+    fun saveSessionRule(rule: SavedSessionRule, startImmediately: Boolean = false) {
+        db.upsertSavedSessionRule(rule)
+        _savedSessionRules.value = db.getAllSavedSessionRules()
+        if (startImmediately) {
+            startFocusSession(
+                name = rule.name,
+                durationMinutes = rule.durationMinutes,
+                blockMode = rule.blockMode,
+                targetPackages = rule.targetPackages,
+                difficulty = rule.difficulty,
+                targetDomains = rule.targetDomains
+            )
+        }
+    }
+
+    fun deleteSessionRule(id: String) {
+        db.deleteSavedSessionRule(id)
+        _savedSessionRules.value = db.getAllSavedSessionRules()
     }
 
     fun toggleAppLimit(id: String, enabled: Boolean) {

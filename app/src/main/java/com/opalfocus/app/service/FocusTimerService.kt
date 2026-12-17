@@ -1,6 +1,7 @@
 package com.opalfocus.app.service
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
@@ -72,6 +73,7 @@ class FocusTimerService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 9001
+        private const val COMPLETED_NOTIFICATION_ID = 9002
         private const val ACTION_STOP = "com.opalfocus.app.STOP_TIMER"
 
         fun start(context: Context, session: FocusSession) {
@@ -81,7 +83,33 @@ class FocusTimerService : Service() {
         }
 
         fun stop(context: Context) {
+            runCatching {
+                context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+            }
             runCatching { context.stopService(Intent(context, FocusTimerService::class.java)) }
+        }
+
+        fun notifyCompleted(context: Context, sessionName: String, isArabic: Boolean) {
+            runCatching {
+                val manager = context.getSystemService(NotificationManager::class.java) ?: return
+                val openAppIntent = PendingIntent.getActivity(
+                    context,
+                    1,
+                    Intent(context, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val title = if (isArabic) "اكتملت جلسة التركيز • $sessionName" else "Focus Session Complete • $sessionName"
+                val text = if (isArabic) "أحسنت! تم فك الحظر وحفظ دقائق التركيز." else "Great work! Apps are unblocked and focus minutes saved."
+                val notif = NotificationCompat.Builder(context, OpalFocusApp.FOCUS_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setAutoCancel(true)
+                    .setSilent(true)
+                    .setContentIntent(openAppIntent)
+                    .build()
+                manager.notify(COMPLETED_NOTIFICATION_ID, notif)
+            }
         }
     }
 }
