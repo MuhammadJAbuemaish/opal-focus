@@ -61,72 +61,92 @@ fun LcdClock(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 320.dp)
-                    .height(160.dp)
+                    .widthIn(max = 300.dp)
+                    .height(152.dp)
                     .drawWithCache {
                         val glow = Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFF4B849E).copy(alpha = 0.30f),
-                                Color(0xFF1B3A2D).copy(alpha = 0.16f),
+                                Color(0xFF477287).copy(alpha = 0.28f),
+                                Color(0xFF1B3A2D).copy(alpha = 0.14f),
                                 Color.Transparent
                             ),
                             center = Offset(size.width / 2f, size.height / 2f),
-                            radius = size.width * 0.56f
+                            radius = size.width * 0.52f
                         )
                         onDrawBehind { drawCircle(brush = glow) }
                     }
             )
         }
 
+        // Sleek brushed metallic rim around dark chassis matching Opal hardware LCD
         Surface(
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF111111),
+            color = Color(0xFF0A0B0D),
             border = BorderStroke(
-                3.5.dp,
-                Brush.verticalGradient(listOf(Color(0xFF424649), Color(0xFF111111)))
+                2.dp,
+                Brush.verticalGradient(
+                    listOf(Color(0xFF7B838A), Color(0xFF1E2226), Color(0xFF53595E))
+                )
             ),
-            shadowElevation = 18.dp,
+            shadowElevation = 20.dp,
             modifier = Modifier
-                .fillMaxWidth(0.84f)
-                .widthIn(max = 310.dp)
-                .height(136.dp)
+                .fillMaxWidth(0.76f)
+                .widthIn(max = 278.dp)
+                .height(130.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .padding(5.dp)
+                    .padding(6.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF8DB9CE), Color(0xFF74A2B8), Color(0xFF5D8DA4))
+                    .drawWithCache {
+                        val plateBrush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF769CB0),
+                                Color(0xFF5A8094),
+                                Color(0xFF3E6173)
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.48f),
+                            radius = size.width * 0.68f
                         )
-                    )
+                        onDrawBehind { drawRect(brush = plateBrush) }
+                    }
                     .border(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(listOf(Color(0x55FFFFFF), Color(0x20000000))),
+                        width = 1.5.dp,
+                        brush = Brush.verticalGradient(listOf(Color(0x55000000), Color(0x33FFFFFF))),
                         shape = RoundedCornerShape(22.dp)
                     )
             ) {
                 Canvas(
                     modifier = Modifier
                         .matchParentSize()
-                        .padding(horizontal = 24.dp, vertical = 18.dp)
+                        .padding(horizontal = 24.dp, vertical = 20.dp)
                 ) {
                     val w = size.width
                     val h = size.height
-                    val colonSlotW = w * 0.09f
-                    val gap = w * 0.036f
+                    val colonSlotW = w * 0.085f
+                    val gap = w * 0.042f
                     val digitW = (w - colonSlotW - gap * 3f) / 4f
                     val digitH = h
 
                     drawSevenSegmentDigit(d0, Offset(0f, 0f), digitW, digitH)
                     drawSevenSegmentDigit(d1, Offset(digitW + gap, 0f), digitW, digitH)
 
+                    // Square/rectangular LCD colon blocks matching Opal digital clock reference
                     val colonX = digitW * 2f + gap * 1.5f + colonSlotW * 0.5f
-                    val dotRadius = (digitW * 0.12f).coerceIn(3.dp.toPx(), 5.dp.toPx())
-                    val dotColor = Color(0xFF04070A)
-                    val dotAlpha = if (colonVisible) 0.96f else 0.05f
-                    drawCircle(color = dotColor.copy(alpha = dotAlpha), radius = dotRadius, center = Offset(colonX, digitH * 0.34f))
-                    drawCircle(color = dotColor.copy(alpha = dotAlpha), radius = dotRadius, center = Offset(colonX, digitH * 0.66f))
+                    val dotW = (digitW * 0.145f).coerceIn(4.dp.toPx(), 6.dp.toPx())
+                    val dotH = (dotW * 1.32f)
+                    val dotColor = Color(0xFF05090D)
+                    val dotAlpha = if (colonVisible) 0.94f else 0.11f
+                    drawRect(
+                        color = dotColor.copy(alpha = dotAlpha),
+                        topLeft = Offset(colonX - dotW * 0.5f, digitH * 0.32f - dotH * 0.5f),
+                        size = androidx.compose.ui.geometry.Size(dotW, dotH)
+                    )
+                    drawRect(
+                        color = dotColor.copy(alpha = dotAlpha),
+                        topLeft = Offset(colonX - dotW * 0.5f, digitH * 0.68f - dotH * 0.5f),
+                        size = androidx.compose.ui.geometry.Size(dotW, dotH)
+                    )
 
                     val rightStart = digitW * 2f + gap * 2f + colonSlotW
                     drawSevenSegmentDigit(d2, Offset(rightStart, 0f), digitW, digitH)
@@ -137,12 +157,12 @@ fun LcdClock(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .fillMaxWidth(0.90f)
+                        .fillMaxWidth(0.88f)
                         .padding(bottom = 3.dp)
-                        .height(1.2.dp)
+                        .height(1.dp)
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent)
+                                listOf(Color.Transparent, Color.White.copy(alpha = 0.24f), Color.Transparent)
                             )
                         )
                 )
@@ -172,13 +192,13 @@ private fun DrawScope.drawSevenSegmentDigit(
     h: Float
 ) {
     val mask = SEGMENT_MASKS[digit.coerceIn(0, 9)]
-    val t = (w * 0.23f).coerceAtLeast(3.5f) // bold, readable segment stroke
-    val bevel = t * 0.36f
-    val sep = (t * 0.065f).coerceAtLeast(0.8f) // crisp hairline gap so digits never look fragmented/dotted
+    val t = (w * 0.21f).coerceAtLeast(3.dp.toPx())
+    val bevel = t * 0.46f
+    val sep = (t * 0.135f).coerceAtLeast(1.2.dp.toPx())
     val midY = h * 0.5f
 
-    val litColor = Color(0xFF04070A).copy(alpha = 0.97f)
-    val ghostColor = Color(0xFF04070A).copy(alpha = 0.04f)
+    val litColor = Color(0xFF05090D).copy(alpha = 0.95f)
+    val ghostColor = Color(0xFF05090D).copy(alpha = 0.11f)
 
     fun colorFor(bit: Int): Color = if ((mask and (1 shl bit)) != 0) litColor else ghostColor
 

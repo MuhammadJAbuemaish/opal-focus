@@ -119,6 +119,7 @@ data class ProtectionConfig(
     val blockAdultWebsites: Boolean = false,
     val neverAllowedPackages: Set<String> = emptySet(),
     val blockedDomains: Set<String> = emptySet(),
+    val alwaysAllowedDomains: Set<String> = emptySet(),
     val blockUnsupportedBrowsers: Boolean = false,
     val accessibilityConsentAccepted: Boolean = false
 )

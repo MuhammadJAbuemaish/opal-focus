@@ -290,26 +290,22 @@ fun TimerScreen(viewModel: OpalViewModel) {
                 ) {
                     showLeaveEarlySheet = true
                 }
-                // Full-Screen Dark Cave/Stone Canvas fading cleanly to pure #000000 in bottom ~20%
+                // Full-Screen Dark Obsidian Cavern Canvas matching Opal active Timer reference
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-                    if (activePresetArtRes != null) {
-                        Image(
-                            painter = painterResource(id = activePresetArtRes),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .alpha(0.32f)
-                        )
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.bg_block_shield),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    0.0f to Color(0xAA000000),
-                                    0.45f to Color(0x66060B0C),
-                                    0.80f to Color(0xF0000000),
+                                    0.0f to Color(0x45000000),
+                                    0.45f to Color(0x50000000),
+                                    0.85f to Color(0xC8000000),
                                     1.0f to Color.Black
                                 )
                             )
@@ -344,13 +340,36 @@ fun TimerScreen(viewModel: OpalViewModel) {
                     }
                 }
             } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
+                Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+                    // Upper obsidian cavern texture behind Title & LcdClock fading into #000000
+                    Image(
+                        painter = painterResource(id = R.drawable.bg_block_shield),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(340.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(350.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color(0x35000000),
+                                    0.65f to Color(0x90000000),
+                                    1.0f to Color.Black
+                                )
+                            )
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
                     Text(
                         text = s.timerTitle,
                         color = OpalColors.TextPrimary,
@@ -524,6 +543,7 @@ fun TimerScreen(viewModel: OpalViewModel) {
                                 )
                             }
                         }
+                    }
                     }
                 }
             }

@@ -37,8 +37,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -73,6 +71,7 @@ import com.opalfocus.app.domain.model.AppGroup
 import com.opalfocus.app.domain.model.AppLimitRule
 import com.opalfocus.app.domain.model.BlockMode
 import com.opalfocus.app.domain.model.DifficultyLevel
+import com.opalfocus.app.domain.model.FocusSession
 import com.opalfocus.app.domain.model.ScheduleRule
 import com.opalfocus.app.ui.OpalViewModel
 import com.opalfocus.app.ui.components.AppIconCluster
@@ -82,9 +81,13 @@ import com.opalfocus.app.ui.components.OpalCapsuleButton
 import com.opalfocus.app.ui.components.OpalCard
 import com.opalfocus.app.ui.components.OpalEditRuleSheet
 import com.opalfocus.app.ui.components.OpalHoldToConfirmButton
+import com.opalfocus.app.ui.components.OpalLimitBoxCard
 import com.opalfocus.app.ui.components.OpalOutlinedCapsuleButton
 import com.opalfocus.app.ui.components.OpalProgressCountdownPill
 import com.opalfocus.app.ui.components.OpalRuleDetailSheet
+import com.opalfocus.app.ui.components.OpalScheduleBoxCard
+import com.opalfocus.app.ui.components.OpalSessionBoxCard
+import com.opalfocus.app.ui.components.OpalSessionDetailSheet
 import com.opalfocus.app.ui.components.PinVerifyDialog
 import com.opalfocus.app.ui.theme.LocalStrings
 import com.opalfocus.app.ui.theme.OpalColors
@@ -112,6 +115,7 @@ fun RulesScreen(
     val activeSession by viewModel.activeSession.collectAsState()
     val config by viewModel.protectionConfig.collectAsState()
 
+    var inspectingSession by remember { mutableStateOf<FocusSession?>(null) }
     var inspectingRule by remember { mutableStateOf<ScheduleRule?>(null) }
     var editingRulePair by remember { mutableStateOf<Pair<ScheduleRule, Boolean>?>(null) }
     var showRuleTypeChooser by remember { mutableStateOf(false) }
@@ -191,14 +195,16 @@ fun RulesScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                val combinedCards = buildList<Any> {
-                    addAll(schedules)
-                    addAll(appLimits)
-                }
+                val combinedCards = RuleEvaluator.collectVisibleRules(
+                    nowMillis = now,
+                    activeSession = activeSession,
+                    schedules = schedules,
+                    appLimits = appLimits
+                )
                 if (combinedCards.isEmpty()) {
                     OpalCard {
                         Text(
-                            text = if (s.isArabic) "اضغط + لإضافة أول قاعدة أو جدول أو حد يومي." else "Tap + to add your first Session, Schedule, Time limit, or Open limit.",
+                            text = if (s.isArabic) "اضغط + لإضافة أول قاعدة أو جلسة أو حد يومي." else "Tap + to add your first Session, Schedule, Time limit, or Open limit.",
                             color = OpalColors.TextSecondary,
                             fontSize = 13.sp
                         )
@@ -209,90 +215,32 @@ fun RulesScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            pair.forEach { item ->
-                                when (item) {
-                                    is ScheduleRule -> {
-                                        val isActiveNow = item.isEnabled && RuleEvaluator.hasAnyActiveRule(now, null, listOf(item))
-                                        val (pillText, pillProgress) = RuleEvaluator.computeSchedulePillProgress(now, item)
-                                        Surface(
-                                            shape = RoundedCornerShape(22.dp),
-                                            color = if (isActiveNow) Color(0xFF17201C) else OpalColors.Surface,
-                                            border = BorderStroke(1.dp, if (isActiveNow) OpalColors.MintSage.copy(alpha = 0.4f) else OpalColors.CardBorder),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clickable { inspectingRule = item }
-                                        ) {
-                                            Column(modifier = Modifier.padding(16.dp)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = if (item.isEnabled) OpalColors.MintSage else OpalColors.TextMuted, modifier = Modifier.size(20.dp))
-                                                    Spacer(Modifier.width(6.dp))
-                                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = OpalColors.TextMuted, modifier = Modifier.size(14.dp))
-                                                    Spacer(Modifier.width(6.dp))
-                                                    Icon(Icons.Default.Shield, contentDescription = null, tint = if (isActiveNow) OpalColors.MintSage else OpalColors.TextMuted, modifier = Modifier.size(20.dp))
-                                                }
-                                                Spacer(Modifier.height(14.dp))
-                                                OpalProgressCountdownPill(
-                                                    text = if (!item.isEnabled && s.isArabic) "متوقف" else pillText,
-                                                    progress = pillProgress,
-                                                    isActive = isActiveNow,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                                Spacer(Modifier.height(12.dp))
-                                                Text(item.name, color = OpalColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Spacer(Modifier.height(4.dp))
-                                                Text(s.appsBlockedSub(item.targetPackages.size), color = OpalColors.TextSecondary, fontSize = 12.sp)
-                                            }
-                                        }
+                            pair.forEach { entry ->
+                                when (entry) {
+                                    is RuleEvaluator.VisibleRuleEntry.SessionEntry -> {
+                                        OpalSessionBoxCard(
+                                            session = entry.session,
+                                            now = now,
+                                            onClick = { inspectingSession = entry.session },
+                                            modifier = Modifier.weight(1f)
+                                        )
                                     }
-
-                                    is AppLimitRule -> {
-                                        val isOpenType = item.dailyOpenLimit > 0 && item.dailyTimeLimitMinutes == 0
-                                        val statusLabel = when {
-                                            !item.isEnabled -> if (s.isArabic) "متوقف" else "Paused"
-                                            isOpenType -> if (s.isArabic) "${item.dailyOpenLimit} فتحات/يوم" else "${item.dailyOpenLimit} opens/day"
-                                            else -> "${RuleEvaluator.formatDurationLabel(item.dailyTimeLimitMinutes, s.isArabic)}/day"
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(22.dp),
-                                            color = if (item.isEnabled) Color(0xFF161D1A) else OpalColors.Surface,
-                                            border = BorderStroke(1.dp, if (item.isEnabled) OpalColors.MintSage.copy(alpha = 0.35f) else OpalColors.CardBorder),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clickable {
-                                                    editingLimitPair = item to (if (isOpenType) "OPEN" else "TIME")
-                                                }
-                                        ) {
-                                            Column(modifier = Modifier.padding(16.dp)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(
-                                                        imageVector = if (isOpenType) Icons.Default.Lock else Icons.Default.HourglassTop,
-                                                        contentDescription = null,
-                                                        tint = if (item.isEnabled) OpalColors.MintSage else OpalColors.TextMuted,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                    Spacer(Modifier.width(6.dp))
-                                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = OpalColors.TextMuted, modifier = Modifier.size(14.dp))
-                                                    Spacer(Modifier.width(6.dp))
-                                                    Icon(Icons.Default.Shield, contentDescription = null, tint = if (item.isEnabled) OpalColors.MintSage else OpalColors.TextMuted, modifier = Modifier.size(20.dp))
-                                                }
-                                                Spacer(Modifier.height(14.dp))
-                                                OpalProgressCountdownPill(
-                                                    text = statusLabel,
-                                                    progress = if (item.isEnabled) 0.55f else 0f,
-                                                    isActive = item.isEnabled,
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                                Spacer(Modifier.height(12.dp))
-                                                Text(item.name, color = OpalColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Spacer(Modifier.height(4.dp))
-                                                val subTxt = if (isOpenType && item.perOpenLimitMinutes > 0) {
-                                                    "${item.targetPackages.size} apps • ${item.perOpenLimitMinutes}m/open"
-                                                } else {
-                                                    s.appsBlockedSub(item.targetPackages.size)
-                                                }
-                                                Text(subTxt, color = OpalColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
-                                            }
-                                        }
+                                    is RuleEvaluator.VisibleRuleEntry.ScheduleEntry -> {
+                                        OpalScheduleBoxCard(
+                                            rule = entry.schedule,
+                                            now = now,
+                                            onClick = { inspectingRule = entry.schedule },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    is RuleEvaluator.VisibleRuleEntry.LimitEntry -> {
+                                        val isOpenType = entry.limit.dailyOpenLimit > 0 && entry.limit.dailyTimeLimitMinutes == 0
+                                        OpalLimitBoxCard(
+                                            limit = entry.limit,
+                                            isArabic = s.isArabic,
+                                            onClick = { editingLimitPair = entry.limit to (if (isOpenType) "OPEN" else "TIME") },
+                                            modifier = Modifier.weight(1f)
+                                        )
                                     }
                                 }
                             }
@@ -302,6 +250,21 @@ fun RulesScreen(
                 }
             }
         }
+    }
+
+    inspectingSession?.let { session ->
+        OpalSessionDetailSheet(
+            session = session,
+            onDismiss = { inspectingSession = null },
+            onTakeBreak = {
+                runGuarded { viewModel.takeBreak() }
+                inspectingSession = null
+            },
+            onEndSession = {
+                runGuarded { viewModel.endSessionEarly() }
+                inspectingSession = null
+            }
+        )
     }
 
     inspectingRule?.let { rule ->
@@ -774,8 +737,8 @@ internal fun OpalLimitRuleSheet(
     var editingTitle by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
     var showTimeWheel by remember { mutableStateOf(false) }
-    var showPerOpenMenu by remember { mutableStateOf(false) }
-    var showUntilMenu by remember { mutableStateOf(false) }
+    var showPerOpenWheel by remember { mutableStateOf(false) }
+    var showUntilWheel by remember { mutableStateOf(false) }
     var untilMinutes by remember { mutableIntStateOf(if (!isOpenMode) (initialLimit?.perOpenLimitMinutes ?: 0) else 0) } // 0 = Tomorrow (default), or 5..720 mins
     var showDiscardDialog by remember { mutableStateOf(false) }
     val hasChanges = packages != (initialLimit?.targetPackages ?: emptySet<String>()) ||
@@ -896,49 +859,32 @@ internal fun OpalLimitRuleSheet(
                         }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showPerOpenWheel = true },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
                                 Text(if (s.isArabic) "بحد أقصى" else "For up to", color = OpalColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Text(if (s.isArabic) "لكل مرة فتح (حتى 60 دقيقة)" else "Per open (up to 1h)", color = OpalColors.TextSecondary, fontSize = 12.sp)
+                                Text(if (s.isArabic) "لكل مرة فتح (حتى 1 ساعة)" else "Per open (up to 1 hr)", color = OpalColors.TextSecondary, fontSize = 12.sp)
                             }
-                            Box {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFF282B2A),
-                                    modifier = Modifier.clip(CircleShape).clickable { showPerOpenMenu = true }
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFF282B2A)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("${perOpenMin}m", color = OpalColors.MintSage, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                        Spacer(Modifier.width(4.dp))
-                                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = OpalColors.TextSecondary, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                                DropdownMenu(
-                                    expanded = showPerOpenMenu,
-                                    onDismissRequest = { showPerOpenMenu = false },
-                                    containerColor = Color(0xFF15191E)
-                                ) {
-                                    listOf(1, 2, 5, 10, 15, 20, 30, 45, 60).forEach { m ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = if (m == 60) (if (s.isArabic) "ساعة (60 د)" else "60m (1 hour)") else if (s.isArabic) "$m د" else "${m}m",
-                                                    color = if (perOpenMin == m) OpalColors.MintSage else OpalColors.TextPrimary,
-                                                    fontWeight = if (perOpenMin == m) FontWeight.Bold else FontWeight.Normal
-                                                )
-                                            },
-                                            onClick = {
-                                                perOpenMin = m
-                                                showPerOpenMenu = false
-                                            }
-                                        )
-                                    }
+                                    Text(
+                                        text = RuleEvaluator.formatDurationLabel(perOpenMin.coerceIn(1, 60), s.isArabic),
+                                        color = OpalColors.MintSage,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = OpalColors.TextSecondary, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -977,57 +923,25 @@ internal fun OpalLimitRuleSheet(
 
                         androidx.compose.material3.HorizontalDivider(color = OpalColors.CardBorder)
 
-                        val untilOptions = remember(s.isArabic) {
-                            listOf(
-                                0 to (if (s.isArabic) "غداً" else "Tomorrow"),
-                                5 to (if (s.isArabic) "5 دقائق" else "5 minutes"),
-                                15 to (if (s.isArabic) "15 دقيقة" else "15 minutes"),
-                                30 to (if (s.isArabic) "30 دقيقة" else "30 minutes"),
-                                45 to (if (s.isArabic) "45 دقيقة" else "45 minutes"),
-                                60 to (if (s.isArabic) "ساعة" else "1 hour"),
-                                120 to (if (s.isArabic) "ساعتين" else "2 hours"),
-                                180 to (if (s.isArabic) "3 ساعات" else "3 hours"),
-                                360 to (if (s.isArabic) "6 ساعات" else "6 hours"),
-                                720 to (if (s.isArabic) "12 ساعة" else "12 hours")
-                            )
+                        val untilOptions = remember { listOf(0, 5, 15, 30, 45, 60, 120, 180, 360, 720) }
+                        val formatUntil: (Int, Boolean) -> String = { v, ar ->
+                            if (v == 0) (if (ar) "غداً" else "Tomorrow")
+                            else RuleEvaluator.formatDurationLabel(v, ar)
                         }
-                        val untilLabel = untilOptions.firstOrNull { it.first == untilMinutes }?.second ?: untilOptions.first().second
+                        val untilLabel = formatUntil(untilMinutes, s.isArabic)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showUntilMenu = true },
+                                .clickable { showUntilWheel = true },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(if (s.isArabic) "حتى" else "Until", color = OpalColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            Box {
-                                Surface(shape = CircleShape, color = Color(0xFF282B2A)) {
-                                    Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(untilLabel, color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                        Spacer(Modifier.width(4.dp))
-                                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = OpalColors.TextSecondary, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                                DropdownMenu(
-                                    expanded = showUntilMenu,
-                                    onDismissRequest = { showUntilMenu = false },
-                                    containerColor = Color(0xFF15191E)
-                                ) {
-                                    untilOptions.forEach { (minsVal, lbl) ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = lbl,
-                                                    color = if (untilMinutes == minsVal) OpalColors.MintSage else OpalColors.TextPrimary,
-                                                    fontWeight = if (untilMinutes == minsVal) FontWeight.Bold else FontWeight.Normal
-                                                )
-                                            },
-                                            onClick = {
-                                                untilMinutes = minsVal
-                                                showUntilMenu = false
-                                            }
-                                        )
-                                    }
+                            Surface(shape = CircleShape, color = Color(0xFF282B2A)) {
+                                Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(untilLabel, color = OpalColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = OpalColors.TextSecondary, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -1216,6 +1130,44 @@ internal fun OpalLimitRuleSheet(
                 packages = pkgs
                 domains = doms
                 showPicker = false
+            }
+        )
+    }
+
+    if (showPerOpenWheel) {
+        val perOpenRange = remember { (1..60).toList() }
+        com.opalfocus.app.ui.components.OpalDurationWheelDialog(
+            title = if (s.isArabic) "بحد أقصى لكل فتح" else "For up to",
+            durationsMinutes = perOpenRange,
+            selectedMinutes = perOpenMin.coerceIn(1, 60),
+            isArabic = s.isArabic,
+            confirmLabel = s.save,
+            cancelLabel = s.cancel,
+            onDismiss = { showPerOpenWheel = false },
+            onConfirm = { picked ->
+                perOpenMin = picked
+                showPerOpenWheel = false
+            }
+        )
+    }
+
+    if (showUntilWheel) {
+        val untilOptions = remember { listOf(0, 5, 15, 30, 45, 60, 120, 180, 360, 720) }
+        com.opalfocus.app.ui.components.OpalDurationWheelDialog(
+            title = if (s.isArabic) "حتى" else "Until",
+            durationsMinutes = untilOptions,
+            selectedMinutes = untilMinutes,
+            isArabic = s.isArabic,
+            confirmLabel = s.save,
+            cancelLabel = s.cancel,
+            onDismiss = { showUntilWheel = false },
+            onConfirm = { picked ->
+                untilMinutes = picked
+                showUntilWheel = false
+            },
+            labelFormatter = { v, ar ->
+                if (v == 0) (if (ar) "غداً" else "Tomorrow")
+                else RuleEvaluator.formatDurationLabel(v, ar)
             }
         )
     }

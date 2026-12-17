@@ -537,4 +537,89 @@ class RuleEvaluatorTest {
         )
         assertTrue(afterBreak is BlockDecision.Blocked)
     }
+
+    @Test
+    fun `collectVisibleRules includes all 4 rule types without truncation and drops expired sessions`() {
+        val now = timeAt(15, 0, Calendar.WEDNESDAY)
+        val activeSession = FocusSession(
+            id = "sess_active",
+            name = "Deep Sprint",
+            blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.zhiliaoapp.musically"),
+            difficulty = DifficultyLevel.NORMAL,
+            startTimeMillis = now - 60_000L,
+            endTimeMillis = now + 1_800_000L
+        )
+        val sched1 = ScheduleRule(
+            id = "s1", name = "Work Time", blockMode = BlockMode.BLOCK_LIST,
+            targetPackages = setOf("com.instagram.android"), difficulty = DifficultyLevel.DEEP_FOCUS,
+            startMinuteOfDay = 9 * 60, endMinuteOfDay = 17 * 60, daysOfWeek = setOf(1, 2, 3, 4, 5), isEnabled = true
+        )
+        val sched2 = sched1.copy(id = "s2", name = "Weekend Zen", daysOfWeek = setOf(6, 7), isEnabled = false)
+        val sched3 = sched1.copy(id = "s3", name = "Night Study", startMinuteOfDay = 20 * 60, endMinuteOfDay = 22 * 60)
+        val timeLimit = AppLimitRule(
+            id = "lim_time", name = "YouTube 45m", targetPackages = setOf("com.google.android.youtube"),
+            dailyTimeLimitMinutes = 45, dailyOpenLimit = 0, difficulty = DifficultyLevel.NORMAL, isEnabled = true
+        )
+        val openLimit = AppLimitRule(
+            id = "lim_open", name = "TikTok 5 opens", targetPackages = setOf("com.zhiliaoapp.musically"),
+            dailyTimeLimitMinutes = 0, dailyOpenLimit = 5, perOpenLimitMinutes = 5,
+            difficulty = DifficultyLevel.NORMAL, isEnabled = true
+        )
+
+        val visible = RuleEvaluator.collectVisibleRules(
+            nowMillis = now,
+            activeSession = activeSession,
+            schedules = listOf(sched1, sched2, sched3),
+            appLimits = listOf(timeLimit, openLimit)
+        )
+        assertEquals(6, visible.size)
+        assertTrue(visible[0] is RuleEvaluator.VisibleRuleEntry.SessionEntry)
+        assertEquals(3, visible.count { it is RuleEvaluator.VisibleRuleEntry.ScheduleEntry })
+        assertEquals(2, visible.count { it is RuleEvaluator.VisibleRuleEntry.LimitEntry })
+
+        val expired = activeSession.copy(endTimeMillis = now - 1L)
+        val withoutExpiredSession = RuleEvaluator.collectVisibleRules(
+            nowMillis = now,
+            activeSession = expired,
+            schedules = listOf(sched1, sched2, sched3),
+            appLimits = listOf(timeLimit, openLimit)
+        )
+        assertEquals(5, withoutExpiredSession.size)
+        assertFalse(withoutExpiredSession.any { it is RuleEvaluator.VisibleRuleEntry.SessionEntry })
+    }
+
+    @Test
+    fun `always allowed domain overrides distracting blocked domain cleanly`() {
+        val now = timeAt(15, 30, Calendar.WEDNESDAY)
+        val distractingDomains = setOf("youtube.com", "google.com")
+        val alwaysAllowed = setOf("docs.google.com")
+
+        val allowed = RuleEvaluator.evaluateWebsite(
+            browserPackage = "com.android.chrome",
+            detectedCandidates = listOf("https://docs.google.com/document/d/1"),
+            nowMillis = now,
+            activeSession = null,
+            schedules = emptyList(),
+            appLimits = emptyList(),
+            blockExplicitSites = false,
+            neverAllowedDomains = distractingDomains,
+            alwaysAllowedDomains = alwaysAllowed
+        )
+        assertEquals(BlockDecision.Allowed, allowed)
+
+        val blocked = RuleEvaluator.evaluateWebsite(
+            browserPackage = "com.android.chrome",
+            detectedCandidates = listOf("https://www.youtube.com/watch?v=abc"),
+            nowMillis = now,
+            activeSession = null,
+            schedules = emptyList(),
+            appLimits = emptyList(),
+            blockExplicitSites = false,
+            neverAllowedDomains = distractingDomains,
+            alwaysAllowedDomains = alwaysAllowed
+        )
+        assertTrue(blocked is BlockDecision.Blocked)
+        assertEquals("youtube.com", (blocked as BlockDecision.Blocked).customTargetLabel)
+    }
 }

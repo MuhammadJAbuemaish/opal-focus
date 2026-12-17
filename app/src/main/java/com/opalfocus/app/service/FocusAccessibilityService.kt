@@ -71,14 +71,57 @@ class FocusAccessibilityService : AccessibilityService() {
         val app = applicationContext as OpalFocusApp
         overlayManager = BlockOverlayManager(
             context = this,
-            onCloseAppAction = {
-                performGlobalAction(GLOBAL_ACTION_HOME)
-                runCatching {
-                    val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                        addCategory(Intent.CATEGORY_HOME)
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+            onCloseAppAction = { isWebsiteBlock, targetPkg ->
+                if (isWebsiteBlock) {
+                    // Navigate back INSIDE Chrome/Brave without kicking the user out of the browser.
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    handler.postDelayed({
+                        if (!powerManager.isInteractive) return@postDelayed
+                        val latestRoot = rootInActiveWindow ?: return@postDelayed
+                        val latestPkg = latestRoot.packageName?.toString().orEmpty()
+                        if (latestPkg == targetPkg) {
+                            val detection = BrowserUrlDetector.extractCandidates(
+                                context = this,
+                                browserPkg = latestPkg,
+                                eventSource = null,
+                                rootNode = latestRoot,
+                                windows = runCatching { windows }.getOrDefault(emptyList())
+                            )
+                            val cfg = app.repository.protectionConfig.value
+                            val nowCheck = System.currentTimeMillis()
+                            val stillBlocked = RuleEvaluator.evaluateWebsite(
+                                browserPackage = latestPkg,
+                                detectedCandidates = detection.candidates,
+                                nowMillis = nowCheck,
+                                activeSession = app.repository.activeSession.value,
+                                schedules = app.repository.schedules.value,
+                                appLimits = app.repository.appLimits.value,
+                                blockExplicitSites = false,
+                                neverAllowedDomains = app.repository.activeBlockedDomains(cfg.blockedDomains, nowCheck),
+                                alwaysAllowedDomains = cfg.alwaysAllowedDomains
+                            ) is BlockDecision.Blocked
+                            if (stillBlocked) {
+                                // Single-tab / desktop-shortcut case: open blank tab inside same browser cleanly
+                                runCatching {
+                                    startActivity(
+                                        Intent(Intent.ACTION_VIEW, android.net.Uri.parse("about:blank")).apply {
+                                            setPackage(targetPkg)
+                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }, 180L)
+                } else {
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                    runCatching {
+                        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                            addCategory(Intent.CATEGORY_HOME)
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                        }
+                        startActivity(homeIntent)
                     }
-                    startActivity(homeIntent)
                 }
             },
             onTakeBreakAction = { decision ->
@@ -148,7 +191,7 @@ class FocusAccessibilityService : AccessibilityService() {
             nowMillis = now,
             activeSession = sessionSnapshot,
             schedules = schedulesSnapshot,
-            neverAllowedDomains = emptySet(),
+            neverAllowedDomains = repo.activeBlockedDomains(config.blockedDomains, now),
             blockExplicitSites = false
         )
 
@@ -195,6 +238,7 @@ class FocusAccessibilityService : AccessibilityService() {
                     eventTexts = texts,
                     className = clsName
                 )
+                val latestCfg = repo.protectionConfig.value
                 val webDecision = RuleEvaluator.evaluateWebsite(
                     browserPackage = rawPkg,
                     detectedCandidates = detection.candidates,
@@ -203,12 +247,12 @@ class FocusAccessibilityService : AccessibilityService() {
                     schedules = evalSchedules,
                     appLimits = evalLimits,
                     blockExplicitSites = false,
-                    neverAllowedDomains = emptySet(),
+                    neverAllowedDomains = repo.activeBlockedDomains(latestCfg.blockedDomains, evalNow),
+                    alwaysAllowedDomains = latestCfg.alwaysAllowedDomains,
                     usageMinutesProvider = { repo.usageHelper.getTodayUsageMinutes(it) },
                     openCountProvider = { repo.usageHelper.getTodayOpenCount(it) }
                 )
                 if (webDecision is BlockDecision.Blocked) {
-                    performGlobalAction(GLOBAL_ACTION_BACK)
                     triggerBlockScreen(decision = webDecision, recordAttempt = true)
                     return true
                 }

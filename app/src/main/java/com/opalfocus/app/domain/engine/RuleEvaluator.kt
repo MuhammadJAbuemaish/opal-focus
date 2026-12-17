@@ -242,7 +242,14 @@ object RuleEvaluator {
         usageMinutesProvider: (String) -> Int = { 0 },
         openCountProvider: (String) -> Int = { 0 }
     ): BlockDecision {
-        // 1. Explicit & Never Allowed domains ALWAYS override schedules & allow-only
+        // 0. Always Allowed domains take highest priority so essential websites are never blocked
+        if (alwaysAllowedDomains.isNotEmpty() &&
+            DomainMatcher.findBlockedMatch(detectedCandidates, false, alwaysAllowedDomains) != null
+        ) {
+            return BlockDecision.Allowed
+        }
+
+        // 1. Custom distracting/blocked domains & explicit filter
         val neverMatch = DomainMatcher.findBlockedMatch(
             candidates = detectedCandidates,
             blockExplicitSites = blockExplicitSites,
@@ -250,21 +257,14 @@ object RuleEvaluator {
         )
         if (neverMatch != null) {
             return BlockDecision.Blocked(
-                reasonTitle = "Never Allowed Website",
-                reasonSubtitle = "Blocked '$neverMatch' permanently via Never Allowed.",
-                ruleName = "Never Allowed",
-                difficulty = DifficultyLevel.DEEP_FOCUS,
+                reasonTitle = "Distracting Website",
+                reasonSubtitle = "'$neverMatch' is blocked in your Distracting list.",
+                ruleName = "Distracting",
+                difficulty = DifficultyLevel.NORMAL,
                 unlockAtMillis = 0L,
                 targetPackage = browserPackage,
                 customTargetLabel = neverMatch
             )
-        }
-
-        // Check Always Allowed whitelist unless Allow-Only doesn't include it
-        if (alwaysAllowedDomains.isNotEmpty() &&
-            DomainMatcher.findBlockedMatch(detectedCandidates, false, alwaysAllowedDomains) != null
-        ) {
-            return BlockDecision.Allowed
         }
 
         val candidates = mutableListOf<BlockDecision.Blocked>()
@@ -485,6 +485,29 @@ object RuleEvaluator {
             appLimitIdsToSnooze = limitIds,
             breakUntilMillis = until
         )
+    }
+
+    sealed interface VisibleRuleEntry {
+        data class SessionEntry(val session: FocusSession) : VisibleRuleEntry
+        data class ScheduleEntry(val schedule: ScheduleRule) : VisibleRuleEntry
+        data class LimitEntry(val limit: AppLimitRule) : VisibleRuleEntry
+    }
+
+    /**
+     * Collects EVERY created/active rule across all 4 types (Session, Schedule, Time Limit, Open Limit)
+     * in deterministic display order so no created rule is ever truncated or hidden.
+     */
+    fun collectVisibleRules(
+        nowMillis: Long,
+        activeSession: FocusSession?,
+        schedules: List<ScheduleRule>,
+        appLimits: List<AppLimitRule>
+    ): List<VisibleRuleEntry> = buildList {
+        if (activeSession != null && activeSession.isActive && activeSession.endTimeMillis > nowMillis) {
+            add(VisibleRuleEntry.SessionEntry(activeSession))
+        }
+        schedules.forEach { add(VisibleRuleEntry.ScheduleEntry(it)) }
+        appLimits.forEach { add(VisibleRuleEntry.LimitEntry(it)) }
     }
 
     /**

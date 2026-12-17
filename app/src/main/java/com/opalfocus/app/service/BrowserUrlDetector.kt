@@ -33,8 +33,6 @@ object BrowserUrlDetector {
         className: String? = null
     ): DetectionResult {
         val signals = LinkedHashSet<String>()
-        eventTexts.forEach { if (it.isNotBlank()) signals.add(it.trim()) }
-
         var isCustomTab = className?.contains("CustomTab", ignoreCase = true) == true
         var isIncognito = false
 
@@ -47,8 +45,10 @@ object BrowserUrlDetector {
                 for (node in nodes) {
                     val txt = node.text?.toString()?.trim().orEmpty()
                     val desc = node.contentDescription?.toString()?.trim().orEmpty()
-                    if (txt.isNotBlank()) signals.add(txt)
-                    if (desc.isNotBlank() && ("." in desc || "http" in desc.lowercase())) {
+                    // Ignore placeholder prompts when URL bar is idle/empty
+                    if (txt.isNotBlank() && "." in txt && !txt.contains("search or type", ignoreCase = true)) {
+                        signals.add(txt)
+                    } else if (desc.isNotBlank() && ("http://" in desc.lowercase() || "https://" in desc.lowercase())) {
                         signals.add(desc)
                     }
                     safeRecycle(node, rootNode, eventSource)
@@ -56,19 +56,8 @@ object BrowserUrlDetector {
             }
         }
 
-        // Strategy (a): Known view IDs across active root + interactive browser windows
+        // Strategy (a): Known omnibox/address-bar view IDs ONLY (never arbitrary webpage body text)
         collectDirectIds(rootNode)
-        if (signals.isEmpty() && eventSource != null) {
-            eventSource.text?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let(signals::add)
-        }
-
-        // Collect fallback candidates only if Strategy (a) returned empty, avoiding heavy tree walks
-        if (signals.isEmpty() && rootNode != null) {
-            scanShallowFallback(rootNode, maxNodes = 90, outSignals = signals, onFlags = { customTab, incog ->
-                if (customTab) isCustomTab = true
-                if (incog) isIncognito = true
-            }, rootNode = rootNode, eventSource = eventSource)
-        }
 
         if (signals.isEmpty() && windows.isNotEmpty()) {
             for (win in windows.take(4)) {
@@ -76,15 +65,17 @@ object BrowserUrlDetector {
                 val pkg = winRoot.packageName?.toString().orEmpty()
                 if (pkg == browserPkg || BrowserRegistry.isKnownBrowser(context, pkg)) {
                     collectDirectIds(winRoot)
-                    if (signals.isEmpty()) {
-                        scanShallowFallback(winRoot, maxNodes = 65, outSignals = signals, onFlags = { customTab, incog ->
-                            if (customTab) isCustomTab = true
-                            if (incog) isIncognito = true
-                        }, rootNode = rootNode, eventSource = eventSource)
-                    }
                 }
                 safeRecycle(winRoot, rootNode, eventSource)
             }
+        }
+
+        // Strategy (b): Restricted fallback inspecting ONLY editable URL/omnibox controls (never page links/discover cards)
+        if (signals.isEmpty() && rootNode != null) {
+            scanShallowFallback(rootNode, maxNodes = 80, outSignals = signals, onFlags = { customTab, incog ->
+                if (customTab) isCustomTab = true
+                if (incog) isIncognito = true
+            }, rootNode = rootNode, eventSource = eventSource)
         }
 
         return DetectionResult(
@@ -110,28 +101,26 @@ object BrowserUrlDetector {
             visited++
 
             val viewId = node.viewIdResourceName?.lowercase().orEmpty()
-            val cls = node.className?.toString()?.lowercase().orEmpty()
-            val txt = node.text?.toString()?.trim().orEmpty()
             val desc = node.contentDescription?.toString()?.trim().orEmpty()
 
             if ("custom_tab" in viewId || "cct_" in viewId) onFlags(true, false)
             if ("incognito" in viewId || "incognito" in desc.lowercase()) onFlags(false, true)
 
-            val looksLikeUrlField = node.isEditable ||
-                "url" in viewId ||
+            val isOmniboxViewId = "url_bar" in viewId ||
+                "url_field" in viewId ||
                 "omnibox" in viewId ||
-                "address" in viewId ||
-                "location_bar" in viewId ||
-                "edittext" in cls
+                "address_bar" in viewId ||
+                "location_bar" in viewId
+            val isEditableAddress = node.isEditable && ("url" in viewId || "address" in viewId || "search" in viewId || "omnibox" in viewId)
 
-            if (looksLikeUrlField || "." in txt || "http" in txt.lowercase()) {
-                if (txt.isNotBlank()) outSignals.add(txt)
-            }
-            if ((looksLikeUrlField || "." in desc || "http" in desc.lowercase()) && desc.isNotBlank()) {
-                outSignals.add(desc)
+            if (isOmniboxViewId || isEditableAddress) {
+                val txt = node.text?.toString()?.trim().orEmpty()
+                if (txt.isNotBlank() && "." in txt && !txt.contains("search or type", ignoreCase = true)) {
+                    outSignals.add(txt)
+                }
             }
 
-            if (outSignals.size >= 8) {
+            if (outSignals.size >= 4) {
                 while (queue.isNotEmpty()) {
                     safeRecycle(queue.removeFirst(), rootNode, eventSource)
                 }

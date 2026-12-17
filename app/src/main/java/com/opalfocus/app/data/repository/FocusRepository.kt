@@ -30,6 +30,7 @@ class FocusRepository(
     val usageHelper: UsageStatsHelper
 ) {
     private val prefs = context.getSharedPreferences("opal_focus_prefs", Context.MODE_PRIVATE)
+    private val domainBreakUntilMap = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private val _activeSession = MutableStateFlow<FocusSession?>(null)
     val activeSession: StateFlow<FocusSession?> = _activeSession.asStateFlow()
@@ -248,7 +249,20 @@ class FocusRepository(
             _appLimits.value = updatedLimits
             updatedLimits.filter { it.id in plan.appLimitIdsToSnooze }.forEach { db.upsertAppLimit(it) }
         }
+        if (!domain.isNullOrBlank()) {
+            val normalized = com.opalfocus.app.domain.engine.DomainMatcher.normalizeHost(domain) ?: domain.lowercase()
+            domainBreakUntilMap[normalized] = plan.breakUntilMillis
+        }
         return plan.breakUntilMillis
+    }
+
+    fun activeBlockedDomains(rawDomains: Set<String>, nowMillis: Long): Set<String> {
+        if (rawDomains.isEmpty()) return emptySet()
+        return rawDomains.filter { dom ->
+            val key = com.opalfocus.app.domain.engine.DomainMatcher.normalizeHost(dom) ?: dom.lowercase()
+            val until = domainBreakUntilMap[key] ?: 0L
+            nowMillis >= until
+        }.toSet()
     }
 
     fun saveAppLimit(limit: AppLimitRule) {
@@ -318,6 +332,7 @@ class FocusRepository(
             .putBoolean(KEY_BLOCK_ADULT_WEB, config.blockAdultWebsites)
             .putString(KEY_NEVER_ALLOWED_PKGS, config.neverAllowedPackages.joinToString(","))
             .putString(KEY_BLOCKED_DOMAINS, config.blockedDomains.joinToString(","))
+            .putString(KEY_ALWAYS_ALLOWED_DOMAINS, config.alwaysAllowedDomains.joinToString(","))
             .putBoolean(KEY_BLOCK_UNSUPPORTED_BROWSERS, config.blockUnsupportedBrowsers)
             .putBoolean(KEY_ACCESSIBILITY_CONSENT, config.accessibilityConsentAccepted)
             .apply()
@@ -487,6 +502,8 @@ class FocusRepository(
         neverAllowedPackages = emptySet(),
         blockedDomains = prefs.getString(KEY_BLOCKED_DOMAINS, "")
             .orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
+        alwaysAllowedDomains = prefs.getString(KEY_ALWAYS_ALLOWED_DOMAINS, "")
+            .orEmpty().split(",").filter { it.isNotBlank() }.toSet(),
         blockUnsupportedBrowsers = prefs.getBoolean(KEY_BLOCK_UNSUPPORTED_BROWSERS, false),
         accessibilityConsentAccepted = prefs.getBoolean(KEY_ACCESSIBILITY_CONSENT, false)
     )
@@ -502,6 +519,7 @@ class FocusRepository(
         private const val KEY_BLOCK_ADULT_WEB = "block_adult_web"
         private const val KEY_NEVER_ALLOWED_PKGS = "never_allowed_pkgs"
         private const val KEY_BLOCKED_DOMAINS = "blocked_domains"
+        private const val KEY_ALWAYS_ALLOWED_DOMAINS = "always_allowed_domains"
         private const val KEY_BLOCK_UNSUPPORTED_BROWSERS = "block_unsupported_browsers"
         private const val KEY_ACCESSIBILITY_CONSENT = "accessibility_consent_accepted"
         private const val KEY_REVEALED_MILESTONES = "revealed_milestone_ids"

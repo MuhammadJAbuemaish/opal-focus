@@ -111,6 +111,7 @@ class UsageStatsHelper(private val context: Context) {
     ): Set<String> {
         val excluded = HashSet<String>(getExcludedScreenTimePackages()).apply {
             addAll(excludedPackages)
+            addAll(com.opalfocus.app.service.WebBlocker.BROWSER_PACKAGES)
         }
         val picks = LinkedHashSet<String>()
 

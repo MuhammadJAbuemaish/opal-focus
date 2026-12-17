@@ -27,17 +27,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -80,6 +84,7 @@ fun HomeScreen(
     val s = LocalStrings.current
     val activeSession by viewModel.activeSession.collectAsState()
     val schedules by viewModel.schedules.collectAsState()
+    val appLimits by viewModel.appLimits.collectAsState()
     val todayStats by viewModel.todayStats.collectAsState()
     val streak by viewModel.currentStreak.collectAsState()
     val totalFocusMinutes by viewModel.totalFocusMinutes.collectAsState()
@@ -111,8 +116,10 @@ fun HomeScreen(
     val activeSchedules = schedules.filter {
         it.isEnabled && RuleEvaluator.hasAnyActiveRule(now, null, listOf(it))
     }
+    val visibleRules = RuleEvaluator.collectVisibleRules(now, activeSession, schedules, appLimits)
+    val enabledLimitsCount = appLimits.count { it.isEnabled }
     val sessionRunning = activeSession?.let { it.isActive && it.endTimeMillis > now } == true
-    val activeRulesCount = activeSchedules.size + (if (sessionRunning) 1 else 0)
+    val activeRulesCount = activeSchedules.size + enabledLimitsCount + (if (sessionRunning) 1 else 0)
 
     val blockedPackages = buildSet {
         if (sessionRunning) activeSession?.targetPackages?.let(::addAll)
@@ -433,7 +440,58 @@ fun HomeScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    Spacer(Modifier.height(16.dp))
+                    if (visibleRules.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            visibleRules.forEach { entry ->
+                                val (icon, title, enabled) = when (entry) {
+                                    is RuleEvaluator.VisibleRuleEntry.SessionEntry ->
+                                        Triple(Icons.Default.Timer, entry.session.name, true)
+                                    is RuleEvaluator.VisibleRuleEntry.ScheduleEntry ->
+                                        Triple(Icons.Default.CalendarMonth, entry.schedule.name, entry.schedule.isEnabled)
+                                    is RuleEvaluator.VisibleRuleEntry.LimitEntry -> {
+                                        val isOpen = entry.limit.dailyOpenLimit > 0 && entry.limit.dailyTimeLimitMinutes == 0
+                                        Triple(if (isOpen) Icons.Default.Lock else Icons.Default.HourglassTop, entry.limit.name, entry.limit.isEnabled)
+                                    }
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (enabled) Color(0xFF1A251F) else Color(0xFF191C1B),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (enabled) OpalColors.MintSage.copy(alpha = 0.40f) else OpalColors.CardBorder
+                                    ),
+                                    modifier = Modifier.clip(CircleShape).clickable(onClick = onOpenMyApps)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = if (enabled) OpalColors.MintSage else OpalColors.TextMuted,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = title,
+                                            color = if (enabled) OpalColors.TextPrimary else OpalColors.TextMuted,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
 
                     if (blockedPackages.isNotEmpty()) {
                         Row(

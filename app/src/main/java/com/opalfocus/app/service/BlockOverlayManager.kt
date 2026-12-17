@@ -36,7 +36,7 @@ import java.util.Locale
  */
 class BlockOverlayManager(
     private val context: Context,
-    private val onCloseAppAction: () -> Unit,
+    private val onCloseAppAction: (isWebsiteBlock: Boolean, targetPackage: String) -> Unit,
     private val onTakeBreakAction: (decision: BlockDecision.Blocked) -> Unit
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -74,6 +74,7 @@ class BlockOverlayManager(
         dismissFloatingPill()
         dismiss()
 
+        val isWebsiteBlock = !decision.customTargetLabel.isNullOrBlank()
         val root = object : FrameLayout(context) {
             private var backCallback: Any? = null
 
@@ -81,7 +82,9 @@ class BlockOverlayManager(
                 super.onAttachedToWindow()
                 requestFocus()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    val cb = android.window.OnBackInvokedCallback { dismissAndGoHome() }
+                    val cb = android.window.OnBackInvokedCallback {
+                        dismissAndGoHome(isWebsiteBlock, decision.targetPackage)
+                    }
                     backCallback = cb
                     runCatching {
                         findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
@@ -107,7 +110,7 @@ class BlockOverlayManager(
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) {
                     if (event.action == KeyEvent.ACTION_DOWN) return true
                     if (event.action == KeyEvent.ACTION_UP) {
-                        dismissAndGoHome()
+                        dismissAndGoHome(isWebsiteBlock, decision.targetPackage)
                         return true
                     }
                 }
@@ -274,7 +277,7 @@ class BlockOverlayManager(
                 cornerRadius = dp(100).toFloat()
                 setColor(Color.WHITE)
             }
-            setOnClickListener { dismissAndGoHome() }
+            setOnClickListener { dismissAndGoHome(isWebsiteBlock, decision.targetPackage) }
         }
         container.addView(closeButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -455,9 +458,9 @@ class BlockOverlayManager(
         runCatching { windowManager.removeViewImmediate(view) }
     }
 
-    private fun dismissAndGoHome() {
-        // Trigger Home FIRST while overlay remains opaque, then remove overlay once transition settles
-        onCloseAppAction()
+    private fun dismissAndGoHome(isWebsiteBlock: Boolean, targetPackage: String) {
+        // Trigger Back (browser) or Home (app) FIRST while overlay remains opaque, then remove overlay cleanly
+        onCloseAppAction(isWebsiteBlock, targetPackage)
         dismissRunnable?.let { handler.removeCallbacks(it) }
         val r = Runnable { dismiss() }
         dismissRunnable = r
