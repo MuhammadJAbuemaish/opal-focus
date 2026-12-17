@@ -691,6 +691,7 @@ class RuleEvaluatorTest {
             name = "IG Daily Time",
             targetPackages = setOf(pkg),
             dailyTimeLimitMinutes = 30,
+            dailyOpenLimit = 0,
             difficulty = DifficultyLevel.NORMAL,
             daysOfWeek = setOf(2),
             isEnabled = true
@@ -699,6 +700,7 @@ class RuleEvaluatorTest {
             id = "lim_open",
             name = "IG Open Cap",
             targetPackages = setOf(pkg),
+            dailyTimeLimitMinutes = 0,
             dailyOpenLimit = 5,
             difficulty = DifficultyLevel.DEEP_FOCUS,
             daysOfWeek = setOf(2),
@@ -765,6 +767,7 @@ class RuleEvaluatorTest {
             name = "Time 4-Way",
             targetPackages = setOf(target),
             dailyTimeLimitMinutes = 10,
+            dailyOpenLimit = 0,
             difficulty = DifficultyLevel.NORMAL,
             daysOfWeek = setOf(3),
             isEnabled = true
@@ -773,6 +776,7 @@ class RuleEvaluatorTest {
             id = "ol4",
             name = "Open 4-Way",
             targetPackages = setOf(target),
+            dailyTimeLimitMinutes = 0,
             dailyOpenLimit = 3,
             difficulty = DifficultyLevel.NORMAL,
             daysOfWeek = setOf(3),

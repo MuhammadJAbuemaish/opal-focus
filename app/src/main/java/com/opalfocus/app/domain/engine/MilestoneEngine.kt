@@ -190,4 +190,36 @@ object MilestoneEngine {
             effectiveHoursInt = effectiveHoursInt
         )
     }
+
+    data class AutoCelebrationTarget(
+        val stone: MilestoneProgress,
+        val previousUnlockedStone: MilestoneProgress?,
+        val nextLockedStone: MilestoneProgress?
+    )
+
+    /**
+     * Selects the next unrevealed earned milestone for Opal's fullscreen celebration overlay:
+     * - Suppressed while a focus session is actively running so it never interrupts deep focus.
+     * - Pops automatically when opening the app or immediately once an active focus session finishes.
+     */
+    fun findNextAutoCelebration(
+        snapshot: MilestoneSnapshot,
+        revealedIds: Set<String>,
+        dismissedIds: Set<String> = emptySet(),
+        hasActiveSessionRunning: Boolean = false
+    ): AutoCelebrationTarget? {
+        if (hasActiveSessionRunning) return null
+        val ordered = snapshot.allStones
+        val idx = ordered.indexOfFirst { stone ->
+            stone.unlocked &&
+                stone.definition.id !in revealedIds &&
+                stone.definition.id !in dismissedIds
+        }
+        if (idx < 0) return null
+        return AutoCelebrationTarget(
+            stone = ordered[idx],
+            previousUnlockedStone = ordered.take(idx).lastOrNull { it.unlocked },
+            nextLockedStone = ordered.drop(idx + 1).firstOrNull { !it.unlocked }
+        )
+    }
 }

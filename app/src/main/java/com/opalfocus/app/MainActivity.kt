@@ -139,8 +139,9 @@ private fun OpalRoot(
         val todayStats by viewModel.todayStats.collectAsState()
         val totalFocusMinutes by viewModel.totalFocusMinutes.collectAsState()
         val revealedIds by viewModel.revealedMilestones.collectAsState()
+        val activeSession by viewModel.activeSession.collectAsState()
         var sessionDismissedMilestoneIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-        var activeAutoMilestoneId by remember { mutableStateOf<String?>(null) }
+        var activeAutoTarget by remember { mutableStateOf<MilestoneEngine.AutoCelebrationTarget?>(null) }
 
         val milestoneSnapshot = remember(streak, totalFocusMinutes, todayStats.focusMinutes, revealedIds) {
             MilestoneEngine.evaluate(
@@ -150,37 +151,31 @@ private fun OpalRoot(
                 revealedIds = revealedIds
             )
         }
-        val orderedStones = remember(milestoneSnapshot) {
-            milestoneSnapshot.streakStones + milestoneSnapshot.focusHourStones
-        }
-        LaunchedEffect(orderedStones, revealedIds, sessionDismissedMilestoneIds, activeAutoMilestoneId) {
-            if (activeAutoMilestoneId == null) {
-                val nextUnrevealed = orderedStones.firstOrNull { stone ->
-                    stone.unlocked &&
-                        stone.definition.id !in revealedIds &&
-                        stone.definition.id !in sessionDismissedMilestoneIds
-                }
-                if (nextUnrevealed != null) {
-                    activeAutoMilestoneId = nextUnrevealed.definition.id
-                }
+        val hasRunningSession = activeSession?.let {
+            it.isActive && it.endTimeMillis > System.currentTimeMillis()
+        } == true
+
+        LaunchedEffect(milestoneSnapshot, revealedIds, sessionDismissedMilestoneIds, hasRunningSession) {
+            if (activeAutoTarget == null) {
+                activeAutoTarget = MilestoneEngine.findNextAutoCelebration(
+                    snapshot = milestoneSnapshot,
+                    revealedIds = revealedIds,
+                    dismissedIds = sessionDismissedMilestoneIds,
+                    hasActiveSessionRunning = hasRunningSession
+                )
             }
         }
-        val activeIndex = activeAutoMilestoneId?.let { id ->
-            orderedStones.indexOfFirst { it.definition.id == id }
-        } ?: -1
-        if (activeIndex >= 0) {
-            val stone = orderedStones[activeIndex]
-            val prevUnlocked = orderedStones.take(activeIndex).lastOrNull { it.unlocked }
-            val nextLocked = orderedStones.drop(activeIndex + 1).firstOrNull { !it.unlocked }
+
+        activeAutoTarget?.let { target ->
             OpalAutoMilestoneCelebrationOverlay(
-                stone = stone,
-                previousUnlockedStone = prevUnlocked,
-                nextLockedStone = nextLocked,
+                stone = target.stone,
+                previousUnlockedStone = target.previousUnlockedStone,
+                nextLockedStone = target.nextLockedStone,
                 isArabic = s.isArabic,
-                onRevealedPersist = { viewModel.revealMilestone(stone.definition.id) },
+                onRevealedPersist = { viewModel.revealMilestone(target.stone.definition.id) },
                 onDismiss = {
-                    sessionDismissedMilestoneIds = sessionDismissedMilestoneIds + stone.definition.id
-                    activeAutoMilestoneId = null
+                    sessionDismissedMilestoneIds = sessionDismissedMilestoneIds + target.stone.definition.id
+                    activeAutoTarget = null
                 }
             )
         }

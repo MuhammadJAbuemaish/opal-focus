@@ -2,6 +2,8 @@ package com.opalfocus.app.domain.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -113,5 +115,51 @@ class MilestoneEngineTest {
         assertEquals(25, revealedMax.collectedCount)
         assertEquals(0, revealedMax.unrevealedCount)
         assertTrue(revealedMax.allStones.all { it.revealState == MilestoneRevealState.REVEALED })
+    }
+
+    @Test
+    fun autoCelebrationTriggersWhenSessionEndsOrAppOpensAndNeverInterruptsActiveSession() {
+        val snapshot = MilestoneEngine.evaluate(
+            streak = 3,
+            cumulativeFocusMinutes = 180,
+            revealedIds = setOf("streak_1")
+        )
+
+        // Suppressed during an active running Focus Session
+        val duringActive = MilestoneEngine.findNextAutoCelebration(
+            snapshot = snapshot,
+            revealedIds = setOf("streak_1"),
+            hasActiveSessionRunning = true
+        )
+        assertNull(duringActive)
+
+        // Immediately pops on session end or app open for next unrevealed stone (streak_3),
+        // carrying left (streak_1) and right (streak_7) neighbor preview stones
+        val ready = MilestoneEngine.findNextAutoCelebration(
+            snapshot = snapshot,
+            revealedIds = setOf("streak_1"),
+            hasActiveSessionRunning = false
+        )
+        assertNotNull(ready)
+        assertEquals("streak_3", ready!!.stone.definition.id)
+        assertEquals("streak_1", ready.previousUnlockedStone?.definition?.id)
+        assertEquals("streak_7", ready.nextLockedStone?.definition?.id)
+
+        // Skipping or revealing suppresses duplicate auto-pops
+        assertNull(
+            MilestoneEngine.findNextAutoCelebration(
+                snapshot = snapshot,
+                revealedIds = setOf("streak_1"),
+                dismissedIds = setOf("streak_3"),
+                hasActiveSessionRunning = false
+            )
+        )
+        assertNull(
+            MilestoneEngine.findNextAutoCelebration(
+                snapshot = snapshot,
+                revealedIds = setOf("streak_1", "streak_3"),
+                hasActiveSessionRunning = false
+            )
+        )
     }
 }
