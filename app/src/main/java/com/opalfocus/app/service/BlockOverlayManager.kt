@@ -1,7 +1,5 @@
 package com.opalfocus.app.service
 
-import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -17,7 +15,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -47,9 +44,7 @@ class BlockOverlayManager(
 
     private var currentOverlay: View? = null
     private var currentBlockedPkg: String? = null
-    private var countdownRunnable: Runnable? = null
     private var dismissRunnable: Runnable? = null
-    private var gemAnimator: ObjectAnimator? = null
 
     private var floatingPillView: View? = null
     private var floatingHideTargetView: View? = null
@@ -126,18 +121,41 @@ class BlockOverlayManager(
             systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-            // Rich frosted Opal obsidian-slate atmospheric backdrop allowing OS behind-blur to shine subtly
             alpha = 0f
+            setBackgroundColor(Color.BLACK)
+        }
+
+        // Full-bleed atmospheric obsidian rock background matching Opal's serene shield screen
+        val bgImageView = ImageView(context).apply {
+            setImageResource(R.drawable.bg_block_shield)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+        root.addView(
+            bgImageView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val scrimView = View(context).apply {
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    0xDC12171D.toInt(),
-                    0xEB07090D.toInt(),
-                    0xEE040508.toInt(),
-                    0xE80A0E14.toInt()
+                    0x24000000,
+                    0x7A000000,
+                    0x7A000000,
+                    0x30000000
                 )
             )
         }
+        root.addView(
+            scrimView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
 
         val statusBarPad = getSystemBarHeight("status_bar_height", dp(28))
         val navBarPad = getSystemBarHeight("navigation_bar_height", dp(24))
@@ -145,94 +163,57 @@ class BlockOverlayManager(
         val container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), statusBarPad + dp(32), dp(28), navBarPad + dp(28))
+            setPadding(dp(28), statusBarPad + dp(16), dp(28), navBarPad + dp(14))
         }
 
-        // Top Opal Focus crystal emblem + blocked app badge pair
-        val emblemRow = FrameLayout(context)
+        // Top breathing room over rocky upper ridge
+        container.addView(View(context), LinearLayout.LayoutParams(1, 0, 0.85f))
+
+        // Clean Focus Flow header emblem + wordmark (matching Opal's serene wordmark placement)
+        val brandRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
         val opalLogoView = ImageView(context).apply {
             setImageResource(R.drawable.ic_focus_flow_launcher)
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(0xFF000000.toInt())
-                setStroke(dp(1), 0x55A8F5D0)
+                setStroke(dp(1), 0x44FFFFFF)
             }
             clipToOutline = true
         }
-        val opalParams = FrameLayout.LayoutParams(dp(74), dp(74), Gravity.CENTER)
-        emblemRow.addView(opalLogoView, opalParams)
+        brandRow.addView(opalLogoView, LinearLayout.LayoutParams(dp(42), dp(42)))
 
-        val appIconDrawable = runCatching {
-            if (!decision.isSettingsGuard && decision.targetPackage.isNotBlank()) {
-                context.packageManager.getApplicationIcon(decision.targetPackage)
-            } else null
-        }.getOrNull()
-
-        if (appIconDrawable != null) {
-            val smallBadge = FrameLayout(context).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(0xFF101624.toInt())
-                    setStroke(dp(2), 0xFF070A12.toInt())
-                }
-                setPadding(dp(4), dp(4), dp(4), dp(4))
-                addView(
-                    ImageView(context).apply { setImageDrawable(appIconDrawable) },
-                    FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
-                )
-            }
-            val badgeParams = FrameLayout.LayoutParams(dp(34), dp(34), Gravity.BOTTOM or Gravity.END)
-            emblemRow.addView(smallBadge, badgeParams)
-        }
-
-        gemAnimator = ObjectAnimator.ofFloat(emblemRow, View.TRANSLATION_Y, -dp(4).toFloat(), dp(4).toFloat()).apply {
-            duration = 2000L
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = AccelerateDecelerateInterpolator()
-            start()
-        }
-        container.addView(emblemRow, LinearLayout.LayoutParams(dp(92), dp(92)).apply {
-            bottomMargin = dp(18)
-        })
-
-        // Sleek Rule Pill
-        val isStrict = decision.difficulty == DifficultyLevel.DEEP_FOCUS || decision.isSettingsGuard
-        val accentColor = if (isStrict) 0xFFA5B4FC.toInt() else 0xFF8AB4F8.toInt()
-        val rulePill = TextView(context).apply {
-            text = if (decision.isSettingsGuard) {
-                if (isArabic) "درع الحماية نشط" else "PROTECTION GUARD"
-            } else {
-                decision.ruleName.uppercase(Locale.US)
-            }
-            setTextColor(accentColor)
-            textSize = 11f
+        val brandWordmark = TextView(context).apply {
+            text = "Focus Flow"
+            setTextColor(0xFFF3F4F6.toInt())
+            textSize = 31f
             typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.08f
-            setPadding(dp(16), dp(6), dp(16), dp(6))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(50).toFloat()
-                setColor(0x1EFFFFFF)
-                setStroke(dp(1), (accentColor and 0x00FFFFFF) or 0x66000000)
-            }
+            setPadding(dp(10), 0, 0, 0)
         }
-        container.addView(rulePill, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(18) })
+        brandRow.addView(brandWordmark)
+        container.addView(
+            brandRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(24) }
+        )
 
-        // Block headline matching Opal layout: "$appLabel Was Blocked by Focus Flow"
+        val isStrict = decision.difficulty == DifficultyLevel.DEEP_FOCUS || decision.isSettingsGuard
+
+        // Minimalist 2-line headline: "$appLabel Was Blocked by Focus Flow"
         val titleView = TextView(context).apply {
-            text = if (isArabic) {
-                "تم حظر $appLabel بواسطة Focus Flow"
-            } else if (decision.isSettingsGuard) {
-                "$appLabel Protected by Focus Flow"
-            } else {
-                "$appLabel Was Blocked by Focus Flow"
+            text = when {
+                isArabic && decision.isSettingsGuard -> "حماية $appLabel بواسطة\nFocus Flow"
+                isArabic -> "تم حظر $appLabel بواسطة\nFocus Flow"
+                decision.isSettingsGuard -> "$appLabel Protected by\nFocus Flow"
+                else -> "$appLabel Was Blocked by\nFocus Flow"
             }
             setTextColor(Color.WHITE)
-            textSize = 24f
+            textSize = 25f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setLineSpacing(dp(4).toFloat(), 1.0f)
@@ -240,98 +221,50 @@ class BlockOverlayManager(
         container.addView(titleView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(10) })
+        ).apply { bottomMargin = dp(18) })
 
-        val subtitleView = TextView(context).apply {
+        val guideLine1 = TextView(context).apply {
             text = if (isArabic) {
-                "لإلغاء الحظر، افتح Focus Flow ← تطبيقاتي.\nيقلل المستخدمون وقت الشاشة بنسبة 30% في المتوسط."
+                "لإلغاء الحظر، افتح Focus Flow ← تطبيقاتي."
             } else {
-                "To unblock this app, open Focus Flow -> My apps.\nOn average, people reduce their screen time by 30%."
+                "To unblock this app, open Focus Flow -> My apps."
             }
-            setTextColor(0xFFB4BED4.toInt())
-            textSize = 14f
-            setLineSpacing(dp(4).toFloat(), 1.0f)
+            setTextColor(0xFFB8C0CC.toInt())
+            textSize = 14.5f
             gravity = Gravity.CENTER
         }
-        container.addView(subtitleView, LinearLayout.LayoutParams(
+        container.addView(guideLine1, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(22) })
+        ).apply { bottomMargin = dp(14) })
 
-        // Frosted Unlock Countdown Box
-        if (decision.unlockAtMillis > System.currentTimeMillis()) {
-            val timerBox = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(30), dp(14), dp(30), dp(14))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(22).toFloat()
-                    setColor(0x20FFFFFF)
-                    setStroke(dp(1), 0x2FFFFFFF)
-                }
-            }
-            val timerLabel = TextView(context).apply {
-                text = if (isArabic) "يُفتح بعد" else "UNLOCKS IN"
-                setTextColor(0xFF94A3B8.toInt())
-                textSize = 11f
-                letterSpacing = 0.1f
-            }
-            val timerText = TextView(context).apply {
-                setTextColor(Color.WHITE)
-                textSize = 32f
-                typeface = Typeface.MONOSPACE
-            }
-            timerBox.addView(timerLabel)
-            timerBox.addView(timerText)
-            container.addView(timerBox, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(18) })
-
-            val ticker = object : Runnable {
-                override fun run() {
-                    val left = (decision.unlockAtMillis - System.currentTimeMillis()).coerceAtLeast(0L)
-                    val sec = left / 1000L
-                    val h = sec / 3600L
-                    val m = (sec % 3600L) / 60L
-                    val s = sec % 60L
-                    timerText.text = if (h > 0) String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
-                    else String.format(Locale.US, "%02d:%02d", m, s)
-                    if (left > 0L && currentOverlay != null) {
-                        handler.postDelayed(this, 1000L)
-                    } else if (left == 0L) {
-                        dismiss()
-                    }
-                }
-            }
-            countdownRunnable = ticker
-            handler.post(ticker)
-        }
-
-        // Concise Today's Savings Stat Pill
-        val statsPill = TextView(context).apply {
+        val guideLine2 = TextView(context).apply {
             text = if (isArabic) {
-                "اليوم: وفّرت $savedMinutesToday دقيقة • تم صد $blockedAttemptsToday محاولة"
+                "في المتوسط، يقلل مستخدمو Focus Flow\nوقت الشاشة بنسبة 30%."
             } else {
-                "Today: ${savedMinutesToday}m saved • $blockedAttemptsToday blocked attempts"
+                "On average, people using Focus Flow\nreduce their screen time by 30%."
             }
-            setTextColor(0xFFD6E4FF.toInt())
-            textSize = 12f
+            setTextColor(0xFFB8C0CC.toInt())
+            textSize = 14.5f
+            setLineSpacing(dp(3).toFloat(), 1.0f)
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(50).toFloat()
-                setColor(0x16FFFFFF)
-            }
         }
-        container.addView(statsPill, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
+        container.addView(guideLine2, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(28) })
+        ))
+
+        // Generous dark open void in center matching Opal's tranquil breathing space
+        container.addView(View(context), LinearLayout.LayoutParams(1, 0, 1.25f))
 
         // Primary Pure White Capsule Button: "Close [AppName]"
         val closeButton = TextView(context).apply {
-            text = if (isArabic) "إغلاق $appLabel" else "Close $appLabel"
+            text = when {
+                isArabic && decision.isSettingsGuard -> "إغلاق الإعدادات"
+                isArabic -> "إغلاق $appLabel"
+                decision.isSettingsGuard -> "Close Settings"
+                else -> "Close $appLabel"
+            }
             setTextColor(0xFF060910.toInt())
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
@@ -348,65 +281,13 @@ class BlockOverlayManager(
             LinearLayout.LayoutParams.WRAP_CONTENT
         ))
 
-        if (isStrict) {
-            val lockNote = TextView(context).apply {
-                text = if (isArabic) {
-                    "الوضع الصارم مُفعّل — لا يمكن التخطي قبل انتهاء الوقت."
-                } else {
-                    "Hard mode active — no unblocks until finished."
-                }
-                setTextColor(0xFFA5B4FC.toInt())
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setPadding(0, dp(16), 0, 0)
-            }
-            container.addView(lockNote)
-        } else if (hasPinLock) {
-            val pinNote = TextView(context).apply {
-                text = if (isArabic) {
-                    "الحماية برمز PIN نشطة — افتح Focus Flow للتعديل."
-                } else {
-                    "PIN Lock active — open Focus Flow to manage."
-                }
-                setTextColor(0xFF9CA3AF.toInt())
-                textSize = 12f
-                gravity = Gravity.CENTER
-                setPadding(0, dp(16), 0, 0)
-            }
-            container.addView(pinNote)
-        } else {
-            val breakButton = TextView(context).apply {
-                text = if (isArabic) "استراحة 5 دقائق" else "Take 5-min break"
-                setTextColor(0xFFD1D5DB.toInt())
-                textSize = 13f
-                gravity = Gravity.CENTER
-                setPadding(dp(20), dp(13), dp(20), dp(13))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(100).toFloat()
-                    setColor(0x18FFFFFF)
-                    setStroke(dp(1), 0x33FFFFFF)
-                }
-                setOnClickListener {
-                    isEnabled = false
-                    // Mutate repository break/snooze timestamp BEFORE dismissing overlay so Android's
-                    // immediate window-change event beneath the overlay sees the unlocked break state.
-                    onTakeBreakAction(decision)
-                    dismiss()
-                }
-            }
-            container.addView(breakButton, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) })
-        }
-
         val openAppButton = TextView(context).apply {
             text = if (isArabic) "افتح Focus Flow" else "Open Focus Flow"
-            setTextColor(0xFFE5E7EB.toInt())
-            textSize = 14f
+            setTextColor(0xFFF3F4F6.toInt())
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(14), dp(16), dp(8))
+            setPadding(dp(18), dp(16), dp(18), dp(8))
             setOnClickListener {
                 runCatching {
                     val launchIntent = Intent(context, MainActivity::class.java).apply {
@@ -428,25 +309,97 @@ class BlockOverlayManager(
         container.addView(openAppButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(6) })
+        ).apply { topMargin = dp(4) })
 
-        val footerView = TextView(context).apply {
-            text = if (isArabic) "محظور بواسطة Focus Flow" else "Blocked by Focus Flow"
-            setTextColor(0xFF6B7280.toInt())
-            textSize = 11f
+        if (isStrict) {
+            val lockNote = TextView(context).apply {
+                text = if (isArabic) {
+                    "الوضع الصارم مُفعّل"
+                } else {
+                    "Hard mode active"
+                }
+                setTextColor(0xFF94A3B8.toInt())
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(6), 0, dp(2))
+            }
+            container.addView(lockNote)
+        } else if (hasPinLock) {
+            val pinNote = TextView(context).apply {
+                text = if (isArabic) {
+                    "الحماية برمز PIN نشطة"
+                } else {
+                    "PIN lock active"
+                }
+                setTextColor(0xFF94A3B8.toInt())
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(6), 0, dp(2))
+            }
+            container.addView(pinNote)
+        } else {
+            val breakButton = TextView(context).apply {
+                text = if (isArabic) "استراحة 5 دقائق" else "Take 5-min break"
+                setTextColor(0xFFD1D5DB.toInt())
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(dp(22), dp(10), dp(22), dp(10))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(100).toFloat()
+                    setColor(0x18FFFFFF)
+                    setStroke(dp(1), 0x2EFFFFFF)
+                }
+                setOnClickListener {
+                    isEnabled = false
+                    // Mutate repository break/snooze timestamp BEFORE dismissing overlay so Android's
+                    // immediate window-change event beneath the overlay sees the unlocked break state.
+                    onTakeBreakAction(decision)
+                    dismiss()
+                }
+            }
+            container.addView(breakButton, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) })
+        }
+
+        val footerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        container.addView(footerView, LinearLayout.LayoutParams(
+        val footerPrefix = TextView(context).apply {
+            text = if (isArabic) "محظور بواسطة " else "Blocked by "
+            setTextColor(0xFF8E9299.toInt())
+            textSize = 12f
+        }
+        val footerLogo = ImageView(context).apply {
+            setImageResource(R.drawable.ic_focus_flow_launcher)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFF000000.toInt())
+            }
+            clipToOutline = true
+        }
+        val footerSuffix = TextView(context).apply {
+            text = " Focus Flow"
+            setTextColor(0xFF8E9299.toInt())
+            textSize = 12f
+        }
+        footerRow.addView(footerPrefix)
+        footerRow.addView(footerLogo, LinearLayout.LayoutParams(dp(14), dp(14)))
+        footerRow.addView(footerSuffix)
+
+        container.addView(footerRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(18) })
+        ).apply { topMargin = dp(16) })
 
         root.addView(
             container,
             FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
+                FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
 
@@ -496,10 +449,6 @@ class BlockOverlayManager(
     fun dismiss() {
         dismissRunnable?.let { handler.removeCallbacks(it) }
         dismissRunnable = null
-        countdownRunnable?.let { handler.removeCallbacks(it) }
-        countdownRunnable = null
-        gemAnimator?.cancel()
-        gemAnimator = null
         currentBlockedPkg = null
         val view = currentOverlay ?: return
         currentOverlay = null
