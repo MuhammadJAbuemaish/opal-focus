@@ -622,9 +622,7 @@ internal fun OpalSessionRuleSheet(
                 Surface(
                     shape = CircleShape,
                     color = Color(0xFF232624),
-                    modifier = Modifier.size(36.dp).clip(CircleShape)
-                        .alpha(if (isHardLocked) 0.4f else 1f)
-                        .clickable(enabled = !isHardLocked) { editingTitle = true }
+                    modifier = Modifier.size(36.dp).clip(CircleShape).clickable { editingTitle = true }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Edit, contentDescription = null, tint = OpalColors.TextPrimary, modifier = Modifier.size(16.dp))
